@@ -1,13 +1,17 @@
 using MassTransit;
+using Microsoft.EntityFrameworkCore;
 using Moq;
 using Warehouse.Common.Enums;
+using Warehouse.Common.ErrorCodes;
 using Warehouse.Common.Models;
 using Warehouse.Fulfillment.API.Interfaces;
 using Warehouse.Fulfillment.API.Services;
 using Warehouse.Fulfillment.API.Tests.Fixtures;
 using Warehouse.Fulfillment.DBModel.Models;
 using Warehouse.Infrastructure.Correlation;
+using Warehouse.ServiceModel.Clients;
 using Warehouse.ServiceModel.DTOs.Fulfillment;
+using Warehouse.ServiceModel.DTOs.Inventory;
 using Warehouse.ServiceModel.Events;
 using Warehouse.ServiceModel.Requests.Fulfillment;
 using Warehouse.ServiceModel.Responses;
@@ -26,6 +30,7 @@ public sealed class PickListServiceTests : FulfillmentTestBase
     private Mock<ICorrelationIdAccessor> _mockCorrelationIdAccessor = null!;
     private Mock<IFulfillmentEventService> _mockEventService = null!;
     private Mock<IFulfillmentLookupResolver> _mockLookupResolver = null!;
+    private Mock<IInventoryClient> _mockInventoryClient = null!;
     private PickListService _sut = null!;
 
     [SetUp]
@@ -36,7 +41,29 @@ public sealed class PickListServiceTests : FulfillmentTestBase
         _mockCorrelationIdAccessor = new Mock<ICorrelationIdAccessor>();
         _mockEventService = new Mock<IFulfillmentEventService>();
         _mockLookupResolver = new Mock<IFulfillmentLookupResolver>();
-        _sut = new PickListService(Context, Mapper, _mockPublishEndpoint.Object, _mockCorrelationIdAccessor.Object, _mockEventService.Object, _mockLookupResolver.Object);
+        _mockInventoryClient = new Mock<IInventoryClient>();
+
+        _mockInventoryClient
+            .Setup(c => c.GetAvailableStockAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((int whId, int pid, CancellationToken _) => Result<StockAvailabilityResponse>.Success(new StockAvailabilityResponse
+            {
+                WarehouseId = whId, ProductId = pid, TotalAvailableQuantity = decimal.MaxValue
+            }));
+
+        _mockLookupResolver
+            .Setup(r => r.ResolveWarehouseNameAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((string?)null);
+        _mockLookupResolver
+            .Setup(r => r.ResolveWarehouseNamesAsync(It.IsAny<IReadOnlyCollection<int>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<int, string>());
+        _mockLookupResolver
+            .Setup(r => r.ResolveProductsAsync(It.IsAny<IReadOnlyCollection<int>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<int, (string Code, string Name)>());
+        _mockLookupResolver
+            .Setup(r => r.ResolveStorageLocationCodesAsync(It.IsAny<IReadOnlyCollection<int>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<int, string>());
+
+        _sut = new PickListService(Context, Mapper, _mockPublishEndpoint.Object, _mockCorrelationIdAccessor.Object, _mockEventService.Object, _mockLookupResolver.Object, _mockInventoryClient.Object);
     }
 
     [Test]
@@ -376,5 +403,163 @@ public sealed class PickListServiceTests : FulfillmentTestBase
 
         // Assert
         Assert.That(result.Value!.TotalCount, Is.EqualTo(1));
+    }
+
+    /// <summary>CHG-ENH-007 V5 / E5 — pick-list generation fails with INSUFFICIENT_STOCK when warehouse-wide availability is below demand for a product. Extensions MUST carry productId, warehouseId, requested, available per PickListService.cs lines 292-298.</summary>
+    [Test]
+    [Category("CHG-ENH-007")]
+    public async Task PickListService_Generate_ReturnsInsufficientStock_WhenAvailableBelowDemand()
+    {
+        // Arrange
+        SalesOrder so = await SeedSalesOrderAsync(status: nameof(SalesOrderStatus.Confirmed), productId: 100, orderedQuantity: 10m);
+        _mockInventoryClient
+            .Setup(c => c.GetAvailableStockAsync(so.WarehouseId, 100, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Result<StockAvailabilityResponse>.Success(new StockAvailabilityResponse
+            {
+                WarehouseId = so.WarehouseId, ProductId = 100, TotalAvailableQuantity = 5m
+            }));
+        GeneratePickListRequest request = new() { SalesOrderId = so.Id };
+        int pickListCountBefore = await Context.PickLists.CountAsync(CancellationToken.None);
+
+        // Act
+        Result<PickListDetailDto> result = await _sut.GenerateAsync(request, 1, CancellationToken.None);
+
+        // Assert
+        int pickListCountAfter = await Context.PickLists.CountAsync(CancellationToken.None);
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.IsSuccess, Is.False);
+            Assert.That(result.ErrorCode, Is.EqualTo(CommonErrorCodes.InsufficientStock));
+            Assert.That(result.StatusCode, Is.EqualTo(409));
+            Assert.That(pickListCountAfter, Is.EqualTo(pickListCountBefore), "No PickList MUST be persisted on validation failure.");
+            Assert.That(result.Extensions, Is.Not.Null);
+            Assert.That(result.Extensions!["productId"], Is.EqualTo(100));
+            Assert.That(result.Extensions["warehouseId"], Is.EqualTo(so.WarehouseId));
+            Assert.That(result.Extensions["requested"], Is.EqualTo(10m));
+            Assert.That(result.Extensions["available"], Is.EqualTo(5m));
+        });
+        _mockPublishEndpoint.Verify(
+            x => x.Publish(It.IsAny<StockReservationRequestedEvent>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    /// <summary>CHG-ENH-007 B10 / E6 — when IInventoryClient surfaces SERVICE_UNAVAILABLE the pick list generator propagates 503, persists nothing, and does NOT publish a StockReservationRequestedEvent.</summary>
+    [Test]
+    [Category("CHG-ENH-007")]
+    public async Task PickListService_GenerateAsync_ReturnsServiceUnavailable_WhenInventoryClient503()
+    {
+        // Arrange
+        SalesOrder so = await SeedSalesOrderAsync(status: nameof(SalesOrderStatus.Confirmed), productId: 100, orderedQuantity: 10m);
+        _mockInventoryClient
+            .Setup(c => c.GetAvailableStockAsync(so.WarehouseId, 100, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Result<StockAvailabilityResponse>.Failure(
+                CommonErrorCodes.ServiceUnavailable,
+                "Downstream service Inventory is unavailable. Please retry shortly.",
+                503));
+        GeneratePickListRequest request = new() { SalesOrderId = so.Id };
+        int pickListCountBefore = await Context.PickLists.CountAsync(CancellationToken.None);
+
+        // Act
+        Result<PickListDetailDto> result = await _sut.GenerateAsync(request, 1, CancellationToken.None);
+
+        // Assert
+        int pickListCountAfter = await Context.PickLists.CountAsync(CancellationToken.None);
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.IsSuccess, Is.False);
+            Assert.That(result.ErrorCode, Is.EqualTo(CommonErrorCodes.ServiceUnavailable));
+            Assert.That(result.StatusCode, Is.EqualTo(503));
+            Assert.That(pickListCountAfter, Is.EqualTo(pickListCountBefore), "No PickList MUST be persisted on downstream failure.");
+        });
+        _mockPublishEndpoint.Verify(
+            x => x.Publish(It.IsAny<StockReservationRequestedEvent>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    /// <summary>CHG-ENH-007 B14 / B13 — per-product demand aggregation across SO lines: two lines for the same product MUST be summed before the warehouse-wide check.</summary>
+    [Test]
+    [Category("CHG-ENH-007")]
+    public async Task PickListService_Generate_AggregatesDemandAcrossLines_BeforeStockCheck()
+    {
+        // Arrange — seed an SO with two lines for product 100 (qty 6 + 5 = 11) and stub inventory at 10.
+        SalesOrder so = await SeedSalesOrderAsync(status: nameof(SalesOrderStatus.Confirmed), productId: 100, orderedQuantity: 6m);
+        SalesOrderLine secondLine = new()
+        {
+            SalesOrderId = so.Id, ProductId = 100, OrderedQuantity = 5m, UnitPrice = 25m, LineTotal = 125m,
+            PickedQuantity = 0, PackedQuantity = 0, ShippedQuantity = 0
+        };
+        Context.SalesOrderLines.Add(secondLine);
+        await Context.SaveChangesAsync(CancellationToken.None);
+        _mockInventoryClient
+            .Setup(c => c.GetAvailableStockAsync(so.WarehouseId, 100, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Result<StockAvailabilityResponse>.Success(new StockAvailabilityResponse
+            {
+                WarehouseId = so.WarehouseId, ProductId = 100, TotalAvailableQuantity = 10m
+            }));
+        GeneratePickListRequest request = new() { SalesOrderId = so.Id };
+
+        // Act
+        Result<PickListDetailDto> result = await _sut.GenerateAsync(request, 1, CancellationToken.None);
+
+        // Assert
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.IsSuccess, Is.False, "Demand of 11 against available 10 MUST fail INSUFFICIENT_STOCK.");
+            Assert.That(result.ErrorCode, Is.EqualTo(CommonErrorCodes.InsufficientStock));
+            Assert.That(result.StatusCode, Is.EqualTo(409));
+        });
+        _mockInventoryClient.Verify(
+            c => c.GetAvailableStockAsync(so.WarehouseId, 100, It.IsAny<CancellationToken>()),
+            Times.Once,
+            "Aggregation MUST issue one availability call per distinct product, not per line.");
+    }
+
+    /// <summary>CHG-ENH-007 V5 happy path — when warehouse availability meets demand, the pick list is persisted and exactly one availability call per distinct product is made.</summary>
+    [Test]
+    [Category("CHG-ENH-007")]
+    public async Task PickListService_Generate_Succeeds_WhenAvailabilityMeetsDemand()
+    {
+        // Arrange — SO with two distinct products (100 qty 6, 200 qty 4), both sufficiently stocked.
+        SalesOrder so = await SeedSalesOrderAsync(status: nameof(SalesOrderStatus.Confirmed), productId: 100, orderedQuantity: 6m);
+        SalesOrderLine secondLine = new()
+        {
+            SalesOrderId = so.Id, ProductId = 200, OrderedQuantity = 4m, UnitPrice = 30m, LineTotal = 120m,
+            PickedQuantity = 0, PackedQuantity = 0, ShippedQuantity = 0
+        };
+        Context.SalesOrderLines.Add(secondLine);
+        await Context.SaveChangesAsync(CancellationToken.None);
+        _mockInventoryClient
+            .Setup(c => c.GetAvailableStockAsync(so.WarehouseId, 100, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Result<StockAvailabilityResponse>.Success(new StockAvailabilityResponse
+            {
+                WarehouseId = so.WarehouseId, ProductId = 100, TotalAvailableQuantity = 50m
+            }));
+        _mockInventoryClient
+            .Setup(c => c.GetAvailableStockAsync(so.WarehouseId, 200, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Result<StockAvailabilityResponse>.Success(new StockAvailabilityResponse
+            {
+                WarehouseId = so.WarehouseId, ProductId = 200, TotalAvailableQuantity = 50m
+            }));
+        GeneratePickListRequest request = new() { SalesOrderId = so.Id };
+
+        // Act
+        Result<PickListDetailDto> result = await _sut.GenerateAsync(request, 1, CancellationToken.None);
+
+        // Assert
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.IsSuccess, Is.True);
+            Assert.That(result.Value!.Lines, Has.Count.EqualTo(2));
+        });
+        _mockInventoryClient.Verify(
+            c => c.GetAvailableStockAsync(so.WarehouseId, 100, It.IsAny<CancellationToken>()),
+            Times.Once);
+        _mockInventoryClient.Verify(
+            c => c.GetAvailableStockAsync(so.WarehouseId, 200, It.IsAny<CancellationToken>()),
+            Times.Once);
+        _mockInventoryClient.Verify(
+            c => c.GetAvailableStockAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()),
+            Times.Exactly(2),
+            "Availability MUST be queried once per distinct product, not per line.");
     }
 }

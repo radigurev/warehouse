@@ -1,12 +1,16 @@
 using MassTransit;
+using Microsoft.EntityFrameworkCore;
 using Moq;
 using Warehouse.Common.Enums;
+using Warehouse.Common.ErrorCodes;
 using Warehouse.Common.Models;
 using Warehouse.Fulfillment.API.Interfaces;
 using Warehouse.Fulfillment.API.Services;
 using Warehouse.Fulfillment.API.Tests.Fixtures;
 using Warehouse.Fulfillment.DBModel.Models;
 using Warehouse.Infrastructure.Correlation;
+using Warehouse.ServiceModel.Clients;
+using Warehouse.ServiceModel.DTOs.Customers;
 using Warehouse.ServiceModel.DTOs.Fulfillment;
 using Warehouse.ServiceModel.Events;
 using Warehouse.ServiceModel.Requests.Fulfillment;
@@ -26,6 +30,7 @@ public sealed class CustomerReturnServiceTests : FulfillmentTestBase
     private Mock<ICorrelationIdAccessor> _mockCorrelationIdAccessor = null!;
     private Mock<IFulfillmentEventService> _mockEventService = null!;
     private Mock<IFulfillmentLookupResolver> _mockLookupResolver = null!;
+    private Mock<ICustomerClient> _mockCustomerClient = null!;
     private CustomerReturnService _sut = null!;
 
     [SetUp]
@@ -36,7 +41,37 @@ public sealed class CustomerReturnServiceTests : FulfillmentTestBase
         _mockCorrelationIdAccessor = new Mock<ICorrelationIdAccessor>();
         _mockEventService = new Mock<IFulfillmentEventService>();
         _mockLookupResolver = new Mock<IFulfillmentLookupResolver>();
-        _sut = new CustomerReturnService(Context, Mapper, _mockPublishEndpoint.Object, _mockCorrelationIdAccessor.Object, _mockEventService.Object, _mockLookupResolver.Object);
+        _mockCustomerClient = new Mock<ICustomerClient>();
+
+        _mockCustomerClient
+            .Setup(c => c.GetByIdAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((int id, CancellationToken _) => Result<CustomerDetailDto>.Success(new CustomerDetailDto
+            {
+                Id = id, Code = $"C{id}", Name = $"Customer {id}", IsActive = true,
+                CreatedAtUtc = DateTime.UtcNow,
+                Addresses = [], Phones = [], Emails = [], Accounts = []
+            }));
+
+        _mockLookupResolver
+            .Setup(r => r.ResolveCustomerNameAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((string?)null);
+        _mockLookupResolver
+            .Setup(r => r.ResolveCustomerNamesAsync(It.IsAny<IReadOnlyCollection<int>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<int, string>());
+        _mockLookupResolver
+            .Setup(r => r.ResolveWarehouseNameAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((string?)null);
+        _mockLookupResolver
+            .Setup(r => r.ResolveWarehouseNamesAsync(It.IsAny<IReadOnlyCollection<int>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<int, string>());
+        _mockLookupResolver
+            .Setup(r => r.ResolveProductsAsync(It.IsAny<IReadOnlyCollection<int>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<int, (string Code, string Name)>());
+        _mockLookupResolver
+            .Setup(r => r.ResolveStorageLocationCodesAsync(It.IsAny<IReadOnlyCollection<int>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<int, string>());
+
+        _sut = new CustomerReturnService(Context, Mapper, _mockPublishEndpoint.Object, _mockCorrelationIdAccessor.Object, _mockEventService.Object, _mockLookupResolver.Object, _mockCustomerClient.Object);
     }
 
     [Test]
@@ -406,6 +441,102 @@ public sealed class CustomerReturnServiceTests : FulfillmentTestBase
             Assert.That(result.Value!.Id, Is.EqualTo(cr.Id));
             Assert.That(result.Value.ReturnNumber, Is.EqualTo(cr.ReturnNumber));
             Assert.That(result.Value.Lines, Has.Count.EqualTo(1));
+        });
+    }
+
+    /// <summary>CHG-ENH-007 V6 — CreateAsync MUST short-circuit with CUSTOMER_NOT_FOUND when Customers.API returns 404, and persist nothing.</summary>
+    [Test]
+    [Category("CHG-ENH-007")]
+    public async Task CustomerReturnService_Create_ReturnsCustomerNotFound_WhenCustomerClient404()
+    {
+        // Arrange
+        _mockCustomerClient
+            .Setup(c => c.GetByIdAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Result<CustomerDetailDto>.Failure(
+                CustomerErrorCodes.CustomerNotFound, "Customer 99 not found.", 404));
+        CreateCustomerReturnRequest request = new()
+        {
+            CustomerId = 99, Reason = "Defective",
+            Lines = [new CreateCustomerReturnLineRequest { ProductId = 100, WarehouseId = 1, Quantity = 2m }]
+        };
+        int returnCountBefore = await Context.CustomerReturns.CountAsync(CancellationToken.None);
+
+        // Act
+        Result<CustomerReturnDetailDto> result = await _sut.CreateAsync(request, 1, CancellationToken.None);
+
+        // Assert
+        int returnCountAfter = await Context.CustomerReturns.CountAsync(CancellationToken.None);
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.IsSuccess, Is.False);
+            Assert.That(result.ErrorCode, Is.EqualTo(CustomerErrorCodes.CustomerNotFound));
+            Assert.That(result.StatusCode, Is.EqualTo(404));
+            Assert.That(returnCountAfter, Is.EqualTo(returnCountBefore), "No CustomerReturn MUST be persisted on validation failure.");
+        });
+    }
+
+    /// <summary>CHG-ENH-007 B10 / E6 — when Customers.API surfaces SERVICE_UNAVAILABLE, CreateAsync MUST propagate 503 and persist no CustomerReturn.</summary>
+    [Test]
+    [Category("CHG-ENH-007")]
+    public async Task CustomerReturnService_CreateAsync_ReturnsServiceUnavailable_WhenCustomerClient503()
+    {
+        // Arrange
+        _mockCustomerClient
+            .Setup(c => c.GetByIdAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Result<CustomerDetailDto>.Failure(
+                CommonErrorCodes.ServiceUnavailable,
+                "Downstream service Customers is unavailable. Please retry shortly.",
+                503));
+        CreateCustomerReturnRequest request = new()
+        {
+            CustomerId = 1, Reason = "Defective",
+            Lines = [new CreateCustomerReturnLineRequest { ProductId = 100, WarehouseId = 1, Quantity = 2m }]
+        };
+        int returnCountBefore = await Context.CustomerReturns.CountAsync(CancellationToken.None);
+
+        // Act
+        Result<CustomerReturnDetailDto> result = await _sut.CreateAsync(request, 1, CancellationToken.None);
+
+        // Assert
+        int returnCountAfter = await Context.CustomerReturns.CountAsync(CancellationToken.None);
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.IsSuccess, Is.False);
+            Assert.That(result.ErrorCode, Is.EqualTo(CommonErrorCodes.ServiceUnavailable));
+            Assert.That(result.StatusCode, Is.EqualTo(503));
+            Assert.That(returnCountAfter, Is.EqualTo(returnCountBefore), "No CustomerReturn MUST be persisted on downstream failure.");
+        });
+    }
+
+    /// <summary>CHG-ENH-007 V6 — returns intentionally allow inactive customers (the inactive check applies to new SOs, not to RMAs).</summary>
+    [Test]
+    [Category("CHG-ENH-007")]
+    public async Task CustomerReturnService_Create_AllowsInactiveCustomer()
+    {
+        // Arrange
+        _mockCustomerClient
+            .Setup(c => c.GetByIdAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((int id, CancellationToken _) => Result<CustomerDetailDto>.Success(new CustomerDetailDto
+            {
+                Id = id, Code = $"C{id}", Name = $"Customer {id}", IsActive = false,
+                CreatedAtUtc = DateTime.UtcNow,
+                Addresses = [], Phones = [], Emails = [], Accounts = []
+            }));
+        CreateCustomerReturnRequest request = new()
+        {
+            CustomerId = 1, Reason = "Defective on inactive account",
+            Lines = [new CreateCustomerReturnLineRequest { ProductId = 100, WarehouseId = 1, Quantity = 2m }]
+        };
+
+        // Act
+        Result<CustomerReturnDetailDto> result = await _sut.CreateAsync(request, 1, CancellationToken.None);
+
+        // Assert
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.IsSuccess, Is.True);
+            Assert.That(result.Value!.Status, Is.EqualTo(nameof(CustomerReturnStatus.Draft)));
+            Assert.That(result.Value.ReturnNumber, Does.StartWith("RMA-"));
         });
     }
 }

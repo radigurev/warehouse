@@ -28,6 +28,18 @@ public sealed class PackingServiceTests : FulfillmentTestBase
         base.SetUp();
         _mockEventService = new Mock<IFulfillmentEventService>();
         _mockLookupResolver = new Mock<IFulfillmentLookupResolver>();
+        _mockLookupResolver
+            .Setup(r => r.ResolveWarehouseNameAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((string?)null);
+        _mockLookupResolver
+            .Setup(r => r.ResolveWarehouseNamesAsync(It.IsAny<IReadOnlyCollection<int>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<int, string>());
+        _mockLookupResolver
+            .Setup(r => r.ResolveProductsAsync(It.IsAny<IReadOnlyCollection<int>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<int, (string Code, string Name)>());
+        _mockLookupResolver
+            .Setup(r => r.ResolveStorageLocationCodesAsync(It.IsAny<IReadOnlyCollection<int>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<int, string>());
         _sut = new PackingService(Context, Mapper, _mockEventService.Object, _mockLookupResolver.Object);
     }
 

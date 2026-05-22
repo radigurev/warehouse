@@ -39,6 +39,24 @@ public sealed class ShipmentServiceTests : FulfillmentTestBase
         _mockEventService = new Mock<IFulfillmentEventService>();
         _mockNomenclatureResolver = new Mock<INomenclatureResolver>();
         _mockLookupResolver = new Mock<IFulfillmentLookupResolver>();
+        _mockLookupResolver
+            .Setup(r => r.ResolveCustomerNameAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((string?)null);
+        _mockLookupResolver
+            .Setup(r => r.ResolveCustomerNamesAsync(It.IsAny<IReadOnlyCollection<int>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<int, string>());
+        _mockLookupResolver
+            .Setup(r => r.ResolveWarehouseNameAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((string?)null);
+        _mockLookupResolver
+            .Setup(r => r.ResolveWarehouseNamesAsync(It.IsAny<IReadOnlyCollection<int>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<int, string>());
+        _mockLookupResolver
+            .Setup(r => r.ResolveProductsAsync(It.IsAny<IReadOnlyCollection<int>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<int, (string Code, string Name)>());
+        _mockLookupResolver
+            .Setup(r => r.ResolveStorageLocationCodesAsync(It.IsAny<IReadOnlyCollection<int>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<int, string>());
         _sut = new ShipmentService(Context, Mapper, _mockPublishEndpoint.Object, _mockCorrelationIdAccessor.Object, _mockEventService.Object, _mockNomenclatureResolver.Object, _mockLookupResolver.Object);
     }
 

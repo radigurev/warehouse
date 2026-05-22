@@ -1,13 +1,17 @@
 using Microsoft.EntityFrameworkCore;
 using Moq;
 using Warehouse.Common.Enums;
+using Warehouse.Common.ErrorCodes;
 using Warehouse.Common.Models;
 using Warehouse.Fulfillment.API.Interfaces;
 using Warehouse.Fulfillment.API.Services;
 using Warehouse.Fulfillment.API.Tests.Fixtures;
 using Warehouse.Fulfillment.DBModel.Models;
 using Warehouse.Infrastructure.Caching;
+using Warehouse.ServiceModel.Clients;
+using Warehouse.ServiceModel.DTOs.Customers;
 using Warehouse.ServiceModel.DTOs.Fulfillment;
+using Warehouse.ServiceModel.DTOs.Inventory;
 using Warehouse.ServiceModel.Requests.Fulfillment;
 using Warehouse.ServiceModel.Responses;
 
@@ -25,6 +29,8 @@ public sealed class SalesOrderServiceTests : FulfillmentTestBase
     private Mock<INomenclatureResolver> _mockNomenclatureResolver = null!;
     private Mock<IProductPriceResolver> _mockPriceResolver = null!;
     private Mock<IFulfillmentLookupResolver> _mockLookupResolver = null!;
+    private Mock<ICustomerClient> _mockCustomerClient = null!;
+    private Mock<IInventoryClient> _mockInventoryClient = null!;
     private SalesOrderService _sut = null!;
 
     [SetUp]
@@ -35,6 +41,34 @@ public sealed class SalesOrderServiceTests : FulfillmentTestBase
         _mockNomenclatureResolver = new Mock<INomenclatureResolver>();
         _mockPriceResolver = new Mock<IProductPriceResolver>();
         _mockLookupResolver = new Mock<IFulfillmentLookupResolver>();
+        _mockCustomerClient = new Mock<ICustomerClient>();
+        _mockInventoryClient = new Mock<IInventoryClient>();
+
+        _mockCustomerClient
+            .Setup(c => c.GetByIdAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((int id, CancellationToken _) => Result<CustomerDetailDto>.Success(new CustomerDetailDto
+            {
+                Id = id, Code = $"C{id}", Name = $"Customer {id}", IsActive = true,
+                CreatedAtUtc = DateTime.UtcNow,
+                Addresses = [], Phones = [], Emails = [], Accounts = []
+            }));
+
+        _mockInventoryClient
+            .Setup(c => c.GetWarehouseByIdAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((int id, CancellationToken _) => Result<WarehouseDetailDto>.Success(new WarehouseDetailDto
+            {
+                Id = id, Code = $"W{id}", Name = $"Warehouse {id}", IsActive = true,
+                CreatedAtUtc = DateTime.UtcNow, Zones = []
+            }));
+
+        _mockInventoryClient
+            .Setup(c => c.GetProductByIdAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((int id, CancellationToken _) => Result<ProductDetailDto>.Success(new ProductDetailDto
+            {
+                Id = id, Code = $"P{id}", Name = $"Product {id}",
+                UnitOfMeasureId = 1, UnitOfMeasureName = "ea",
+                RequiresBatchTracking = false, IsActive = true, CreatedAtUtc = DateTime.UtcNow
+            }));
 
         // Default: resolver returns a stable $25 USD price so pre-existing tests that do not care
         // about price resolution continue to work. Override in specific tests when exercising the
@@ -51,7 +85,23 @@ public sealed class SalesOrderServiceTests : FulfillmentTestBase
                 CreatedByUserId = 1
             });
 
-        _sut = new SalesOrderService(Context, Mapper, _mockEventService.Object, _mockNomenclatureResolver.Object, _mockPriceResolver.Object, _mockLookupResolver.Object);
+        _mockLookupResolver
+            .Setup(r => r.ResolveCustomerNameAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((string?)null);
+        _mockLookupResolver
+            .Setup(r => r.ResolveCustomerNamesAsync(It.IsAny<IReadOnlyCollection<int>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<int, string>());
+        _mockLookupResolver
+            .Setup(r => r.ResolveWarehouseNameAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((string?)null);
+        _mockLookupResolver
+            .Setup(r => r.ResolveWarehouseNamesAsync(It.IsAny<IReadOnlyCollection<int>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<int, string>());
+        _mockLookupResolver
+            .Setup(r => r.ResolveProductsAsync(It.IsAny<IReadOnlyCollection<int>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<int, (string Code, string Name)>());
+
+        _sut = new SalesOrderService(Context, Mapper, _mockEventService.Object, _mockNomenclatureResolver.Object, _mockPriceResolver.Object, _mockLookupResolver.Object, _mockCustomerClient.Object, _mockInventoryClient.Object);
     }
 
     [Test]
@@ -1015,5 +1065,218 @@ public sealed class SalesOrderServiceTests : FulfillmentTestBase
         // Assert
         int countAfter = await Context.SalesOrders.CountAsync(CancellationToken.None);
         Assert.That(countAfter, Is.EqualTo(countBefore));
+    }
+
+    /// <summary>Builds a baseline valid CreateSalesOrderRequest used by the CHG-ENH-007 cross-service validation tests.</summary>
+    private static CreateSalesOrderRequest BuildBaseCreateRequest(
+        int customerId = 1,
+        int warehouseId = 1,
+        IReadOnlyList<CreateSalesOrderLineRequest>? lines = null)
+    {
+        return new CreateSalesOrderRequest
+        {
+            CustomerId = customerId,
+            CustomerAccountId = 1,
+            CurrencyCode = "USD",
+            WarehouseId = warehouseId,
+            ShippingStreetLine1 = "123 Main St",
+            ShippingCity = "Springfield",
+            ShippingPostalCode = "62704",
+            ShippingCountryCode = "US",
+            BillingStreetLine1 = "123 Main St",
+            BillingCity = "Springfield",
+            BillingPostalCode = "62704",
+            BillingCountryCode = "US",
+            Lines = lines ?? [new CreateSalesOrderLineRequest { ProductId = 100, OrderedQuantity = 10, UnitPrice = 25 }]
+        };
+    }
+
+    /// <summary>CHG-ENH-007 V1 / E1 — Customers.API 404 short-circuits CreateAsync with CUSTOMER_NOT_FOUND and persists nothing.</summary>
+    [Test]
+    [Category("CHG-ENH-007")]
+    public async Task SalesOrderService_Create_ReturnsCustomerNotFound_WhenCustomerClient404()
+    {
+        // Arrange
+        _mockCustomerClient
+            .Setup(c => c.GetByIdAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Result<CustomerDetailDto>.Failure(
+                CustomerErrorCodes.CustomerNotFound, "Customer 99 not found.", 404));
+        CreateSalesOrderRequest request = BuildBaseCreateRequest(customerId: 99);
+        int soCountBefore = await Context.SalesOrders.CountAsync(CancellationToken.None);
+
+        // Act
+        Result<SalesOrderDetailDto> result = await _sut.CreateAsync(request, 1, CancellationToken.None);
+
+        // Assert
+        int soCountAfter = await Context.SalesOrders.CountAsync(CancellationToken.None);
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.IsSuccess, Is.False);
+            Assert.That(result.ErrorCode, Is.EqualTo(CustomerErrorCodes.CustomerNotFound));
+            Assert.That(result.StatusCode, Is.EqualTo(404));
+            Assert.That(soCountAfter, Is.EqualTo(soCountBefore), "No SalesOrder MUST be persisted on validation failure.");
+        });
+    }
+
+    /// <summary>CHG-ENH-007 V2 / E2 — inactive customer returns CUSTOMER_INACTIVE (409) and SO is not persisted.</summary>
+    [Test]
+    [Category("CHG-ENH-007")]
+    public async Task SalesOrderService_Create_ReturnsCustomerInactive_WhenCustomerNotActive()
+    {
+        // Arrange
+        _mockCustomerClient
+            .Setup(c => c.GetByIdAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((int id, CancellationToken _) => Result<CustomerDetailDto>.Success(new CustomerDetailDto
+            {
+                Id = id, Code = $"C{id}", Name = $"Customer {id}", IsActive = false,
+                CreatedAtUtc = DateTime.UtcNow,
+                Addresses = [], Phones = [], Emails = [], Accounts = []
+            }));
+        CreateSalesOrderRequest request = BuildBaseCreateRequest(customerId: 7);
+        int soCountBefore = await Context.SalesOrders.CountAsync(CancellationToken.None);
+
+        // Act
+        Result<SalesOrderDetailDto> result = await _sut.CreateAsync(request, 1, CancellationToken.None);
+
+        // Assert
+        int soCountAfter = await Context.SalesOrders.CountAsync(CancellationToken.None);
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.IsSuccess, Is.False);
+            Assert.That(result.ErrorCode, Is.EqualTo(CustomerErrorCodes.CustomerInactive));
+            Assert.That(result.StatusCode, Is.EqualTo(409));
+            Assert.That(soCountAfter, Is.EqualTo(soCountBefore));
+            Assert.That(result.Extensions, Is.Not.Null);
+            Assert.That(result.Extensions!["customerId"], Is.EqualTo(7));
+        });
+    }
+
+    /// <summary>CHG-ENH-007 V3 / E3 — Inventory.API warehouse 404 propagates as INVALID_WAREHOUSE and SO is not persisted.</summary>
+    [Test]
+    [Category("CHG-ENH-007")]
+    public async Task SalesOrderService_Create_ReturnsInvalidWarehouse_WhenInventoryClient404()
+    {
+        // Arrange
+        _mockInventoryClient
+            .Setup(c => c.GetWarehouseByIdAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Result<WarehouseDetailDto>.Failure(
+                InventoryErrorCodes.InvalidWarehouse, "Warehouse 555 does not exist.", 400));
+        CreateSalesOrderRequest request = BuildBaseCreateRequest(warehouseId: 555);
+        int soCountBefore = await Context.SalesOrders.CountAsync(CancellationToken.None);
+
+        // Act
+        Result<SalesOrderDetailDto> result = await _sut.CreateAsync(request, 1, CancellationToken.None);
+
+        // Assert
+        int soCountAfter = await Context.SalesOrders.CountAsync(CancellationToken.None);
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.IsSuccess, Is.False);
+            Assert.That(result.ErrorCode, Is.EqualTo(InventoryErrorCodes.InvalidWarehouse));
+            Assert.That(result.StatusCode, Is.EqualTo(400));
+            Assert.That(soCountAfter, Is.EqualTo(soCountBefore));
+            Assert.That(result.Extensions, Is.Not.Null);
+            Assert.That(result.Extensions!["warehouseId"], Is.EqualTo(555));
+        });
+    }
+
+    /// <summary>CHG-ENH-007 V4 / E4 — AddLineAsync returns INVALID_PRODUCT on product 404 and no SO line is persisted.</summary>
+    [Test]
+    [Category("CHG-ENH-007")]
+    public async Task SalesOrderService_AddLine_ReturnsInvalidProduct_WhenInventoryClient404()
+    {
+        // Arrange
+        SalesOrder so = await SeedSalesOrderAsync(status: nameof(SalesOrderStatus.Draft), productId: 100);
+        _mockInventoryClient
+            .Setup(c => c.GetProductByIdAsync(777, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Result<ProductDetailDto>.Failure(
+                InventoryErrorCodes.InvalidProduct, "Product 777 does not exist.", 400));
+        CreateSalesOrderLineRequest lineRequest = new() { ProductId = 777, OrderedQuantity = 3m, UnitPrice = 5m };
+        int linesBefore = await Context.SalesOrderLines.CountAsync(CancellationToken.None);
+
+        // Act
+        Result<SalesOrderLineDto> result = await _sut.AddLineAsync(so.Id, lineRequest, CancellationToken.None);
+
+        // Assert
+        int linesAfter = await Context.SalesOrderLines.CountAsync(CancellationToken.None);
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.IsSuccess, Is.False);
+            Assert.That(result.ErrorCode, Is.EqualTo(InventoryErrorCodes.InvalidProduct));
+            Assert.That(result.StatusCode, Is.EqualTo(400));
+            Assert.That(linesAfter, Is.EqualTo(linesBefore), "No SalesOrderLine MUST be persisted on validation failure.");
+            Assert.That(result.Extensions, Is.Not.Null);
+            Assert.That(result.Extensions!["productId"], Is.EqualTo(777));
+        });
+    }
+
+    /// <summary>CHG-ENH-007 §2.3 #3b — BuildResolvedLinesAsync validates each line's product; any 404 short-circuits creation.</summary>
+    [Test]
+    [Category("CHG-ENH-007")]
+    public async Task SalesOrderService_Create_ValidatesProductForEachLine()
+    {
+        // Arrange
+        _mockInventoryClient
+            .Setup(c => c.GetProductByIdAsync(100, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((int id, CancellationToken _) => Result<ProductDetailDto>.Success(new ProductDetailDto
+            {
+                Id = id, Code = $"P{id}", Name = $"Product {id}", UnitOfMeasureId = 1, UnitOfMeasureName = "ea",
+                RequiresBatchTracking = false, IsActive = true, CreatedAtUtc = DateTime.UtcNow
+            }));
+        _mockInventoryClient
+            .Setup(c => c.GetProductByIdAsync(404, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Result<ProductDetailDto>.Failure(
+                InventoryErrorCodes.InvalidProduct, "Product 404 does not exist.", 400));
+
+        CreateSalesOrderRequest request = BuildBaseCreateRequest(lines:
+        [
+            new CreateSalesOrderLineRequest { ProductId = 100, OrderedQuantity = 1m, UnitPrice = 10m },
+            new CreateSalesOrderLineRequest { ProductId = 404, OrderedQuantity = 2m, UnitPrice = 20m }
+        ]);
+        int soCountBefore = await Context.SalesOrders.CountAsync(CancellationToken.None);
+        int lineCountBefore = await Context.SalesOrderLines.CountAsync(CancellationToken.None);
+
+        // Act
+        Result<SalesOrderDetailDto> result = await _sut.CreateAsync(request, 1, CancellationToken.None);
+
+        // Assert
+        int soCountAfter = await Context.SalesOrders.CountAsync(CancellationToken.None);
+        int lineCountAfter = await Context.SalesOrderLines.CountAsync(CancellationToken.None);
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.IsSuccess, Is.False);
+            Assert.That(result.ErrorCode, Is.EqualTo(InventoryErrorCodes.InvalidProduct));
+            Assert.That(soCountAfter, Is.EqualTo(soCountBefore), "No SalesOrder MUST be persisted on partial line validation failure.");
+            Assert.That(lineCountAfter, Is.EqualTo(lineCountBefore), "No SalesOrderLine MUST be persisted on partial validation failure.");
+        });
+    }
+
+    /// <summary>CHG-ENH-007 B10 / E6 — when the customer client surfaces SERVICE_UNAVAILABLE the service propagates 503 and persists nothing.</summary>
+    [Test]
+    [Category("CHG-ENH-007")]
+    public async Task SalesOrderService_Create_ReturnsServiceUnavailable_WhenCustomerClientReturns503()
+    {
+        // Arrange
+        _mockCustomerClient
+            .Setup(c => c.GetByIdAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Result<CustomerDetailDto>.Failure(
+                CommonErrorCodes.ServiceUnavailable,
+                "Downstream service Customers is unavailable. Please retry shortly.",
+                503));
+        CreateSalesOrderRequest request = BuildBaseCreateRequest();
+        int soCountBefore = await Context.SalesOrders.CountAsync(CancellationToken.None);
+
+        // Act
+        Result<SalesOrderDetailDto> result = await _sut.CreateAsync(request, 1, CancellationToken.None);
+
+        // Assert
+        int soCountAfter = await Context.SalesOrders.CountAsync(CancellationToken.None);
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.IsSuccess, Is.False);
+            Assert.That(result.ErrorCode, Is.EqualTo(CommonErrorCodes.ServiceUnavailable));
+            Assert.That(result.StatusCode, Is.EqualTo(503));
+            Assert.That(soCountAfter, Is.EqualTo(soCountBefore));
+        });
     }
 }
