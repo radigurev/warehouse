@@ -28,6 +28,8 @@ try
 
     app.UseWarehousePipeline("Warehouse Production API v1");
 
+    await EnsureProductionSchemaAsync(app);
+
     app.Run();
 }
 catch (Exception ex)
@@ -104,6 +106,13 @@ static void ConfigureApplicationServices(IServiceCollection services)
     services.AddScoped<IProductionOrderService, ProductionOrderService>();
     services.AddScoped<IMaterialConsumptionService, MaterialConsumptionService>();
     services.AddScoped<IProductionOutputService, ProductionOutputService>();
+}
+
+static async Task EnsureProductionSchemaAsync(WebApplication app)
+{
+    using IServiceScope scope = app.Services.CreateScope();
+    ProductionDbContext context = scope.ServiceProvider.GetRequiredService<ProductionDbContext>();
+    await context.Database.MigrateAsync().ConfigureAwait(false);
 }
 
 /// <summary>

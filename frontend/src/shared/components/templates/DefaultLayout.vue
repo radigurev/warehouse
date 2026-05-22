@@ -560,6 +560,84 @@
           </v-expand-transition>
         </template>
 
+        <!-- Production section -->
+        <v-list-group v-if="!layout.sidebarCollapsed" value="production">
+          <template #activator="{ props: groupProps }">
+            <v-list-item
+              v-bind="groupProps"
+              prepend-icon="mdi-factory"
+              :title="t('nav.production')"
+              rounded="xl"
+            />
+          </template>
+
+          <v-list-item
+            to="/production/orders"
+            prepend-icon="mdi-factory"
+            :title="t('nav.productionOrders')"
+            :active="route.path === '/production/orders'"
+            rounded="xl"
+          />
+          <v-list-item
+            to="/production/work-centers"
+            prepend-icon="mdi-cog"
+            :title="t('nav.workCenters')"
+            :active="route.path === '/production/work-centers'"
+            rounded="xl"
+          />
+          <v-list-item
+            to="/production/events"
+            prepend-icon="mdi-history"
+            :title="t('nav.productionEvents')"
+            :active="route.path === '/production/events'"
+            rounded="xl"
+          />
+        </v-list-group>
+
+        <template v-else>
+          <v-list-item
+            prepend-icon="mdi-factory"
+            density="compact"
+            rounded="xl"
+            :class="['mt-2', { 'rail-admin-parent': productionRailExpanded }]"
+            @click="productionRailExpanded = !productionRailExpanded"
+          >
+            <template #append>
+              <v-icon
+                icon="mdi-chevron-down"
+                size="x-small"
+                :class="['rail-arrow', { 'rail-arrow--open': productionRailExpanded }]"
+              />
+            </template>
+          </v-list-item>
+
+          <v-expand-transition>
+            <div v-show="productionRailExpanded" class="rail-admin-items">
+              <v-list-item
+                to="/production/orders"
+                prepend-icon="mdi-factory"
+                :active="route.path === '/production/orders'"
+                rounded="xl"
+                class="rail-admin-item"
+              />
+              <v-list-item
+                to="/production/work-centers"
+                prepend-icon="mdi-cog"
+                :active="route.path === '/production/work-centers'"
+                rounded="xl"
+                class="rail-admin-item"
+              />
+              <v-list-item
+                to="/production/events"
+                prepend-icon="mdi-history"
+                :active="route.path === '/production/events'"
+                rounded="xl"
+                class="rail-admin-item"
+              />
+            </div>
+          </v-expand-transition>
+        </template>
+
         <!-- Inventory — Operations section -->
         <v-list-group v-if="!layout.sidebarCollapsed" value="inventory-operations">
           <template #activator="{ props: groupProps }">
@@ -770,11 +848,12 @@ const productsRailExpanded = ref(true);
 const warehouseRailExpanded = ref(true);
 const purchasingRailExpanded = ref(true);
 const fulfillmentRailExpanded = ref(true);
+const productionRailExpanded = ref(true);
 const operationsRailExpanded = ref(true);
 
 const currentLocale = computed(() => locale.value);
 
-const formPageRoutes = ['user-create', 'user-edit', 'user-password', 'user-roles', 'role-create', 'role-edit', 'role-permissions', 'permission-create', 'customer-create', 'customer-edit', 'category-create', 'category-edit', 'settings-edit-profile', 'settings-change-password', 'product-create', 'product-edit', 'product-category-create', 'product-category-edit', 'unit-create', 'unit-edit', 'warehouse-create', 'warehouse-edit', 'batch-create', 'batch-edit', 'adjustment-create', 'transfer-create', 'stocktake-create', 'purchase-order-create', 'purchase-order-edit', 'supplier-create', 'supplier-edit', 'supplier-category-create', 'supplier-category-edit', 'goods-receipt-create', 'supplier-return-create', 'sales-order-create', 'sales-order-edit', 'carrier-create', 'carrier-edit', 'customer-return-create'];
+const formPageRoutes = ['user-create', 'user-edit', 'user-password', 'user-roles', 'role-create', 'role-edit', 'role-permissions', 'permission-create', 'customer-create', 'customer-edit', 'category-create', 'category-edit', 'settings-edit-profile', 'settings-change-password', 'product-create', 'product-edit', 'product-category-create', 'product-category-edit', 'unit-create', 'unit-edit', 'warehouse-create', 'warehouse-edit', 'batch-create', 'batch-edit', 'adjustment-create', 'transfer-create', 'stocktake-create', 'purchase-order-create', 'purchase-order-edit', 'supplier-create', 'supplier-edit', 'supplier-category-create', 'supplier-category-edit', 'goods-receipt-create', 'supplier-return-create', 'sales-order-create', 'sales-order-edit', 'carrier-create', 'carrier-edit', 'customer-return-create', 'production-order-create', 'production-order-edit', 'work-center-create', 'work-center-edit'];
 const isFormPage = computed(() => formPageRoutes.includes(route.name as string));
 
 const pageTitle = computed(() => {

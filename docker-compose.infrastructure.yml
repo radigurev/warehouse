@@ -238,6 +238,40 @@ services:
       - jaeger
     restart: unless-stopped
 
+  production-api:
+    build:
+      context: .
+      dockerfile: docker/dotnet.Dockerfile
+      args:
+        PROJECT_PATH: Interfaces/Production/Warehouse.Production.API/Warehouse.Production.API.csproj
+        ASSEMBLY_NAME: Warehouse.Production.API.dll
+    container_name: warehouse-production-api
+    ports:
+      - "5008:8080"
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - ConnectionStrings__WarehouseDb=Server=sqlserver;Database=Warehouse;User Id=sa;Password=Warehouse@Dev123;TrustServerCertificate=True
+      - ConnectionStrings__Redis=redis:6379
+      - Jwt__SecretKey=WarehouseDevSecretKey_MinLength32!
+      - Jwt__Issuer=Warehouse.Auth.API
+      - Jwt__Audience=Warehouse
+      - Jwt__AccessTokenExpirationMinutes=30
+      - Jwt__RefreshTokenExpirationDays=7
+      - OpenTelemetry__OtlpEndpoint=http://jaeger:4317
+      - RabbitMQ__Host=rabbitmq
+      - PermissionValidation__AuthApiBaseAddress=http://auth-api:8080
+      - Services__Inventory__BaseAddress=http://inventory-api:8080
+      - LOKI_ENDPOINT=http://loki:3100
+    depends_on:
+      - sqlserver
+      - redis
+      - rabbitmq
+      - auth-api
+      - inventory-api
+      - loki
+      - jaeger
+    restart: unless-stopped
+
   nomenclature-api:
     build:
       context: .
