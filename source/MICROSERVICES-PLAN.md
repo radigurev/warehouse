@@ -1,7 +1,7 @@
 # Warehouse Microservices Plan — ISA-95 Aligned
 
 > Created: 2026-04-02
-> Updated: 2026-04-17
+> Updated: 2026-05-22
 > Type: Greenfield — .NET 8 Microservices + Vue.js Frontend (Monorepo)
 > Database: Single source of truth (SQL Server)
 > Standard: ISA-95 / IEC 62264
@@ -55,6 +55,28 @@ The original 9-service plan (2026-04-02) was restructured to comply with ISA-95 
 | API gateway | YARP (Phase 1.5) | Single entry point for Vue SPA; routing, rate limiting, health aggregation |
 | Frontend | Vue.js 3 SPA (Vuetify + TypeScript + Pinia) | Single frontend calling all backend services via Vite proxy |
 | Standard | ISA-95 / IEC 62264 | Every service maps to one ISA-95 operations domain |
+| Development pipeline | 7-phase spec-driven (orchestrator in `.claude/agents/pipeline.md`) | Every feature flows through spec-writer → implement → test → validate → isa95-validate → implement-frontend (if SPA) → ui-validate (Chrome DevTools MCP). Phases 6–7 run only when the work touches the SPA. |
+| Cross-cutting rules | `CLAUDE.md` §0.3 (always loaded) | One checklist covering correlation IDs, error codes & ProblemDetails, JWT/RBAC, sequence generation, domain events, caching, ISA-95 on the backend; i18n in both locales, modal/page form mode, density, `useGoBack`, navigation strategy, `getApiErrorMessage`, `X-Correlation-ID` on the frontend. |
+
+---
+
+## Development Pipeline (7 phases)
+
+The orchestrator at `.claude/agents/pipeline.md` runs these phases in sequence per feature, with handoffs in `.pipeline/state.json`:
+
+```
+1. spec-writer
+2. implement              (backend C#)
+3. test                   (backend tests)
+4. validate               (spec ↔ code ↔ tests)
+5. isa95-validate         (project-local agent — uses .claude/context/isa95.md)
+6. implement-frontend       ┐ only when the work touches the SPA
+7. ui-validate              ┘ (drives the running SPA via Chrome DevTools MCP)
+```
+
+Phases 1–5 always run. Phases 6–7 run only when `involves_frontend == true` — determined from the task description. `ui-validate` checks: golden path, raw i18n keys in BOTH locales, modal+page mode, compact+comfortable density, back navigation via `useGoBack`, error toasts through `getApiErrorMessage`, console clean, network clean, and `X-Correlation-ID` on every outbound request.
+
+All always-applicable rules live in `CLAUDE.md` §0.3 (loaded into every session). Heavy reference material (full ISA-95 spec, entity tables, infrastructure rules, etc.) lives in `.claude/context/*.md` and is read on demand — see the index in `CLAUDE.md` §0.4.
 
 ---
 
@@ -588,7 +610,10 @@ Extension method: `AddWarehouseHttpClient<TClient, TImpl>(baseAddress)` in `Ware
 
 ```
 Warehouse/
-├── CLAUDE.md
+├── CLAUDE.md                            ← Slim entry point (always loaded). Pipeline summary, project policies, §0.3 always-active cross-cutting SDDs, context file index.
+├── .claude/
+│   ├── agents/                          ← Project-local agents (pipeline, isa95-validate)
+│   └── context/                         ← On-demand reference (personas, isa95, structure, entities, infrastructure, config, file-paths)
 ├── README.md
 ├── docker-compose.infrastructure.yml    ← Docker Compose for all services + infrastructure
 ├── docker/                              ← Docker configs (loki, grafana, nginx)
@@ -601,7 +626,7 @@ Warehouse/
 │   └── src/
 │       ├── app/            ← Shell, router (6 route files)
 │       ├── features/       ← auth, customers, inventory, purchasing, fulfillment
-│       └── shared/         ← Components, stores, i18n (EN/BG)
+│       └── shared/         ← Components, stores, composables (useGoBack, useNavigationStrategy, useSearchParams), i18n (EN/BG)
 └── src/
     ├── Warehouse.slnx
     ├── Databases/
