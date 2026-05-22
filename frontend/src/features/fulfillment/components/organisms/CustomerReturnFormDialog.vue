@@ -231,7 +231,7 @@ async function loadDropdowns(): Promise<void> {
   warehousesLoading.value = true;
   try {
     const [custRes, prodRes, whRes] = await Promise.all([
-      searchCustomers({ includeDeleted: false, sortDescending: false, page: 1, pageSize: 1000 }),
+      searchCustomers({ includeDeleted: false, sortDescending: false, page: 1, pageSize: 100 }),
       searchProducts({ includeDeleted: false, sortDescending: false, page: 1, pageSize: 1000 }),
       searchWarehouses({ includeDeleted: false, sortDescending: false, page: 1, pageSize: 1000 }),
     ]);
