@@ -116,12 +116,13 @@ public sealed class SequenceDefinitionTests
         // Assert
         Assert.Multiple(() =>
         {
-            Assert.That(definitions, Has.Count.EqualTo(12));
+            Assert.That(definitions, Has.Count.EqualTo(13));
             Assert.That(definitions.ContainsKey("PO"), Is.True);
             Assert.That(definitions.ContainsKey("GR"), Is.True);
             Assert.That(definitions.ContainsKey("SR"), Is.True);
             Assert.That(definitions.ContainsKey("SO"), Is.True);
             Assert.That(definitions.ContainsKey("PL"), Is.True);
+            Assert.That(definitions.ContainsKey("MO"), Is.True);
             Assert.That(definitions.ContainsKey("PKG"), Is.True);
             Assert.That(definitions.ContainsKey("SHP"), Is.True);
             Assert.That(definitions.ContainsKey("CR"), Is.True);

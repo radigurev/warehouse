@@ -205,6 +205,62 @@ public sealed class InventoryClientTests
     }
 
     [Test]
+    public async Task GetBomByIdAsync_Maps200_ToSuccess()
+    {
+        // Arrange — minimal BomDetailDto JSON; the client uses case-insensitive deserialization.
+        const string Json = "{\"id\":7,\"parentProductId\":100,\"parentProductName\":\"Parent\",\"name\":\"BOM-A\",\"isActive\":true,\"createdAtUtc\":\"2026-05-22T00:00:00Z\",\"lines\":[]}";
+        InventoryClient sut = CreateSut(_ => JsonOk(Json));
+
+        // Act
+        Result<BomDetailDto> result = await sut.GetBomByIdAsync(7, CancellationToken.None);
+
+        // Assert
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.IsSuccess, Is.True);
+            Assert.That(result.Value, Is.Not.Null);
+            Assert.That(result.Value!.Id, Is.EqualTo(7));
+            Assert.That(result.Value.ParentProductId, Is.EqualTo(100));
+        });
+    }
+
+    [Test]
+    public async Task GetBomByIdAsync_Maps404_ToBomNotFound()
+    {
+        // Arrange
+        InventoryClient sut = CreateSut(_ => new HttpResponseMessage(HttpStatusCode.NotFound));
+
+        // Act
+        Result<BomDetailDto> result = await sut.GetBomByIdAsync(999, CancellationToken.None);
+
+        // Assert
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.IsSuccess, Is.False);
+            Assert.That(result.ErrorCode, Is.EqualTo(InventoryErrorCodes.BomNotFound));
+            Assert.That(result.StatusCode, Is.EqualTo(404));
+        });
+    }
+
+    [Test]
+    public async Task GetBomByIdAsync_MapsTimeout_ToServiceUnavailable()
+    {
+        // Arrange — TaskCanceledException with a non-requested CT models a Polly timeout.
+        InventoryClient sut = CreateSutThatThrows(new TaskCanceledException("simulated timeout"));
+
+        // Act
+        Result<BomDetailDto> result = await sut.GetBomByIdAsync(123, CancellationToken.None);
+
+        // Assert
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.IsSuccess, Is.False);
+            Assert.That(result.ErrorCode, Is.EqualTo(CommonErrorCodes.ServiceUnavailable));
+            Assert.That(result.StatusCode, Is.EqualTo(503));
+        });
+    }
+
+    [Test]
     public async Task InventoryClient_GetAvailableStockAsync_Maps200WithZero_ToSuccess()
     {
         // Arrange — a 200 OK with totalAvailableQuantity == 0 MUST surface as Result.Success so the
