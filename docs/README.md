@@ -1,10 +1,10 @@
 # Warehouse — Spec-Driven Development (SDD) Documentation
 
-> Last updated: 2026-04-17
+> Last updated: 2026-05-22
 
 ## Documentation Structure
 
-This project uses a **two-tier documentation model** and conforms to **ISA-95 (IEC 62264)** for enterprise–operations integration. See `CLAUDE.md` section 1.1 for full ISA-95 compliance rules.
+This project uses a **two-tier documentation model** and conforms to **ISA-95 (IEC 62264)** for enterprise–operations integration. The full ISA-95 reference lives in `.claude/context/isa95.md`; the always-active cross-cutting rules summary lives in `CLAUDE.md` §0.3.
 
 ### Tier 1 — System Specs (`SDD-*`)
 
@@ -14,16 +14,29 @@ System specs describe the **current, implemented behavior** of the system. They 
 
 Change specs describe **proposed changes** to the system. They reference the system specs they affect and include migration plans, rollback strategies, and acceptance criteria. Change specs live in `docs/changes/`.
 
-## Workflow
+## Development Pipeline (7 phases)
+
+The orchestrator at `.claude/agents/pipeline.md` runs these phases in order. Phases 6–7 run only when the work touches the SPA.
 
 ```
-spec-writer → implementator → tester → spec-validator
+1. spec-writer
+2. implement              (backend C#)
+3. test                   (backend tests)
+4. validate               (spec ↔ code ↔ tests)
+5. isa95-validate         (project-local)
+6. implement-frontend       ┐ only if SPA changes
+7. ui-validate              ┘ (Chrome DevTools MCP)
 ```
 
-1. **Spec Writer** — Write or update the SDD specification before any code is written.
-2. **Implementator** — Write production-ready code that fulfills the specification.
-3. **Tester** — Write tests that verify the implementation matches the specification.
-4. **Spec Validator** — Validate that the spec, code, and tests are all in sync.
+1. **spec-writer** — Write or update the SDD specification before any code is written.
+2. **implement** — Write production-ready C# code that fulfills the specification (auto-detects stack: .NET 8 / 4.8 / WinForms).
+3. **test** — Write NUnit tests that verify the implementation matches the specification.
+4. **validate** — Verify the spec, code, and tests are all in sync; flag missing coverage and orphan tests.
+5. **isa95-validate** — Verify ISA-95 compliance of new/changed entities, operations, and specs. Project-local agent.
+6. **implement-frontend** — Write Vue 3 / TypeScript code (components, composables, stores, i18n keys, routes). Enforces `CLAUDE.md` §0.3 (B) — i18n both locales, modal/page mode, density, `useGoBack`, `getApiErrorMessage`, `X-Correlation-ID`.
+7. **ui-validate** — Drive the running SPA in a real browser via Chrome DevTools MCP. Verifies golden path, raw-key detection in both locales, density toggle, modal/page mode, back navigation, error toasts, console & network.
+
+Each phase is a separate agent invocation. The pipeline orchestrator does no work itself — it coordinates handoffs via `.pipeline/state.json`.
 
 ## Conventions
 
@@ -71,7 +84,7 @@ Test classes reference spec IDs: `{TestClassName}_SDD_{DOMAIN}_{NNN}_{Descriptio
 |---|---|---|---|---|
 | SDD-AUTH-001 | Infrastructure | Authentication and Authorization | Part 2, Section 6 — Personnel Model | Implemented |
 | SDD-UI-001 | Core | Auth Administration SPA | — | Implemented |
-| SDD-UI-002 | Domain | Form Display Mode (Modal vs Page) | — | Draft |
+| SDD-UI-002 | Domain | Form Display Mode (Modal vs Page) | — | Implemented |
 | SDD-UI-003 | Domain | User Settings | — | Implemented |
 | SDD-UI-004 | Core | Purchasing SPA | — | Implemented |
 | SDD-UI-005 | Core | Fulfillment SPA | — | Implemented |

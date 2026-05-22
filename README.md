@@ -185,7 +185,32 @@ All `appsettings.json` files are gitignored. Only `.template` files are tracked.
 | 12 | **Sequence Generation** | Centralized number generation (12 sequence definitions) | Done |
 | 13 | **Centralized Event Log** | EventLog.API — MassTransit consumers for all domain events | Done |
 
+## Development Workflow
+
+The repo uses a 7-phase spec-driven development pipeline orchestrated by `.claude/agents/pipeline.md`:
+
+```
+1. spec-writer
+2. implement           (backend C#)
+3. test                (backend tests)
+4. validate            (spec ↔ code ↔ tests)
+5. isa95-validate      (project-local agent)
+6. implement-frontend    ┐ only when the work touches the SPA
+7. ui-validate           ┘ (Chrome DevTools MCP)
+```
+
+Cross-cutting rules that apply to EVERY change live in [`CLAUDE.md`](CLAUDE.md) §0.3 — read these before touching code. Topics covered:
+
+- **Backend:** correlation ID propagation, error codes & ProblemDetails contract, JWT/RBAC, sequence generation, domain events with `CorrelationId`, Redis caching policy, ISA-95 compliance.
+- **Frontend:** i18n in BOTH `en.ts` and `bg.ts`, modal vs page form mode (`SDD-UI-002`), compact vs comfortable density, back navigation via the shared `useGoBack` composable, navigation strategy / search params (`CHG-REFAC-012`), API error mapping via `getApiErrorMessage`, `X-Correlation-ID` on Axios.
+
+Bulky reference material that is NOT needed for every task lives in `.claude/context/*.md` and is read on demand — see the index in `CLAUDE.md` §0.4.
+
 ## Documentation
 
-See [`docs/README.md`](docs/README.md) for the full SDD specification registry and documentation conventions.
-See [`source/MICROSERVICES-PLAN.md`](source/MICROSERVICES-PLAN.md) for the full service roadmap and ISA-95 domain alignment.
+- [`CLAUDE.md`](CLAUDE.md) — Project instructions, always-active rules, cross-cutting checklist
+- [`docs/README.md`](docs/README.md) — SDD specification registry and documentation conventions
+- [`docs/cross-reference-map.md`](docs/cross-reference-map.md) — Bidirectional spec ↔ source file mapping
+- [`.claude/context/isa95.md`](.claude/context/isa95.md) — Full ISA-95 / IEC 62264 reference (terminology, activity model, compliance rules)
+- [`.claude/context/infrastructure.md`](.claude/context/infrastructure.md) — Phase 1.5 infrastructure rules (Redis, MassTransit, Polly, feature flags, correlation IDs)
+- [`source/MICROSERVICES-PLAN.md`](source/MICROSERVICES-PLAN.md) — Full service roadmap and ISA-95 domain alignment
