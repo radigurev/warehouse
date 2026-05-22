@@ -20,5 +20,6 @@ public sealed class EventLogMappingProfile : Profile
         CreateMap<FulfillmentEvent, FulfillmentEventDto>();
         CreateMap<InventoryEvent, InventoryEventDto>();
         CreateMap<CustomerEvent, CustomerEventDto>();
+        CreateMap<ProductionEvent, ProductionEventDto>();
     }
 }

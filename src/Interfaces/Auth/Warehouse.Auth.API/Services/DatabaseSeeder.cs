@@ -57,6 +57,12 @@ public sealed class DatabaseSeeder
         ["carriers", "read"], ["carriers", "create"], ["carriers", "update"],
         ["customer-returns", "read"], ["customer-returns", "create"], ["customer-returns", "update"],
         ["fulfillment-events", "read"],
+        // Production
+        ["production-orders", "read"], ["production-orders", "create"], ["production-orders", "update"], ["production-orders", "delete"],
+        ["production-consumption", "read"], ["production-consumption", "create"],
+        ["production-output", "read"], ["production-output", "create"],
+        ["work-centers", "read"], ["work-centers", "create"], ["work-centers", "update"], ["work-centers", "delete"],
+        ["production-events", "read"],
         // Fulfillment -- Product Price Catalog (CHG-FEAT-007)
         ["product-prices", "read"], ["product-prices", "create"], ["product-prices", "update"], ["product-prices", "delete"],
         // Nomenclature

@@ -53,6 +53,15 @@ public sealed class InventoryClient : IInventoryClient
             cancellationToken);
 
     /// <inheritdoc />
+    public Task<Result<BomDetailDto>> GetBomByIdAsync(int id, CancellationToken cancellationToken)
+        => GetEntityAsync<BomDetailDto>(
+            $"api/v1/bom/{id}",
+            notFoundErrorCode: InventoryErrorCodes.BomNotFound,
+            notFoundStatusCode: (int)HttpStatusCode.NotFound,
+            notFoundMessage: $"Bill of materials {id} does not exist.",
+            cancellationToken);
+
+    /// <inheritdoc />
     public async Task<Result<StockAvailabilityResponse>> GetAvailableStockAsync(
         int warehouseId,
         int productId,

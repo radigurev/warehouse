@@ -48,6 +48,11 @@ public sealed class EventLogDbContext : DbContext
     /// </summary>
     public DbSet<CustomerEvent> CustomerEvents { get; set; } = null!;
 
+    /// <summary>
+    /// Gets or sets the Production domain events.
+    /// </summary>
+    public DbSet<ProductionEvent> ProductionEvents { get; set; } = null!;
+
     /// <inheritdoc />
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -59,6 +64,7 @@ public sealed class EventLogDbContext : DbContext
         ConfigureFulfillmentEvent(modelBuilder);
         ConfigureInventoryEvent(modelBuilder);
         ConfigureCustomerEvent(modelBuilder);
+        ConfigureProductionEvent(modelBuilder);
     }
 
     /// <inheritdoc />
@@ -275,6 +281,23 @@ public sealed class EventLogDbContext : DbContext
 
             e.Property(x => x.CustomerCode)
                 .HasColumnType("nvarchar(50)");
+        });
+    }
+
+    /// <summary>
+    /// Configures the ProductionEvent TPT derived table.
+    /// </summary>
+    private static void ConfigureProductionEvent(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<ProductionEvent>(e =>
+        {
+            e.ToTable("ProductionEvents", "eventlog");
+
+            e.Property(x => x.MoNumber)
+                .HasColumnType("nvarchar(20)");
+
+            e.Property(x => x.WorkCenterName)
+                .HasColumnType("nvarchar(200)");
         });
     }
 }

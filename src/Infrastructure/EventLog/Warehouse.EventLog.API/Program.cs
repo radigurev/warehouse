@@ -62,6 +62,7 @@ static void ConfigureServices(WebApplicationBuilder builder)
         bus.AddConsumer<FulfillmentEventOccurredEventConsumer>();
         bus.AddConsumer<InventoryEventOccurredEventConsumer>();
         bus.AddConsumer<CustomerEventOccurredEventConsumer>();
+        bus.AddConsumer<ProductionEventOccurredEventConsumer>();
     });
     services.AddWarehouseTracing(configuration, "warehouse-eventlog-api");
     ConfigureApplicationServices(services);
@@ -99,4 +100,5 @@ static void ConfigureApplicationServices(IServiceCollection services)
     services.AddSingleton<IEventMappingStrategy, InventoryEventMappingStrategy>();
     services.AddSingleton<IEventMappingStrategy, PurchaseEventMappingStrategy>();
     services.AddSingleton<IEventMappingStrategy, FulfillmentEventMappingStrategy>();
+    services.AddSingleton<IEventMappingStrategy, ProductionEventMappingStrategy>();
 }

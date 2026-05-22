@@ -1,0 +1,40 @@
+namespace Warehouse.ServiceModel.DTOs.Production;
+
+/// <summary>
+/// Represents an immutable finished-goods output record against a production order.
+/// </summary>
+public sealed record ProductionOutputDto
+{
+    /// <summary>Gets the output record ID.</summary>
+    public required int Id { get; init; }
+
+    /// <summary>Gets the parent production order ID.</summary>
+    public required int ProductionOrderId { get; init; }
+
+    /// <summary>Gets the production order line ID (the Output line).</summary>
+    public required int ProductionOrderLineId { get; init; }
+
+    /// <summary>Gets the produced product ID.</summary>
+    public required int ProductId { get; init; }
+
+    /// <summary>Gets the destination warehouse ID.</summary>
+    public required int WarehouseId { get; init; }
+
+    /// <summary>Gets the optional location ID.</summary>
+    public int? LocationId { get; init; }
+
+    /// <summary>Gets the optional batch ID.</summary>
+    public int? BatchId { get; init; }
+
+    /// <summary>Gets the produced quantity.</summary>
+    public required decimal Quantity { get; init; }
+
+    /// <summary>Gets the optional notes.</summary>
+    public string? Notes { get; init; }
+
+    /// <summary>Gets the UTC timestamp the output was recorded.</summary>
+    public required DateTime ProducedAtUtc { get; init; }
+
+    /// <summary>Gets the ID of the user who recorded the output.</summary>
+    public required int ProducedByUserId { get; init; }
+}

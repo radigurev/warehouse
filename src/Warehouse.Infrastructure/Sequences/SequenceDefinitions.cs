@@ -115,6 +115,15 @@ public static class SequenceDefinitions
             },
             new SequenceDefinition
             {
+                SequenceKey = "MO",
+                Prefix = "MO-",
+                ResetPolicy = SequenceResetPolicy.Daily,
+                Padding = 4,
+                IncludesDateSegment = true,
+                DateFormat = "yyyyMMdd"
+            },
+            new SequenceDefinition
+            {
                 SequenceKey = "BATCH",
                 Prefix = "",
                 ResetPolicy = SequenceResetPolicy.Monthly,
