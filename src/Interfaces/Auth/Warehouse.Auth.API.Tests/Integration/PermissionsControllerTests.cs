@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 using Warehouse.Auth.API.Tests.Fixtures;
 using Warehouse.ServiceModel.DTOs.Auth;
 using Warehouse.ServiceModel.Requests.Auth;
+using Warehouse.ServiceModel.Responses;
 
 namespace Warehouse.Auth.API.Tests.Integration;
 
@@ -28,8 +29,9 @@ public sealed class PermissionsControllerTests : AuthApiTestBase
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.OK);
-        IReadOnlyList<PermissionDto>? body = await response.Content.ReadFromJsonAsync<IReadOnlyList<PermissionDto>>();
+        PaginatedResponse<PermissionDto>? body = await response.Content.ReadFromJsonAsync<PaginatedResponse<PermissionDto>>();
         body.Should().NotBeNull();
+        body!.Items.Should().NotBeNull();
     }
 
     [Test]

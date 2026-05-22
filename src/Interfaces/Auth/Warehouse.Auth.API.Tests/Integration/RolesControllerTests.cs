@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using Warehouse.Auth.API.Tests.Fixtures;
 using Warehouse.ServiceModel.DTOs.Auth;
 using Warehouse.ServiceModel.Requests.Auth;
+using Warehouse.ServiceModel.Responses;
 using Warehouse.ServiceModel.Responses.Auth;
 
 namespace Warehouse.Auth.API.Tests.Integration;
@@ -30,9 +31,9 @@ public sealed class RolesControllerTests : AuthApiTestBase
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.OK);
-        IReadOnlyList<RoleDto>? body = await response.Content.ReadFromJsonAsync<IReadOnlyList<RoleDto>>();
+        PaginatedResponse<RoleDto>? body = await response.Content.ReadFromJsonAsync<PaginatedResponse<RoleDto>>();
         body.Should().NotBeNull();
-        body.Should().Contain(r => r.Name == "Admin");
+        body!.Items.Should().Contain(r => r.Name == "Admin");
     }
 
     [Test]
