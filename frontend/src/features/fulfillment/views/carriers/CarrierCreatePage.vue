@@ -6,13 +6,13 @@
 
 <script setup lang="ts">
 import { ref } from 'vue';
-import { useRouter } from 'vue-router';
 import CarrierFormDialog from '@features/fulfillment/components/organisms/CarrierFormDialog.vue';
+import { useGoBack } from '@shared/composables/useGoBack';
 
-const router = useRouter();
+const { goBack: goBackInternal } = useGoBack();
 const visible = ref(true);
 
 function goBack(): void {
-  router.push({ name: 'carriers' });
+  goBackInternal({ name: 'carriers' });
 }
 </script>

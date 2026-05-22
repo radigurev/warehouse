@@ -5,6 +5,7 @@ import { useNotificationStore } from '@shared/stores/notification';
 import { useLayoutStore } from '@shared/stores/layout';
 import { getShipmentById, updateShipmentStatus } from '@features/fulfillment/api/shipments';
 import { getApiErrorMessage } from '@shared/utils/getApiErrorMessage';
+import { useGoBack } from '@shared/composables/useGoBack';
 import type { ShipmentDetailDto, ShipmentStatus, UpdateShipmentStatusRequest } from '@features/fulfillment/types/fulfillment';
 
 const validTransitions: Record<string, ShipmentStatus[]> = {
@@ -20,6 +21,7 @@ export function useShipmentDetailView() {
   const router = useRouter();
   const notification = useNotificationStore();
   const layout = useLayoutStore();
+  const { goBack: goBackInternal } = useGoBack();
 
   const shipment = ref<ShipmentDetailDto | null>(null);
   const loading = ref(false);
@@ -66,7 +68,7 @@ export function useShipmentDetailView() {
   }
 
   function goBack(): void {
-    router.push({ name: 'shipments' });
+    goBackInternal({ name: 'shipments' });
   }
 
   function navigateToSalesOrder(): void {

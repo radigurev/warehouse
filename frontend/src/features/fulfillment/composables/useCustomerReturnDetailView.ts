@@ -11,6 +11,7 @@ import {
   cancelCustomerReturn,
 } from '@features/fulfillment/api/customer-returns';
 import { getApiErrorMessage } from '@shared/utils/getApiErrorMessage';
+import { useGoBack } from '@shared/composables/useGoBack';
 import type { CustomerReturnDetailDto } from '@features/fulfillment/types/fulfillment';
 
 export function useCustomerReturnDetailView() {
@@ -19,6 +20,7 @@ export function useCustomerReturnDetailView() {
   const router = useRouter();
   const notification = useNotificationStore();
   const layout = useLayoutStore();
+  const { goBack: goBackInternal } = useGoBack();
 
   const customerReturn = ref<CustomerReturnDetailDto | null>(null);
   const loading = ref(false);
@@ -68,7 +70,7 @@ export function useCustomerReturnDetailView() {
   }
 
   function goBack(): void {
-    router.push({ name: 'customer-returns' });
+    goBackInternal({ name: 'customer-returns' });
   }
 
   function navigateToSalesOrder(): void {

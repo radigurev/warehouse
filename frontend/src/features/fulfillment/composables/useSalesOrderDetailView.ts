@@ -8,6 +8,7 @@ import { generatePickList, getPickListById } from '@features/fulfillment/api/pic
 import { createShipment } from '@features/fulfillment/api/shipments';
 import { deleteParcel, removeParcelItem } from '@features/fulfillment/api/parcels';
 import { getApiErrorMessage } from '@shared/utils/getApiErrorMessage';
+import { useGoBack } from '@shared/composables/useGoBack';
 import type { SalesOrderDetailDto, CreateShipmentRequest, PickListLineDto } from '@features/fulfillment/types/fulfillment';
 
 export function useSalesOrderDetailView() {
@@ -16,6 +17,7 @@ export function useSalesOrderDetailView() {
   const router = useRouter();
   const notification = useNotificationStore();
   const layout = useLayoutStore();
+  const { goBack: goBackInternal } = useGoBack();
 
   const so = ref<SalesOrderDetailDto | null>(null);
   const loading = ref(false);
@@ -74,7 +76,7 @@ export function useSalesOrderDetailView() {
   }
 
   function goBack(): void {
-    router.push({ name: 'sales-orders' });
+    goBackInternal({ name: 'sales-orders' });
   }
 
   async function handleConfirm(): Promise<void> {

@@ -11,6 +11,7 @@ import {
   deleteServiceLevel,
 } from '@features/fulfillment/api/carriers';
 import { getApiErrorMessage } from '@shared/utils/getApiErrorMessage';
+import { useGoBack } from '@shared/composables/useGoBack';
 import type {
   CarrierDetailDto,
   CarrierServiceLevelDto,
@@ -24,6 +25,7 @@ export function useCarrierDetailView() {
   const router = useRouter();
   const notification = useNotificationStore();
   const layout = useLayoutStore();
+  const { goBack: goBackInternal } = useGoBack();
 
   const carrier = ref<CarrierDetailDto | null>(null);
   const loading = ref(false);
@@ -62,7 +64,7 @@ export function useCarrierDetailView() {
   }
 
   function goBack(): void {
-    router.push({ name: 'carriers' });
+    goBackInternal({ name: 'carriers' });
   }
 
   function openCreateServiceLevel(): void {

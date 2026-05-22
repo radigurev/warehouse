@@ -5,6 +5,7 @@ import { useNotificationStore } from '@shared/stores/notification';
 import { useLayoutStore } from '@shared/stores/layout';
 import { getPickListById, pickLine, cancelPickList } from '@features/fulfillment/api/pick-lists';
 import { getApiErrorMessage } from '@shared/utils/getApiErrorMessage';
+import { useGoBack } from '@shared/composables/useGoBack';
 import type { PickListDetailDto, PickListLineDto } from '@features/fulfillment/types/fulfillment';
 
 export function usePickListDetailView() {
@@ -13,6 +14,7 @@ export function usePickListDetailView() {
   const router = useRouter();
   const notification = useNotificationStore();
   const layout = useLayoutStore();
+  const { goBack: goBackInternal } = useGoBack();
 
   const pickList = ref<PickListDetailDto | null>(null);
   const loading = ref(false);
@@ -50,7 +52,7 @@ export function usePickListDetailView() {
   }
 
   function goBack(): void {
-    router.push({ name: 'pick-lists' });
+    goBackInternal({ name: 'pick-lists' });
   }
 
   function navigateToSalesOrder(): void {

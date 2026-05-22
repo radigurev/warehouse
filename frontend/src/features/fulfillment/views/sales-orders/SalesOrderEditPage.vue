@@ -6,15 +6,16 @@
 
 <script setup lang="ts">
 import { ref, computed } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
+import { useRoute } from 'vue-router';
 import SalesOrderFormDialog from '@features/fulfillment/components/organisms/SalesOrderFormDialog.vue';
+import { useGoBack } from '@shared/composables/useGoBack';
 
 const route = useRoute();
-const router = useRouter();
+const { goBack: goBackInternal } = useGoBack();
 const visible = ref(true);
 const id = computed(() => Number(route.params.id));
 
 function goBack(): void {
-  router.push({ name: 'sales-orders' });
+  goBackInternal({ name: 'sales-orders' });
 }
 </script>
