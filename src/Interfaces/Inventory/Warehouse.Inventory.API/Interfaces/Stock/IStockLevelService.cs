@@ -25,4 +25,16 @@ public interface IStockLevelService
     /// Gets an aggregated stock summary for a product across all warehouses.
     /// </summary>
     Task<Result<StockSummaryDto>> GetSummaryByProductAsync(int productId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Gets the warehouse-wide total available quantity for a product, summed across all
+    /// storage locations within the warehouse (no location filter). Returns a successful
+    /// result with <c>TotalAvailableQuantity = 0</c> when no stock-level rows exist for the
+    /// (warehouseId, productId) pair — a missing row is "zero available", not "not found".
+    /// See CHG-ENH-007 §7.2.1.
+    /// </summary>
+    Task<Result<StockAvailabilityResponse>> GetAvailableAsync(
+        int warehouseId,
+        int productId,
+        CancellationToken cancellationToken);
 }

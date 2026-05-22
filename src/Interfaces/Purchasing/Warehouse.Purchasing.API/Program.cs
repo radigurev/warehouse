@@ -4,11 +4,13 @@ using Microsoft.EntityFrameworkCore;
 using NLog;
 using NLog.Web;
 using Warehouse.Infrastructure.Caching;
+using Warehouse.Infrastructure.Clients;
 using Warehouse.Infrastructure.Extensions;
 using Warehouse.Purchasing.API.Interfaces;
 using Warehouse.Purchasing.API.Services;
 using Warehouse.Purchasing.DBModel;
 using Warehouse.Mapping.Profiles.Purchasing;
+using Warehouse.ServiceModel.Clients;
 
 NLog.Logger logger = LogManager.Setup().LoadConfigurationFromAppSettings().GetCurrentClassLogger();
 
@@ -59,6 +61,7 @@ static void ConfigureServices(WebApplicationBuilder builder)
     services.AddWarehouseTracing(configuration, "warehouse-purchasing-api");
     services.AddWarehouseFeatureFlags();
     services.AddSingleton<INomenclatureResolver, NomenclatureResolver>();
+    ConfigureCrossServiceClients(services, configuration);
     ConfigureApplicationServices(services);
 
     services.AddControllers();
@@ -83,6 +86,16 @@ static void ConfigureFluentValidation(IServiceCollection services)
 static void ConfigureAutoMapper(IServiceCollection services)
 {
     services.AddAutoMapper(typeof(PurchasingMappingProfile).Assembly);
+}
+
+static void ConfigureCrossServiceClients(IServiceCollection services, IConfiguration configuration)
+{
+    string inventoryBaseAddress = configuration["Services:Inventory:BaseAddress"]
+        ?? throw new InvalidOperationException("Services:Inventory:BaseAddress is not configured.");
+
+    services.AddWarehouseHttpClient<IInventoryClient, InventoryClient>(
+        inventoryBaseAddress,
+        forwardBearerToken: true);
 }
 
 static void ConfigureApplicationServices(IServiceCollection services)

@@ -1,13 +1,17 @@
 using AutoMapper;
 using Microsoft.EntityFrameworkCore;
 using Warehouse.Common.Enums;
+using Warehouse.Common.ErrorCodes;
 using Warehouse.Common.Models;
 using Warehouse.Fulfillment.API.Interfaces;
 using Warehouse.Fulfillment.API.Services.Base;
 using Warehouse.Fulfillment.DBModel;
 using Warehouse.Fulfillment.DBModel.Models;
 using Warehouse.Infrastructure.Caching;
+using Warehouse.ServiceModel.Clients;
+using Warehouse.ServiceModel.DTOs.Customers;
 using Warehouse.ServiceModel.DTOs.Fulfillment;
+using Warehouse.ServiceModel.DTOs.Inventory;
 using Warehouse.ServiceModel.Requests.Fulfillment;
 using Warehouse.ServiceModel.Responses;
 
@@ -23,6 +27,8 @@ public sealed class SalesOrderService : BaseFulfillmentEntityService, ISalesOrde
     private readonly INomenclatureResolver _nomenclatureResolver;
     private readonly IProductPriceResolver _priceResolver;
     private readonly IFulfillmentLookupResolver _lookupResolver;
+    private readonly ICustomerClient _customerClient;
+    private readonly IInventoryClient _inventoryClient;
 
     /// <summary>
     /// Initializes a new instance with the specified dependencies.
@@ -33,25 +39,29 @@ public sealed class SalesOrderService : BaseFulfillmentEntityService, ISalesOrde
         IFulfillmentEventService eventService,
         INomenclatureResolver nomenclatureResolver,
         IProductPriceResolver priceResolver,
-        IFulfillmentLookupResolver lookupResolver)
+        IFulfillmentLookupResolver lookupResolver,
+        ICustomerClient customerClient,
+        IInventoryClient inventoryClient)
         : base(context, mapper)
     {
         _eventService = eventService;
         _nomenclatureResolver = nomenclatureResolver;
         _priceResolver = priceResolver;
         _lookupResolver = lookupResolver;
+        _customerClient = customerClient;
+        _inventoryClient = inventoryClient;
     }
 
     /// <inheritdoc />
     public async Task<Result<SalesOrderDetailDto>> CreateAsync(CreateSalesOrderRequest request, int userId, CancellationToken cancellationToken)
     {
-        // TODO: [SDD-FULF-001 §2.1.1] Validate customer exists and is active
-        // via typed HttpClient to Customers.API with Polly resilience.
-        // Errors: CUSTOMER_NOT_FOUND (404), CUSTOMER_INACTIVE (409)
+        Result<SalesOrderDetailDto> customerCheck = await ValidateCustomerAsync(request.CustomerId, cancellationToken).ConfigureAwait(false);
+        if (!customerCheck.IsSuccess)
+            return customerCheck;
 
-        // TODO: [SDD-FULF-001 §2.1.1] Validate warehouse exists
-        // via typed HttpClient to Inventory.API with Polly resilience.
-        // Error: INVALID_WAREHOUSE (400)
+        Result<SalesOrderDetailDto> warehouseCheck = await ValidateWarehouseAsync(request.WarehouseId, cancellationToken).ConfigureAwait(false);
+        if (!warehouseCheck.IsSuccess)
+            return warehouseCheck;
 
         Result<List<SalesOrderLine>> linesResult = await BuildResolvedLinesAsync(request, cancellationToken).ConfigureAwait(false);
         if (!linesResult.IsSuccess)
@@ -88,9 +98,78 @@ public sealed class SalesOrderService : BaseFulfillmentEntityService, ISalesOrde
     }
 
     /// <summary>
+    /// Validates the inbound customer reference via Customers.API. Returns the customer-existence
+    /// or customer-active failure straight through (CHG-ENH-007 V1, V2); maps Polly exhaustion to
+    /// SERVICE_UNAVAILABLE.
+    /// </summary>
+    private async Task<Result<SalesOrderDetailDto>> ValidateCustomerAsync(int customerId, CancellationToken cancellationToken)
+    {
+        Result<CustomerDetailDto> customerResult = await _customerClient
+            .GetByIdAsync(customerId, cancellationToken)
+            .ConfigureAwait(false);
+
+        if (!customerResult.IsSuccess)
+            return Result<SalesOrderDetailDto>.Failure(
+                customerResult.ErrorCode!,
+                customerResult.ErrorMessage!,
+                customerResult.StatusCode!.Value);
+
+        if (!customerResult.Value!.IsActive)
+            return Result<SalesOrderDetailDto>.Failure(
+                CustomerErrorCodes.CustomerInactive,
+                $"Customer {customerId} is inactive.",
+                409,
+                new Dictionary<string, object?> { ["customerId"] = customerId });
+
+        return Result<SalesOrderDetailDto>.Success(null!);
+    }
+
+    /// <summary>
+    /// Validates the inbound warehouse reference via Inventory.API. Maps 404 to
+    /// <c>INVALID_WAREHOUSE</c> (400) per CHG-ENH-007 V3; Polly exhaustion to
+    /// <c>SERVICE_UNAVAILABLE</c> (503).
+    /// </summary>
+    private async Task<Result<SalesOrderDetailDto>> ValidateWarehouseAsync(int warehouseId, CancellationToken cancellationToken)
+    {
+        Result<WarehouseDetailDto> warehouseResult = await _inventoryClient
+            .GetWarehouseByIdAsync(warehouseId, cancellationToken)
+            .ConfigureAwait(false);
+
+        if (!warehouseResult.IsSuccess)
+            return Result<SalesOrderDetailDto>.Failure(
+                warehouseResult.ErrorCode!,
+                warehouseResult.ErrorMessage!,
+                warehouseResult.StatusCode!.Value,
+                new Dictionary<string, object?> { ["warehouseId"] = warehouseId });
+
+        return Result<SalesOrderDetailDto>.Success(null!);
+    }
+
+    /// <summary>
+    /// Validates that the referenced product exists via Inventory.API. Returns
+    /// <c>INVALID_PRODUCT</c> (400) on 404 per CHG-ENH-007 V4.
+    /// </summary>
+    private async Task<Result> ValidateProductAsync(int productId, CancellationToken cancellationToken)
+    {
+        Result<ProductDetailDto> productResult = await _inventoryClient
+            .GetProductByIdAsync(productId, cancellationToken)
+            .ConfigureAwait(false);
+
+        if (!productResult.IsSuccess)
+            return Result.Failure(
+                productResult.ErrorCode!,
+                productResult.ErrorMessage!,
+                productResult.StatusCode!.Value,
+                new Dictionary<string, object?> { ["productId"] = productId });
+
+        return Result.Success();
+    }
+
+    /// <summary>
     /// Resolves each incoming line's unit price from the Product Price Catalog per CHG-FEAT-007 §2.3.
     /// Returns a list of SalesOrderLine entities on success or a FULF_PRICE_NOT_FOUND failure on the first
-    /// unresolved product/currency pair (no partial sales order is created).
+    /// unresolved product/currency pair (no partial sales order is created). Each line's product reference
+    /// is first validated against Inventory.API per CHG-ENH-007 V4.
     /// </summary>
     private async Task<Result<List<SalesOrderLine>>> BuildResolvedLinesAsync(
         CreateSalesOrderRequest request,
@@ -101,6 +180,14 @@ public sealed class SalesOrderService : BaseFulfillmentEntityService, ISalesOrde
 
         foreach (CreateSalesOrderLineRequest lineReq in request.Lines)
         {
+            Result productCheck = await ValidateProductAsync(lineReq.ProductId, cancellationToken).ConfigureAwait(false);
+            if (!productCheck.IsSuccess)
+                return Result<List<SalesOrderLine>>.Failure(
+                    productCheck.ErrorCode!,
+                    productCheck.ErrorMessage!,
+                    productCheck.StatusCode!.Value,
+                    productCheck.Extensions ?? new Dictionary<string, object?> { ["productId"] = lineReq.ProductId });
+
             ProductPrice? catalogPrice = await _priceResolver
                 .ResolveAsync(lineReq.ProductId, request.CurrencyCode, nowUtc, cancellationToken)
                 .ConfigureAwait(false);
@@ -215,6 +302,14 @@ public sealed class SalesOrderService : BaseFulfillmentEntityService, ISalesOrde
 
         bool duplicateProduct = so.Lines.Any(l => l.ProductId == request.ProductId);
         if (duplicateProduct) return Result<SalesOrderLineDto>.Failure("DUPLICATE_SO_LINE", "This product is already on the sales order.", 409);
+
+        Result productCheck = await ValidateProductAsync(request.ProductId, cancellationToken).ConfigureAwait(false);
+        if (!productCheck.IsSuccess)
+            return Result<SalesOrderLineDto>.Failure(
+                productCheck.ErrorCode!,
+                productCheck.ErrorMessage!,
+                productCheck.StatusCode!.Value,
+                productCheck.Extensions ?? new Dictionary<string, object?> { ["productId"] = request.ProductId });
 
         ProductPrice? catalogPrice = await _priceResolver
             .ResolveAsync(request.ProductId, so.CurrencyCode, DateTime.UtcNow, cancellationToken)

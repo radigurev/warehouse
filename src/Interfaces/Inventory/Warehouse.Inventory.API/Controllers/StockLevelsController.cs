@@ -75,4 +75,27 @@ public sealed class StockLevelsController : BaseApiController
 
         return ToActionResult(result);
     }
+
+    /// <summary>
+    /// Gets the warehouse-wide total available quantity for a product. The result aggregates
+    /// <c>AvailableQuantity</c> across every storage location within the warehouse with no
+    /// location filter. The (warehouseId, productId) pair without any stock-level rows returns
+    /// HTTP 200 with <c>TotalAvailableQuantity = 0</c> (NOT 404). This endpoint is transactional
+    /// data and MUST NOT be cached. See CHG-ENH-007 §7.2.1.
+    /// </summary>
+    [HttpGet("availability", Name = "GetAvailableStock")]
+    [RequirePermission("stock-levels:read")]
+    [ProducesResponseType(typeof(StockAvailabilityResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    public async Task<IActionResult> GetAvailableStockAsync(
+        [FromQuery] GetStockAvailabilityRequest request,
+        CancellationToken cancellationToken)
+    {
+        Result<StockAvailabilityResponse> result = await _stockLevelService
+            .GetAvailableAsync(request.WarehouseId, request.ProductId, cancellationToken);
+
+        return ToActionResult(result);
+    }
 }

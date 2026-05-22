@@ -23,6 +23,14 @@
   "PermissionValidation": {
     "AuthApiBaseAddress": "http://localhost:5001"
   },
+  "Services": {
+    "Inventory": {
+      "BaseAddress": "http://localhost:5003"
+    },
+    "Customers": {
+      "BaseAddress": "http://localhost:5002"
+    }
+  },
   "RabbitMQ": {
     "Host": "localhost",
     "Username": "warehouse",

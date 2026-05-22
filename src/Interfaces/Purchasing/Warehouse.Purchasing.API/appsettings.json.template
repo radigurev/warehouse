@@ -23,6 +23,11 @@
   "PermissionValidation": {
     "AuthApiBaseAddress": "http://localhost:5001"
   },
+  "Services": {
+    "Inventory": {
+      "BaseAddress": "http://localhost:5003"
+    }
+  },
   "FeatureManagement": {
     "EnableNomenclatureValidation": false
   },

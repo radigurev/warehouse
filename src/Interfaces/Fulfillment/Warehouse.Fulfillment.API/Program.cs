@@ -7,8 +7,10 @@ using Warehouse.Fulfillment.API.Interfaces;
 using Warehouse.Fulfillment.API.Services;
 using Warehouse.Fulfillment.DBModel;
 using Warehouse.Infrastructure.Caching;
+using Warehouse.Infrastructure.Clients;
 using Warehouse.Infrastructure.Extensions;
 using Warehouse.Mapping.Profiles.Fulfillment;
+using Warehouse.ServiceModel.Clients;
 
 NLog.Logger logger = LogManager.Setup().LoadConfigurationFromAppSettings().GetCurrentClassLogger();
 
@@ -60,6 +62,7 @@ static void ConfigureServices(WebApplicationBuilder builder)
     services.AddSequenceGenerator<FulfillmentDbContext>();
     services.AddWarehouseTracing(configuration, "warehouse-fulfillment-api");
     services.AddWarehouseFeatureFlags();
+    ConfigureCrossServiceClients(services, configuration);
     ConfigureApplicationServices(services);
 
     services.AddControllers();
@@ -84,6 +87,22 @@ static void ConfigureFluentValidation(IServiceCollection services)
 static void ConfigureAutoMapper(IServiceCollection services)
 {
     services.AddAutoMapper(typeof(FulfillmentMappingProfile).Assembly);
+}
+
+static void ConfigureCrossServiceClients(IServiceCollection services, IConfiguration configuration)
+{
+    string inventoryBaseAddress = configuration["Services:Inventory:BaseAddress"]
+        ?? throw new InvalidOperationException("Services:Inventory:BaseAddress is not configured.");
+    string customersBaseAddress = configuration["Services:Customers:BaseAddress"]
+        ?? throw new InvalidOperationException("Services:Customers:BaseAddress is not configured.");
+
+    services.AddWarehouseHttpClient<IInventoryClient, InventoryClient>(
+        inventoryBaseAddress,
+        forwardBearerToken: true);
+
+    services.AddWarehouseHttpClient<ICustomerClient, CustomerClient>(
+        customersBaseAddress,
+        forwardBearerToken: true);
 }
 
 static void ConfigureApplicationServices(IServiceCollection services)

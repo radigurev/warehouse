@@ -9,6 +9,8 @@ using Warehouse.Fulfillment.API.Services.Base;
 using Warehouse.Fulfillment.DBModel;
 using Warehouse.Fulfillment.DBModel.Models;
 using Warehouse.Infrastructure.Correlation;
+using Warehouse.ServiceModel.Clients;
+using Warehouse.ServiceModel.DTOs.Customers;
 using Warehouse.ServiceModel.DTOs.Fulfillment;
 using Warehouse.ServiceModel.Events;
 using Warehouse.ServiceModel.Requests.Fulfillment;
@@ -27,6 +29,7 @@ public sealed class CustomerReturnService : BaseFulfillmentEntityService, ICusto
     private readonly ICorrelationIdAccessor _correlationIdAccessor;
     private readonly IFulfillmentEventService _eventService;
     private readonly IFulfillmentLookupResolver _lookupResolver;
+    private readonly ICustomerClient _customerClient;
 
     /// <summary>
     /// Initializes a new instance with the specified dependencies.
@@ -37,21 +40,29 @@ public sealed class CustomerReturnService : BaseFulfillmentEntityService, ICusto
         IPublishEndpoint publishEndpoint,
         ICorrelationIdAccessor correlationIdAccessor,
         IFulfillmentEventService eventService,
-        IFulfillmentLookupResolver lookupResolver)
+        IFulfillmentLookupResolver lookupResolver,
+        ICustomerClient customerClient)
         : base(context, mapper)
     {
         _publishEndpoint = publishEndpoint;
         _correlationIdAccessor = correlationIdAccessor;
         _eventService = eventService;
         _lookupResolver = lookupResolver;
+        _customerClient = customerClient;
     }
 
     /// <inheritdoc />
     public async Task<Result<CustomerReturnDetailDto>> CreateAsync(CreateCustomerReturnRequest request, int userId, CancellationToken cancellationToken)
     {
-        // TODO: [SDD-FULF-001 §2.7.1] Validate customer exists
-        // via typed HttpClient to Customers.API with Polly resilience.
-        // Error: CUSTOMER_NOT_FOUND (404)
+        Result<CustomerDetailDto> customerResult = await _customerClient
+            .GetByIdAsync(request.CustomerId, cancellationToken)
+            .ConfigureAwait(false);
+        if (!customerResult.IsSuccess)
+            return Result<CustomerReturnDetailDto>.Failure(
+                customerResult.ErrorCode!,
+                customerResult.ErrorMessage!,
+                customerResult.StatusCode!.Value,
+                new Dictionary<string, object?> { ["customerId"] = request.CustomerId });
 
         string returnNumber = await GenerateReturnNumberAsync(cancellationToken).ConfigureAwait(false);
 

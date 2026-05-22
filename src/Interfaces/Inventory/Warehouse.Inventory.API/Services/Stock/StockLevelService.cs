@@ -111,6 +111,28 @@ public sealed class StockLevelService : BaseInventoryEntityService, IStockLevelS
         return Result<StockSummaryDto>.Success(summary);
     }
 
+    /// <inheritdoc />
+    public async Task<Result<StockAvailabilityResponse>> GetAvailableAsync(
+        int warehouseId,
+        int productId,
+        CancellationToken cancellationToken)
+    {
+        decimal totalAvailable = await Context.StockLevels
+            .AsNoTracking()
+            .Where(s => s.WarehouseId == warehouseId && s.ProductId == productId)
+            .SumAsync(s => s.QuantityOnHand - s.QuantityReserved, cancellationToken)
+            .ConfigureAwait(false);
+
+        StockAvailabilityResponse response = new()
+        {
+            WarehouseId = warehouseId,
+            ProductId = productId,
+            TotalAvailableQuantity = totalAvailable
+        };
+
+        return Result<StockAvailabilityResponse>.Success(response);
+    }
+
     /// <summary>
     /// Builds the search query with optional filters.
     /// </summary>

@@ -8,6 +8,9 @@ public static class CustomerErrorCodes
     /// <summary>Customer not found.</summary>
     public const string CustomerNotFound = "CUSTOMER_NOT_FOUND";
 
+    /// <summary>Customer exists but is not active and cannot be referenced by new transactions.</summary>
+    public const string CustomerInactive = "CUSTOMER_INACTIVE";
+
     /// <summary>Duplicate customer code.</summary>
     public const string DuplicateCode = "DUPLICATE_CUSTOMER_CODE";
 

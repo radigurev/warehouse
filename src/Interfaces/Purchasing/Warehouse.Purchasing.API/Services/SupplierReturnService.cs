@@ -3,12 +3,15 @@ using MassTransit;
 using Microsoft.EntityFrameworkCore;
 using NLog;
 using Warehouse.Common.Enums;
+using Warehouse.Common.ErrorCodes;
 using Warehouse.Common.Models;
 using Warehouse.Infrastructure.Correlation;
 using Warehouse.Purchasing.API.Interfaces;
 using Warehouse.Purchasing.API.Services.Base;
 using Warehouse.Purchasing.DBModel;
 using Warehouse.Purchasing.DBModel.Models;
+using Warehouse.ServiceModel.Clients;
+using Warehouse.ServiceModel.DTOs.Inventory;
 using Warehouse.ServiceModel.DTOs.Purchasing;
 using Warehouse.ServiceModel.Events;
 using Warehouse.ServiceModel.Requests.Purchasing;
@@ -26,16 +29,24 @@ public sealed class SupplierReturnService : BasePurchasingEntityService, ISuppli
     private readonly IPublishEndpoint _publishEndpoint;
     private readonly ICorrelationIdAccessor _correlationIdAccessor;
     private readonly IPurchaseEventService _eventService;
+    private readonly IInventoryClient _inventoryClient;
 
     /// <summary>
     /// Initializes a new instance with the specified dependencies.
     /// </summary>
-    public SupplierReturnService(PurchasingDbContext context, IMapper mapper, IPublishEndpoint publishEndpoint, ICorrelationIdAccessor correlationIdAccessor, IPurchaseEventService eventService)
+    public SupplierReturnService(
+        PurchasingDbContext context,
+        IMapper mapper,
+        IPublishEndpoint publishEndpoint,
+        ICorrelationIdAccessor correlationIdAccessor,
+        IPurchaseEventService eventService,
+        IInventoryClient inventoryClient)
         : base(context, mapper)
     {
         _publishEndpoint = publishEndpoint;
         _correlationIdAccessor = correlationIdAccessor;
         _eventService = eventService;
+        _inventoryClient = inventoryClient;
     }
 
     /// <inheritdoc />
@@ -106,10 +117,9 @@ public sealed class SupplierReturnService : BasePurchasingEntityService, ISuppli
         if (sr.Status == nameof(SupplierReturnStatus.Confirmed)) return Result<SupplierReturnDetailDto>.Failure("RETURN_ALREADY_CONFIRMED", "Supplier return has already been confirmed.", 409);
         if (sr.Status != nameof(SupplierReturnStatus.Draft)) return Result<SupplierReturnDetailDto>.Failure("INVALID_RETURN_STATUS", "Only draft supplier returns can be confirmed.", 409);
 
-        // TODO: [SDD-PURCH-001 §2.7.2] Validate sufficient stock for each return line
-        // by calling Inventory.API via typed HttpClient with Polly resilience.
-        // This is the first Polly use case — implement when AddWarehouseHttpClient is consumed.
-        // Error: INSUFFICIENT_STOCK (409) if any line exceeds available stock.
+        Result<SupplierReturnDetailDto> stockCheck = await ValidateWarehouseWideStockAsync(sr, cancellationToken).ConfigureAwait(false);
+        if (!stockCheck.IsSuccess)
+            return stockCheck;
 
         sr.Status = nameof(SupplierReturnStatus.Confirmed); sr.ConfirmedAtUtc = DateTime.UtcNow; sr.ConfirmedByUserId = userId;
         await SaveChangesAsync(cancellationToken).ConfigureAwait(false);
@@ -149,6 +159,53 @@ public sealed class SupplierReturnService : BasePurchasingEntityService, ISuppli
 
         SupplierReturnDetailDto dto = Mapper.Map<SupplierReturnDetailDto>(sr);
         return Result<SupplierReturnDetailDto>.Success(dto);
+    }
+
+    /// <summary>
+    /// For each supplier-return line, verifies that Inventory.API reports at least the requested
+    /// quantity available warehouse-wide (sum across all locations) for the line's product.
+    /// Short-circuits with <c>INSUFFICIENT_STOCK</c> (409) on the first under-supplied line
+    /// per CHG-ENH-007 V7/B13. Maps Polly exhaustion to <c>SERVICE_UNAVAILABLE</c> (503).
+    /// </summary>
+    private async Task<Result<SupplierReturnDetailDto>> ValidateWarehouseWideStockAsync(
+        SupplierReturn sr,
+        CancellationToken cancellationToken)
+    {
+        foreach (SupplierReturnLine line in sr.Lines)
+        {
+            Result<StockAvailabilityResponse> stockResult = await _inventoryClient
+                .GetAvailableStockAsync(line.WarehouseId, line.ProductId, cancellationToken)
+                .ConfigureAwait(false);
+
+            if (!stockResult.IsSuccess)
+                return Result<SupplierReturnDetailDto>.Failure(
+                    stockResult.ErrorCode!,
+                    stockResult.ErrorMessage!,
+                    stockResult.StatusCode!.Value,
+                    new Dictionary<string, object?>
+                    {
+                        ["supplierReturnLineId"] = line.Id,
+                        ["productId"] = line.ProductId,
+                        ["warehouseId"] = line.WarehouseId
+                    });
+
+            decimal available = stockResult.Value!.TotalAvailableQuantity;
+            if (available < line.Quantity)
+                return Result<SupplierReturnDetailDto>.Failure(
+                    CommonErrorCodes.InsufficientStock,
+                    $"Insufficient stock for product {line.ProductId} at warehouse {line.WarehouseId}: requested {line.Quantity}, available {available}.",
+                    409,
+                    new Dictionary<string, object?>
+                    {
+                        ["supplierReturnLineId"] = line.Id,
+                        ["productId"] = line.ProductId,
+                        ["warehouseId"] = line.WarehouseId,
+                        ["requested"] = line.Quantity,
+                        ["available"] = available
+                    });
+        }
+
+        return Result<SupplierReturnDetailDto>.Success(null!);
     }
 
     private async Task<SupplierReturn?> GetReturnWithDetailsAsync(int id, CancellationToken cancellationToken)

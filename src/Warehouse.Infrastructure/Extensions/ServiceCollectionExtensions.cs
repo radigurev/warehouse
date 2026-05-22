@@ -258,19 +258,33 @@ public static class ServiceCollectionExtensions
     /// Registers a typed HttpClient with standard Polly resilience policies:
     /// retry (exponential backoff + jitter, 3 attempts), circuit breaker (5 failures, 30s break),
     /// and total request timeout (30s). Includes correlation ID propagation.
+    /// When <paramref name="forwardBearerToken"/> is <c>true</c>, the inbound caller's JWT Bearer
+    /// token is forwarded to the downstream service via <see cref="BearerTokenForwardingHandler"/>,
+    /// chained before the resilience handler so it is re-attached on every retry attempt.
     /// </summary>
     public static IServiceCollection AddWarehouseHttpClient<TClient, TImplementation>(
         this IServiceCollection services,
-        string baseAddress)
+        string baseAddress,
+        bool forwardBearerToken = false)
         where TClient : class
         where TImplementation : class, TClient
     {
-        services.AddHttpClient<TClient, TImplementation>(client =>
+        if (forwardBearerToken)
+        {
+            services.AddHttpContextAccessor();
+            services.TryAddTransient<BearerTokenForwardingHandler>();
+        }
+
+        IHttpClientBuilder builder = services.AddHttpClient<TClient, TImplementation>(client =>
             {
                 client.BaseAddress = new Uri(baseAddress);
             })
-            .AddHttpMessageHandler<CorrelationIdDelegatingHandler>()
-            .AddStandardResilienceHandler(options =>
+            .AddHttpMessageHandler<CorrelationIdDelegatingHandler>();
+
+        if (forwardBearerToken)
+            builder = builder.AddHttpMessageHandler<BearerTokenForwardingHandler>();
+
+        builder.AddStandardResilienceHandler(options =>
             {
                 options.Retry.MaxRetryAttempts = 3;
                 options.Retry.Delay = TimeSpan.FromMilliseconds(500);

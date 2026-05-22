@@ -28,4 +28,7 @@ public static class CommonErrorCodes
 
     /// <summary>No variance found to create adjustment.</summary>
     public const string NoVariance = "NO_VARIANCE";
+
+    /// <summary>A required downstream service is unavailable (Polly exhausted, circuit open, timeout, or anonymous outbound 401).</summary>
+    public const string ServiceUnavailable = "SERVICE_UNAVAILABLE";
 }

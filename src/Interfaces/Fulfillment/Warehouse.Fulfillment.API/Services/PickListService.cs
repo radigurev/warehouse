@@ -3,13 +3,16 @@ using MassTransit;
 using Microsoft.EntityFrameworkCore;
 using NLog;
 using Warehouse.Common.Enums;
+using Warehouse.Common.ErrorCodes;
 using Warehouse.Common.Models;
 using Warehouse.Fulfillment.API.Interfaces;
 using Warehouse.Fulfillment.API.Services.Base;
 using Warehouse.Fulfillment.DBModel;
 using Warehouse.Fulfillment.DBModel.Models;
 using Warehouse.Infrastructure.Correlation;
+using Warehouse.ServiceModel.Clients;
 using Warehouse.ServiceModel.DTOs.Fulfillment;
+using Warehouse.ServiceModel.DTOs.Inventory;
 using Warehouse.ServiceModel.Events;
 using Warehouse.ServiceModel.Requests.Fulfillment;
 using Warehouse.ServiceModel.Responses;
@@ -27,6 +30,7 @@ public sealed class PickListService : BaseFulfillmentEntityService, IPickListSer
     private readonly ICorrelationIdAccessor _correlationIdAccessor;
     private readonly IFulfillmentEventService _eventService;
     private readonly IFulfillmentLookupResolver _lookupResolver;
+    private readonly IInventoryClient _inventoryClient;
 
     /// <summary>
     /// Initializes a new instance with the specified dependencies.
@@ -37,13 +41,15 @@ public sealed class PickListService : BaseFulfillmentEntityService, IPickListSer
         IPublishEndpoint publishEndpoint,
         ICorrelationIdAccessor correlationIdAccessor,
         IFulfillmentEventService eventService,
-        IFulfillmentLookupResolver lookupResolver)
+        IFulfillmentLookupResolver lookupResolver,
+        IInventoryClient inventoryClient)
         : base(context, mapper)
     {
         _publishEndpoint = publishEndpoint;
         _correlationIdAccessor = correlationIdAccessor;
         _eventService = eventService;
         _lookupResolver = lookupResolver;
+        _inventoryClient = inventoryClient;
     }
 
     /// <inheritdoc />
@@ -55,9 +61,9 @@ public sealed class PickListService : BaseFulfillmentEntityService, IPickListSer
         if (so.Status != nameof(SalesOrderStatus.Confirmed) && so.Status != nameof(SalesOrderStatus.Picking))
             return Result<PickListDetailDto>.Failure("SO_NOT_PICKABLE", "Sales order is not in a pickable status.", 409);
 
-        // TODO: [SDD-FULF-001 §2.2.1] Validate sufficient available stock
-        // via typed HttpClient to Inventory.API with Polly resilience.
-        // Error: INSUFFICIENT_STOCK (409)
+        Result<PickListDetailDto> stockCheck = await ValidateWarehouseWideStockAsync(so, cancellationToken).ConfigureAwait(false);
+        if (!stockCheck.IsSuccess)
+            return stockCheck;
 
         List<SalesOrderLine> unallocatedLines = GetUnallocatedLines(so);
         if (unallocatedLines.Count == 0) return Result<PickListDetailDto>.Failure("SO_FULLY_ALLOCATED", "All sales order lines are already allocated to pick lists.", 409);
@@ -242,6 +248,73 @@ public sealed class PickListService : BaseFulfillmentEntityService, IPickListSer
         return dtos
             .Select(d => d with { WarehouseName = warehouseNames.GetValueOrDefault(d.WarehouseId) })
             .ToArray();
+    }
+
+    /// <summary>
+    /// Aggregates the SO's total demanded quantity per product across the remaining unallocated
+    /// quantity and verifies that Inventory.API reports at least that much available stock
+    /// warehouse-wide (sum across all locations) for each product. Short-circuits with
+    /// <c>INSUFFICIENT_STOCK</c> (409) on the first under-supplied product per CHG-ENH-007 V5/B13.
+    /// </summary>
+    private async Task<Result<PickListDetailDto>> ValidateWarehouseWideStockAsync(
+        SalesOrder so,
+        CancellationToken cancellationToken)
+    {
+        IReadOnlyDictionary<int, decimal> demandByProduct = ComputeRemainingDemandPerProduct(so);
+
+        foreach (KeyValuePair<int, decimal> entry in demandByProduct)
+        {
+            int productId = entry.Key;
+            decimal requested = entry.Value;
+            if (requested <= 0) continue;
+
+            Result<StockAvailabilityResponse> stockResult = await _inventoryClient
+                .GetAvailableStockAsync(so.WarehouseId, productId, cancellationToken)
+                .ConfigureAwait(false);
+
+            if (!stockResult.IsSuccess)
+                return Result<PickListDetailDto>.Failure(
+                    stockResult.ErrorCode!,
+                    stockResult.ErrorMessage!,
+                    stockResult.StatusCode!.Value,
+                    new Dictionary<string, object?>
+                    {
+                        ["productId"] = productId,
+                        ["warehouseId"] = so.WarehouseId
+                    });
+
+            decimal available = stockResult.Value!.TotalAvailableQuantity;
+            if (available < requested)
+                return Result<PickListDetailDto>.Failure(
+                    CommonErrorCodes.InsufficientStock,
+                    $"Insufficient stock for product {productId} at warehouse {so.WarehouseId}: requested {requested}, available {available}.",
+                    409,
+                    new Dictionary<string, object?>
+                    {
+                        ["productId"] = productId,
+                        ["warehouseId"] = so.WarehouseId,
+                        ["requested"] = requested,
+                        ["available"] = available
+                    });
+        }
+
+        return Result<PickListDetailDto>.Success(null!);
+    }
+
+    /// <summary>
+    /// Builds a per-product map of remaining (unallocated) demand for the sales order. Existing
+    /// pick-list allocations are subtracted so already-reserved quantities are not re-checked.
+    /// </summary>
+    private IReadOnlyDictionary<int, decimal> ComputeRemainingDemandPerProduct(SalesOrder so)
+    {
+        Dictionary<int, decimal> demand = [];
+        foreach (SalesOrderLine line in so.Lines)
+        {
+            decimal remaining = line.OrderedQuantity - GetAllocatedQuantity(line.Id);
+            if (remaining <= 0) continue;
+            demand[line.ProductId] = demand.GetValueOrDefault(line.ProductId) + remaining;
+        }
+        return demand;
     }
 
     private async Task<PickList?> GetPickListWithDetailsAsync(int id, CancellationToken cancellationToken)
