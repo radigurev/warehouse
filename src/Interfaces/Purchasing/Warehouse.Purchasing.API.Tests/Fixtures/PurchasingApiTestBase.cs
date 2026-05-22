@@ -5,6 +5,7 @@ using System.Security.Claims;
 using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
@@ -16,6 +17,7 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.IdentityModel.Tokens;
 using Moq;
 using Warehouse.Common.Models;
+using Warehouse.Infrastructure.Authorization;
 using Warehouse.Purchasing.DBModel;
 using Warehouse.ServiceModel.Clients;
 using Warehouse.ServiceModel.DTOs.Inventory;
@@ -83,6 +85,10 @@ public abstract class PurchasingApiTestBase
 
                     services.RemoveAll<IHealthCheck>();
                     services.AddMassTransitTestHarness();
+
+                    services.RemoveAll<IUserPermissionService>();
+                    services.AddSingleton<IHttpContextAccessor, HttpContextAccessor>();
+                    services.AddScoped<IUserPermissionService, JwtClaimsUserPermissionService>();
 
                     ReplaceCrossServiceClientsWithMocks(services);
 
