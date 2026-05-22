@@ -1,4 +1,5 @@
 using FluentValidation;
+using Warehouse.Common.ErrorCodes;
 using Warehouse.ServiceModel.Requests.Purchasing;
 
 namespace Warehouse.Purchasing.API.Validators;
@@ -16,11 +17,11 @@ public sealed class InspectLineRequestValidator : AbstractValidator<InspectLineR
     public InspectLineRequestValidator()
     {
         RuleFor(x => x.InspectionStatus)
-            .NotEmpty().WithErrorCode("INVALID_INSPECTION_STATUS").WithMessage("Inspection status is required.")
-            .Must(s => ValidStatuses.Contains(s)).WithErrorCode("INVALID_INSPECTION_STATUS").WithMessage("Inspection status must be one of: Accepted, Rejected, Quarantined.");
+            .NotEmpty().WithErrorCode(PurchasingErrorCodes.InvalidInspectionStatus).WithMessage("Inspection status is required.")
+            .Must(s => ValidStatuses.Contains(s)).WithErrorCode(PurchasingErrorCodes.InvalidInspectionStatus).WithMessage("Inspection status must be one of: Accepted, Rejected, Quarantined.");
 
         RuleFor(x => x.InspectionNote)
-            .MaximumLength(2000).WithErrorCode("INVALID_INSPECTION_NOTE").WithMessage("Inspection note must not exceed 2000 characters.")
+            .MaximumLength(2000).WithErrorCode(PurchasingErrorCodes.InvalidInspectionNote).WithMessage("Inspection note must not exceed 2000 characters.")
             .When(x => !string.IsNullOrEmpty(x.InspectionNote));
     }
 }

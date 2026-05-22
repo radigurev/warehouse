@@ -1,4 +1,5 @@
 using FluentValidation;
+using Warehouse.Common.ErrorCodes;
 using Warehouse.ServiceModel.Requests.Purchasing;
 
 namespace Warehouse.Purchasing.API.Validators;
@@ -14,29 +15,29 @@ public sealed class CreateSupplierReturnRequestValidator : AbstractValidator<Cre
     public CreateSupplierReturnRequestValidator()
     {
         RuleFor(x => x.SupplierId)
-            .GreaterThan(0).WithErrorCode("INVALID_SUPPLIER").WithMessage("Supplier ID is required.");
+            .GreaterThan(0).WithErrorCode(PurchasingErrorCodes.InvalidSupplier).WithMessage("Supplier ID is required.");
 
         RuleFor(x => x.Reason)
-            .NotEmpty().WithErrorCode("INVALID_RETURN_REASON").WithMessage("Return reason is required.")
-            .MaximumLength(500).WithErrorCode("INVALID_RETURN_REASON").WithMessage("Return reason must not exceed 500 characters.");
+            .NotEmpty().WithErrorCode(PurchasingErrorCodes.InvalidReturnReason).WithMessage("Return reason is required.")
+            .MaximumLength(500).WithErrorCode(PurchasingErrorCodes.InvalidReturnReason).WithMessage("Return reason must not exceed 500 characters.");
 
         RuleFor(x => x.Notes)
-            .MaximumLength(2000).WithErrorCode("INVALID_NOTES").WithMessage("Notes must not exceed 2000 characters.")
+            .MaximumLength(2000).WithErrorCode(PurchasingErrorCodes.InvalidNotes).WithMessage("Notes must not exceed 2000 characters.")
             .When(x => !string.IsNullOrEmpty(x.Notes));
 
         RuleFor(x => x.Lines)
-            .NotEmpty().WithErrorCode("RETURN_MUST_HAVE_LINES").WithMessage("Supplier return must have at least one line.");
+            .NotEmpty().WithErrorCode(PurchasingErrorCodes.ReturnMustHaveLines).WithMessage("Supplier return must have at least one line.");
 
         RuleForEach(x => x.Lines).ChildRules(line =>
         {
             line.RuleFor(l => l.ProductId)
-                .GreaterThan(0).WithErrorCode("INVALID_PRODUCT").WithMessage("Product ID is required.");
+                .GreaterThan(0).WithErrorCode(PurchasingErrorCodes.InvalidProduct).WithMessage("Product ID is required.");
 
             line.RuleFor(l => l.WarehouseId)
-                .GreaterThan(0).WithErrorCode("INVALID_WAREHOUSE").WithMessage("Warehouse ID is required.");
+                .GreaterThan(0).WithErrorCode(PurchasingErrorCodes.InvalidWarehouse).WithMessage("Warehouse ID is required.");
 
             line.RuleFor(l => l.Quantity)
-                .GreaterThan(0).WithErrorCode("INVALID_QUANTITY").WithMessage("Return quantity must be greater than 0.");
+                .GreaterThan(0).WithErrorCode(PurchasingErrorCodes.InvalidQuantity).WithMessage("Return quantity must be greater than 0.");
         });
     }
 }

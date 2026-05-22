@@ -1,4 +1,5 @@
 using FluentValidation;
+using Warehouse.Common.ErrorCodes;
 using Warehouse.ServiceModel.Requests.Purchasing;
 
 namespace Warehouse.Purchasing.API.Validators;
@@ -14,34 +15,34 @@ public sealed class CreateGoodsReceiptRequestValidator : AbstractValidator<Creat
     public CreateGoodsReceiptRequestValidator()
     {
         RuleFor(x => x.PurchaseOrderId)
-            .GreaterThan(0).WithErrorCode("INVALID_PO").WithMessage("Purchase order ID is required.");
+            .GreaterThan(0).WithErrorCode(PurchasingErrorCodes.InvalidPo).WithMessage("Purchase order ID is required.");
 
         RuleFor(x => x.WarehouseId)
-            .GreaterThan(0).WithErrorCode("INVALID_WAREHOUSE").WithMessage("Warehouse ID is required.");
+            .GreaterThan(0).WithErrorCode(PurchasingErrorCodes.InvalidWarehouse).WithMessage("Warehouse ID is required.");
 
         RuleFor(x => x.Lines)
-            .NotEmpty().WithErrorCode("RECEIPT_MUST_HAVE_LINES").WithMessage("Goods receipt must have at least one line.");
+            .NotEmpty().WithErrorCode(PurchasingErrorCodes.ReceiptMustHaveLines).WithMessage("Goods receipt must have at least one line.");
 
         RuleForEach(x => x.Lines).ChildRules(line =>
         {
             line.RuleFor(l => l.PurchaseOrderLineId)
-                .GreaterThan(0).WithErrorCode("INVALID_PO_LINE").WithMessage("Purchase order line ID is required.");
+                .GreaterThan(0).WithErrorCode(PurchasingErrorCodes.InvalidPoLine).WithMessage("Purchase order line ID is required.");
 
             line.RuleFor(l => l.ReceivedQuantity)
-                .GreaterThan(0).WithErrorCode("INVALID_QUANTITY").WithMessage("Received quantity must be greater than 0.");
+                .GreaterThan(0).WithErrorCode(PurchasingErrorCodes.InvalidQuantity).WithMessage("Received quantity must be greater than 0.");
 
             line.RuleFor(l => l.BatchNumber)
-                .MaximumLength(50).WithErrorCode("INVALID_BATCH_NUMBER").WithMessage("Batch number must not exceed 50 characters.")
+                .MaximumLength(50).WithErrorCode(PurchasingErrorCodes.InvalidBatchNumber).WithMessage("Batch number must not exceed 50 characters.")
                 .When(l => !string.IsNullOrEmpty(l.BatchNumber));
 
             line.RuleFor(l => l.ManufacturingDate)
                 .Must(d => d <= DateOnly.FromDateTime(DateTime.UtcNow.Date))
-                .WithErrorCode("INVALID_MANUFACTURING_DATE").WithMessage("Manufacturing date must not be in the future.")
+                .WithErrorCode(PurchasingErrorCodes.InvalidManufacturingDate).WithMessage("Manufacturing date must not be in the future.")
                 .When(l => l.ManufacturingDate.HasValue);
 
             line.RuleFor(l => l.ExpiryDate)
                 .GreaterThan(l => l.ManufacturingDate!.Value)
-                .WithErrorCode("INVALID_EXPIRY_DATE").WithMessage("Expiry date must be after manufacturing date.")
+                .WithErrorCode(PurchasingErrorCodes.InvalidExpiryDate).WithMessage("Expiry date must be after manufacturing date.")
                 .When(l => l.ExpiryDate.HasValue && l.ManufacturingDate.HasValue);
         });
     }

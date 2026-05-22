@@ -1,4 +1,5 @@
 using FluentValidation;
+using Warehouse.Common.ErrorCodes;
 using Warehouse.ServiceModel.Requests.Purchasing;
 
 namespace Warehouse.Purchasing.API.Validators;
@@ -14,11 +15,11 @@ public sealed class CreateSupplierCategoryRequestValidator : AbstractValidator<C
     public CreateSupplierCategoryRequestValidator()
     {
         RuleFor(x => x.Name)
-            .NotEmpty().WithErrorCode("INVALID_CATEGORY_NAME").WithMessage("Category name is required.")
-            .MaximumLength(100).WithErrorCode("INVALID_CATEGORY_NAME").WithMessage("Category name must not exceed 100 characters.");
+            .NotEmpty().WithErrorCode(PurchasingErrorCodes.InvalidCategoryName).WithMessage("Category name is required.")
+            .MaximumLength(100).WithErrorCode(PurchasingErrorCodes.InvalidCategoryName).WithMessage("Category name must not exceed 100 characters.");
 
         RuleFor(x => x.Description)
-            .MaximumLength(500).WithErrorCode("INVALID_CATEGORY_DESCRIPTION").WithMessage("Description must not exceed 500 characters.")
+            .MaximumLength(500).WithErrorCode(PurchasingErrorCodes.InvalidCategoryDescription).WithMessage("Description must not exceed 500 characters.")
             .When(x => !string.IsNullOrEmpty(x.Description));
     }
 }

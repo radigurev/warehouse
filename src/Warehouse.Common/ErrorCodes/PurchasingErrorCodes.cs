@@ -154,4 +154,40 @@ public static class PurchasingErrorCodes
 
     /// <summary>Invalid email address (missing, malformed, or exceeds 256 characters).</summary>
     public const string InvalidEmail = "INVALID_EMAIL";
+
+    /// <summary>Invalid purchase order identifier (must be greater than 0).</summary>
+    public const string InvalidPo = "INVALID_PO";
+
+    /// <summary>Invalid purchase order line identifier (must be greater than 0).</summary>
+    public const string InvalidPoLine = "INVALID_PO_LINE";
+
+    /// <summary>Invalid supplier identifier (must be greater than 0).</summary>
+    public const string InvalidSupplier = "INVALID_SUPPLIER";
+
+    /// <summary>Invalid supplier code (exceeds length or contains invalid characters).</summary>
+    public const string InvalidSupplierCode = "INVALID_SUPPLIER_CODE";
+
+    /// <summary>Invalid product identifier (must be greater than 0).</summary>
+    public const string InvalidProduct = "INVALID_PRODUCT";
+
+    /// <summary>Goods receipt must have at least one line.</summary>
+    public const string ReceiptMustHaveLines = "RECEIPT_MUST_HAVE_LINES";
+
+    /// <summary>Invalid batch number (exceeds 50 characters).</summary>
+    public const string InvalidBatchNumber = "INVALID_BATCH_NUMBER";
+
+    /// <summary>Invalid manufacturing date (in the future).</summary>
+    public const string InvalidManufacturingDate = "INVALID_MANUFACTURING_DATE";
+
+    /// <summary>Invalid expiry date (not after manufacturing date).</summary>
+    public const string InvalidExpiryDate = "INVALID_EXPIRY_DATE";
+
+    /// <summary>Invalid return reason (missing or exceeds 500 characters).</summary>
+    public const string InvalidReturnReason = "INVALID_RETURN_REASON";
+
+    /// <summary>Invalid inspection status (must be Accepted, Rejected, or Quarantined).</summary>
+    public const string InvalidInspectionStatus = "INVALID_INSPECTION_STATUS";
+
+    /// <summary>Invalid inspection note (exceeds 2000 characters).</summary>
+    public const string InvalidInspectionNote = "INVALID_INSPECTION_NOTE";
 }
