@@ -5,6 +5,7 @@ using System.Security.Claims;
 using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
@@ -15,7 +16,10 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
+using Moq;
 using Warehouse.Customers.DBModel;
+using Warehouse.Infrastructure.Authorization;
+using Warehouse.Infrastructure.Caching;
 using Warehouse.ServiceModel.DTOs.Customers;
 using Warehouse.ServiceModel.Requests.Customers;
 using Warehouse.ServiceModel.Responses;
@@ -75,6 +79,12 @@ public abstract class CustomerApiTestBase
 
                     services.RemoveAll<IHealthCheck>();
                     services.AddMassTransitTestHarness();
+
+                    services.RemoveAll<IUserPermissionService>();
+                    services.AddSingleton<IHttpContextAccessor, HttpContextAccessor>();
+                    services.AddScoped<IUserPermissionService, JwtClaimsUserPermissionService>();
+
+                    ReplaceNomenclatureResolverWithStub(services);
 
                     services.PostConfigure<JwtBearerOptions>(
                         JwtBearerDefaults.AuthenticationScheme,
@@ -314,6 +324,39 @@ public abstract class CustomerApiTestBase
         using IServiceScope scope = _factory.Services.CreateScope();
         CustomersDbContext context = scope.ServiceProvider.GetRequiredService<CustomersDbContext>();
         return await action(context);
+    }
+
+    /// <summary>
+    /// Replaces the production <see cref="INomenclatureResolver"/> (which reads from Redis)
+    /// with a permissive stub so integration tests don't fail when the Nomenclature cache is
+    /// unavailable. Validation methods return <c>null</c> (cache unavailable, fail-open) and
+    /// name lookups return <c>null</c>.
+    /// </summary>
+    private static void ReplaceNomenclatureResolverWithStub(IServiceCollection services)
+    {
+        services.RemoveAll<INomenclatureResolver>();
+
+        Mock<INomenclatureResolver> nomenclatureMock = new(MockBehavior.Loose);
+        nomenclatureMock
+            .Setup(r => r.ValidateCountryCodeAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((bool?)null);
+        nomenclatureMock
+            .Setup(r => r.ValidateCurrencyCodeAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((bool?)null);
+        nomenclatureMock
+            .Setup(r => r.IsValidCountryCodeAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(false);
+        nomenclatureMock
+            .Setup(r => r.IsValidCurrencyCodeAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(false);
+        nomenclatureMock
+            .Setup(r => r.ResolveCountryNameAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((string?)null);
+        nomenclatureMock
+            .Setup(r => r.ResolveCurrencyNameAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((string?)null);
+
+        services.AddSingleton(nomenclatureMock.Object);
     }
 
     private static string GenerateJwtToken(int userId, string[] permissions)

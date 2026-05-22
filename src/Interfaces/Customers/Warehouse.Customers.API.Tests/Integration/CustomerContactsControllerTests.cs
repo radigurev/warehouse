@@ -4,6 +4,7 @@ using FluentAssertions;
 using Warehouse.Customers.API.Tests.Fixtures;
 using Warehouse.ServiceModel.DTOs.Customers;
 using Warehouse.ServiceModel.Requests.Customers;
+using Warehouse.ServiceModel.Responses;
 
 namespace Warehouse.Customers.API.Tests.Integration;
 

@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 using Warehouse.Customers.API.Tests.Fixtures;
 using Warehouse.ServiceModel.DTOs.Customers;
 using Warehouse.ServiceModel.Requests.Customers;
+using Warehouse.ServiceModel.Responses;
 
 namespace Warehouse.Customers.API.Tests.Integration;
 
@@ -87,10 +88,10 @@ public sealed class CustomerCategoriesControllerTests : CustomerApiTestBase
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.OK);
-        List<CustomerCategoryDto>? body = await response.Content
-            .ReadFromJsonAsync<List<CustomerCategoryDto>>();
+        PaginatedResponse<CustomerCategoryDto>? body = await response.Content
+            .ReadFromJsonAsync<PaginatedResponse<CustomerCategoryDto>>();
         body.Should().NotBeNull();
-        body!.Should().HaveCount(3);
+        body!.Items.Should().HaveCount(3);
     }
 
     [Test]
