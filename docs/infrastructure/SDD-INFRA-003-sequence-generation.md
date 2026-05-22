@@ -58,6 +58,7 @@ The service MUST support the following sequence definitions. Each definition spe
 | `PKG` | `PKG-{yyyyMMdd}-{nnnn}` | `PKG-20260410-0001` | Daily | 4 | Fulfillment -- Parcels |
 | `SHP` | `SHP-{yyyyMMdd}-{nnnn}` | `SHP-20260410-0001` | Daily | 4 | Fulfillment -- Shipments |
 | `CR` | `CR-{yyyyMMdd}-{nnnn}` | `CR-20260410-0001` | Daily | 4 | Fulfillment -- Customer Returns |
+| `MO` | `MO-{yyyyMMdd}-{nnnn}` | `MO-20260522-0001` | Daily | 4 | Production -- Manufacturing Orders |
 | `SUPP` | `SUPP-{nnnnnn}` | `SUPP-000001` | Never | 6 | Purchasing -- Supplier auto-code |
 | `PROD` | `PROD-{nnnnnn}` | `PROD-000001` | Never | 6 | Inventory -- Product auto-code |
 | `CUST` | `CUST-{nnnnnn}` | `CUST-000001` | Never | 6 | Customers -- Customer auto-code |

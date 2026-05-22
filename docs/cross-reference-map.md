@@ -2,7 +2,7 @@
 
 > Last updated: 2026-05-22
 >
-> Note: Added CHG-ENH-007 (Cross-Service Validation via Typed HttpClients) cross-references
+> Note: Added SDD-PROD-001 (Production Operations — Draft) cross-references; previously added CHG-ENH-007 (Cross-Service Validation via Typed HttpClients) cross-references
 
 This document provides a bidirectional mapping between SDD specifications and source files.
 
@@ -343,6 +343,41 @@ This document provides a bidirectional mapping between SDD specifications and so
 | `src/Warehouse.Common/Models/Result.cs` | Model | Non-generic Result outcome type |
 | `src/Warehouse.Common/Models/ResultT.cs` | Model | Generic Result<T> outcome type |
 | `src/Warehouse.Common/Interfaces/IEntity.cs` | Interface | Entity marker interface with int Id |
+
+### SDD-PROD-001 — Production Operations (Draft — planned files)
+
+| File | Type | Role |
+|---|---|---|
+| `src/Interfaces/Production/Warehouse.Production.API/Controllers/ProductionOrdersController.cs` | Controller | Production order lifecycle endpoints |
+| `src/Interfaces/Production/Warehouse.Production.API/Controllers/ProductionOrderLinesController.cs` | Controller | Production order line endpoints |
+| `src/Interfaces/Production/Warehouse.Production.API/Controllers/MaterialConsumptionsController.cs` | Controller | Material consumption recording |
+| `src/Interfaces/Production/Warehouse.Production.API/Controllers/ProductionOutputsController.cs` | Controller | Finished-goods output recording |
+| `src/Interfaces/Production/Warehouse.Production.API/Controllers/WorkCentersController.cs` | Controller | Work center CRUD |
+| `src/Interfaces/Production/Warehouse.Production.API/Controllers/ProductionEventsController.cs` | Controller | Production event history queries |
+| `src/Interfaces/Production/Warehouse.Production.API/Services/ProductionOrderService.cs` | Service | Production order state machine, BOM-based line population |
+| `src/Interfaces/Production/Warehouse.Production.API/Services/MaterialConsumptionService.cs` | Service | Record consumption, publish MaterialConsumedEvent |
+| `src/Interfaces/Production/Warehouse.Production.API/Services/ProductionOutputService.cs` | Service | Record output, publish ProductionOutputEvent |
+| `src/Interfaces/Production/Warehouse.Production.API/Services/WorkCenterService.cs` | Service | Work center CRUD with reference integrity |
+| `src/Interfaces/Production/Warehouse.Production.API/Services/ProductionEventService.cs` | Service | Immutable production event log |
+| `src/Interfaces/Production/Warehouse.Production.API/Program.cs` | Composition root | DI registration |
+| `src/Databases/Warehouse.Production.DBModel/ProductionDbContext.cs` | DbContext | EF Core context for the production schema |
+| `src/Databases/Warehouse.Production.DBModel/Models/ProductionOrder.cs` | Entity | Production order header |
+| `src/Databases/Warehouse.Production.DBModel/Models/ProductionOrderLine.cs` | Entity | Production order Input/Output line |
+| `src/Databases/Warehouse.Production.DBModel/Models/WorkCenter.cs` | Entity | Work center master data |
+| `src/Databases/Warehouse.Production.DBModel/Models/MaterialConsumption.cs` | Entity | Material consumption record |
+| `src/Databases/Warehouse.Production.DBModel/Models/ProductionOutput.cs` | Entity | Finished-goods output record |
+| `src/Databases/Warehouse.Production.DBModel/Models/ProductionEvent.cs` | Entity | Immutable production event log row |
+| `src/Warehouse.ServiceModel/Events/MaterialConsumedEvent.cs` | Event contract | Inventory consumes to write ProductionConsumption StockMovement |
+| `src/Warehouse.ServiceModel/Events/ProductionOutputEvent.cs` | Event contract | Inventory consumes to write ProductionOutput StockMovement |
+| `src/Warehouse.ServiceModel/Events/ProductionOrderCompletedEvent.cs` | Event contract | Notification of completion |
+| `src/Warehouse.ServiceModel/Events/ProductionEventOccurredEvent.cs` | Event contract | EventLog consumer |
+| `src/Warehouse.ServiceModel/Clients/IInventoryClient.cs` | Interface | Extended with GetBomByIdAsync |
+| `src/Warehouse.ServiceModel/DTOs/Inventory/BomDetailDto.cs` | DTO | Cross-service BOM detail payload |
+| `src/Warehouse.Infrastructure/Clients/InventoryClient.cs` | Implementation | Extended with GetBomByIdAsync mapping |
+| `src/Warehouse.Infrastructure/Sequences/SequenceDefinitions.cs` | Registration | Adds `MO` sequence key |
+| `src/Warehouse.Common/ErrorCodes/ProductionErrorCodes.cs` | Constants | All production error code strings |
+| `src/Warehouse.Mapping/Profiles/Production/ProductionMappingProfile.cs` | Mapping | AutoMapper profile |
+| `src/Interfaces/Production/Warehouse.Production.API.Tests/` | Tests | Unit + integration test project |
 
 ## Section 2 — Source File → Specs
 

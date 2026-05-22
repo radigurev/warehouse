@@ -187,6 +187,21 @@ Each source service MUST publish a domain-specific event message when recording 
   - `CustomerCode` (string?) — denormalized customer code
   - `CorrelationId` (string?) — correlation ID from the HTTP request
 
+#### 2.2.6 ProductionEventOccurredEvent
+
+- Published by `Warehouse.Production.API` when production operations events occur (see `SDD-PROD-001`).
+- Contract fields:
+  - `EventType` (string) — e.g., `ProductionOrderCreated`, `MaterialConsumed`, `ProductionOutputRecorded`
+  - `EntityType` (string) — e.g., `ProductionOrder`, `MaterialConsumption`, `ProductionOutput`, `WorkCenter`
+  - `EntityId` (int) — source entity PK
+  - `UserId` (int) — user who triggered the event
+  - `OccurredAtUtc` (DateTime) — when the event occurred
+  - `Payload` (string?) — JSON event payload
+  - `MoNumber` (string?) — denormalized MO number
+  - `WorkCenterName` (string?) — denormalized work-center name
+  - `CorrelationId` (string?) — correlation ID from the HTTP request
+- Consumed by `ProductionEventOccurredEventConsumer`, persisted to `eventlog.ProductionEvents` (TPT derived).
+
 ### 2.3 MassTransit Consumers
 
 The EventLog service MUST register MassTransit consumers for each domain event contract.

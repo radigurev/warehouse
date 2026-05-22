@@ -142,6 +142,8 @@ This spec defines the Product catalog sub-domain for the Warehouse Inventory sys
 
 ### 2.4 Bill of Materials (BOM)
 
+> Cross-service consumption (reflective): `BillOfMaterials` is consumed by `Warehouse.Production.API` (`SDD-PROD-001`) via `IInventoryClient.GetBomByIdAsync(int, CancellationToken)` to resolve a BOM by its primary key when creating a manufacturing order. The cross-service caller maps an Inventory 404 to `BOM_NOT_FOUND` and Polly-exhausted failures to `SERVICE_UNAVAILABLE` per `CHG-ENH-007`.
+
 #### 2.4.1 Create BOM
 
 - The system MUST support creating a BOM header for a parent product with an optional name, version, and effective date.

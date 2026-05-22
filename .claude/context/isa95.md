@@ -24,7 +24,7 @@ This WMS primarily operates at **Level 3** (Operations Management) with Level 4 
 | **Inventory Operations** | Active | `Warehouse.Inventory.API` | Material tracking, movements, adjustments, stocktaking, transfers |
 | **Personnel & Authorization** | Active | `Warehouse.Auth.API` | Personnel, roles, qualifications, audit |
 | **Business Partner Management** | Active | `Warehouse.Customers.API` | Customers, accounts, contacts |
-| **Production Operations** | Planned | Future: `Warehouse.Production.API` | Production orders, work orders, scheduling |
+| **Production Operations** | Active | `Warehouse.Production.API` | Production orders (manufacturing orders), material consumption, finished goods output, work centers, production event log |
 | **Quality Operations** | Planned | Future: `Warehouse.Quality.API` | Inspections, quality holds, certifications |
 | **Procurement Operations** | Active | `Warehouse.Purchasing.API` | Purchase orders, inbound shipments, supplier management |
 | **Fulfillment Operations** | Active | `Warehouse.Fulfillment.API` | Sales orders, picking, packing, outbound shipments |
@@ -59,8 +59,8 @@ All entity naming and domain concepts follow the ISA-95 object model. This mappi
 | Storage Unit | `StorageLocation` | `inventory.StorageLocations` | Addressable position (Row, Shelf, Bin, Bulk) |
 | Logistics Partner | `Carrier` | `fulfillment.Carriers` | External transport provider (ISA-95 Equipment Model extension) |
 | Transport Capability | `CarrierServiceLevel` | `fulfillment.CarrierServiceLevels` | Service tier offered by a carrier (speed, rate) |
-| Work Center | — | — | Not applicable — no production execution yet |
-| Work Unit | — | — | Not applicable — no production execution yet |
+| Work Center | `WorkCenter` | `production.WorkCenters` | Production station / line / cell (belongs to a Warehouse Site) |
+| Work Unit | — | — | Deferred to v2 — sub-unit of a Work Center (SDD-PROD-001 §1 "Out of scope") |
 
 ### Personnel Model (ISA-95 Part 2, Section 6)
 
@@ -91,6 +91,11 @@ All entity naming and domain concepts follow the ISA-95 object model. This mappi
 | Material Receipt (Return) | `CustomerReturn` | `fulfillment.CustomerReturns` | Inbound return from customer |
 | Return Detail | `CustomerReturnLine` | `fulfillment.CustomerReturnLines` | Line item within a customer return |
 | Fulfillment Event | `FulfillmentEvent` | `fulfillment.FulfillmentEvents` | Immutable audit record of fulfillment operations |
+| Production Request (Operations Request) | `ProductionOrder` | `production.ProductionOrders` | Manufacturing order — request to produce a target product per a BOM (Part 3 §6.2) |
+| Production Request Detail | `ProductionOrderLine` | `production.ProductionOrderLines` | Input (material requirement) or Output (product target) line within a production order (Part 2 §8.4) |
+| Material Movement — Production Consumption | `MaterialConsumption` | `production.MaterialConsumptions` | Immutable record of raw material consumed against an order (publishes `MaterialConsumedEvent`) |
+| Material Movement — Production Output | `ProductionOutput` | `production.ProductionOutputs` | Immutable record of finished goods produced (publishes `ProductionOutputEvent`) |
+| Production Event | `ProductionEvent` | `production.ProductionEvents` | Immutable audit record of production operations (also published as `ProductionEventOccurredEvent` to EventLog) |
 
 ## ISA-95 Operations Activity Model (Part 3)
 
@@ -113,7 +118,15 @@ This maps ISA-95 activity model functions to WMS implementation.
 | **Material Receipt (Customer Return)** | Customer return lifecycle (Draft → Confirmed → Received → Closed) | `CustomerReturnsController` | Implemented |
 | **Fulfillment Event Recording** | Immutable event log for all fulfillment state changes | `FulfillmentEventsController` | Implemented |
 | **Material Storage** | Location assignment and management | `StorageLocationsController` | Implemented |
-| **Production Resource Management** | BOM/recipe definition | `BillOfMaterialsController` | Catalog only |
+| **Production Resource Management — BOM** | BOM/recipe definition | `BillOfMaterialsController` | Catalog only (Inventory.API) |
+| **Production Request Management** (Part 3 §6.2) | Manufacturing order lifecycle (Draft → Released → InProgress → Completed → Closed → Cancelled) | `ProductionOrdersController` | Implemented |
+| **Production Dispatching** (Part 3 §6.4) | Release of a confirmed order to execution | `ProductionOrdersController` (`/release` endpoint) | Implemented |
+| **Production Execution Management** (Part 3 §6.5) | Start/complete order, record consumption + output | `ProductionOrdersController` (`/start`, `/complete`), `MaterialConsumptionsController`, `ProductionOutputsController` | Implemented |
+| **Production Performance Management** (Part 3 §6.6) | Cumulative ConsumedQuantity / ProducedQuantity rollups + completion event publishing | `ProductionOrdersController` + `MaterialConsumptionService` + `ProductionOutputService` | Implemented |
+| **Production Tracking** (Part 3 §6.7) | Administrative close after completion | `ProductionOrdersController` (`/close` endpoint) | Implemented |
+| **Production Resource Management — Equipment** | Work center CRUD (Equipment Definition Management, Part 2 §5.5) | `WorkCentersController` | Implemented |
+| **Production Event Recording** | Immutable event log for production operations (publishes to EventLog) | `ProductionEventsController` | Implemented |
+| **Production Scheduling** (Part 3 §6.3) | Sequencing and capacity planning of production orders | — | Deferred to v2 (SDD-PROD-001 §1 "Out of scope") |
 
 ## ISA-95 Information Exchange (Part 4 — Future)
 

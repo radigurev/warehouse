@@ -332,6 +332,7 @@ Health check endpoints (registered in `UseWarehousePipeline`):
 - If the circuit breaker is open, requests MUST fail immediately with a `BrokenCircuitException` without contacting the downstream service. Typed clients MUST catch this exception and translate it to `Result<T>.Failure(SERVICE_UNAVAILABLE, 503)`.
 - A downstream `401 Unauthorized` (typically caused by the inbound request having no `Authorization` header) MUST also be translated to `SERVICE_UNAVAILABLE` (503) — from the caller's perspective, the validation could not be performed and is an infrastructure-class failure, not user input error.
 - First consumers: Fulfillment.API (`ICustomerClient`, `IInventoryClient`) and Purchasing.API (`IInventoryClient`) per `CHG-ENH-007`. Auth.API's permission validator wires `BearerTokenForwardingHandler` directly via `AddWarehousePermissionValidation` (predates the opt-in flag).
+- `IInventoryClient` surface (as of `SDD-PROD-001`): `GetWarehouseByIdAsync(int, CancellationToken)`, `GetProductByIdAsync(int, CancellationToken)`, `GetAvailableStockAsync(int warehouseId, int productId, CancellationToken)`, `GetBomByIdAsync(int, CancellationToken)`. The BOM lookup is consumed by Production.API to resolve a BOM by primary key when creating a manufacturing order.
 
 ### 2.13 Feature Flags
 
