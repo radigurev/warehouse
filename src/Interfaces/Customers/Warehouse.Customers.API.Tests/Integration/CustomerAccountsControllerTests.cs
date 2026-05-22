@@ -109,10 +109,10 @@ public sealed class CustomerAccountsControllerTests : CustomerApiTestBase
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.OK);
-        PaginatedResponse<CustomerAccountDto>? body = await response.Content
-            .ReadFromJsonAsync<PaginatedResponse<CustomerAccountDto>>();
+        List<CustomerAccountDto>? body = await response.Content
+            .ReadFromJsonAsync<List<CustomerAccountDto>>();
         body.Should().NotBeNull();
-        body!.Items.Should().HaveCount(3);
+        body!.Should().HaveCount(3);
     }
 
     [Test]
