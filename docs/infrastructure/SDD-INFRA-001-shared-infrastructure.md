@@ -313,10 +313,11 @@ Health check endpoints (registered in `UseWarehousePipeline`):
 
 ### 2.12 Resilience (Polly)
 
-`AddWarehouseHttpClient<TClient, TImpl>(baseAddress)` MUST:
+`AddWarehouseHttpClient<TClient, TImpl>(baseAddress, forwardBearerToken = false)` MUST:
 
 - Register a typed `HttpClient` with the given base address.
 - Attach `CorrelationIdDelegatingHandler` for correlation ID propagation to outbound requests.
+- When `forwardBearerToken` is `true`, append `BearerTokenForwardingHandler` to the pipeline **before** the standard resilience handler so the caller's JWT is re-attached on every retry attempt. The handler is registered as `Transient` (idempotent via `TryAddTransient`) and `IHttpContextAccessor` is added implicitly. The default `false` preserves backwards compatibility for callers that do not need JWT forwarding.
 - Configure the standard resilience handler with:
   - **Retry:** 3 maximum attempts, 500ms base delay, exponential backoff with jitter.
   - **Circuit breaker:** 30s sampling duration, 5 minimum throughput, 15s break duration.
@@ -324,10 +325,13 @@ Health check endpoints (registered in `UseWarehousePipeline`):
   - **Total request timeout:** 30 seconds.
 - The type constraints MUST require `TClient : class` and `TImplementation : class, TClient`.
 
+**Bearer token forwarding (`BearerTokenForwardingHandler`):** Located at `src/Warehouse.Infrastructure/Authorization/BearerTokenForwardingHandler.cs`. Copies the inbound `Authorization` header onto the outbound request when the inbound request has one. Does NOT synthesize a token when there is no ambient `HttpContext` (background jobs, message consumers) — the outbound call goes anonymous, the downstream returns 401, and the typed-client implementation MUST map that to `SERVICE_UNAVAILABLE` (503) just like Polly exhaustion. Background jobs that need to call permission-protected endpoints MUST acquire a service-principal token through a separate, explicit code path.
+
 **Edge cases:**
 
-- If the circuit breaker is open, requests MUST fail immediately with a `BrokenCircuitException` without contacting the downstream service.
-- Currently no consumers exist in the codebase. First use case is Phase 2 inter-service HTTP calls.
+- If the circuit breaker is open, requests MUST fail immediately with a `BrokenCircuitException` without contacting the downstream service. Typed clients MUST catch this exception and translate it to `Result<T>.Failure(SERVICE_UNAVAILABLE, 503)`.
+- A downstream `401 Unauthorized` (typically caused by the inbound request having no `Authorization` header) MUST also be translated to `SERVICE_UNAVAILABLE` (503) — from the caller's perspective, the validation could not be performed and is an infrastructure-class failure, not user input error.
+- First consumers: Fulfillment.API (`ICustomerClient`, `IInventoryClient`) and Purchasing.API (`IInventoryClient`) per `CHG-ENH-007`. Auth.API's permission validator wires `BearerTokenForwardingHandler` directly via `AddWarehousePermissionValidation` (predates the opt-in flag).
 
 ### 2.13 Feature Flags
 

@@ -1,8 +1,8 @@
 # Cross-Reference Map
 
-> Last updated: 2026-04-17
+> Last updated: 2026-05-22
 >
-> Note: Updated NOM-001 and CHG-ENH-001 to Implemented status; updated all spec statuses
+> Note: Added CHG-ENH-007 (Cross-Service Validation via Typed HttpClients) cross-references
 
 This document provides a bidirectional mapping between SDD specifications and source files.
 
@@ -639,3 +639,34 @@ This document provides a bidirectional mapping between SDD specifications and so
 | `src/Warehouse.ServiceModel/DTOs/Purchasing/SupplierAddressDto.cs` | DTO | Includes `CountryName` field |
 | `src/Warehouse.ServiceModel/DTOs/Fulfillment/SalesOrderDetailDto.cs` | DTO | Includes `ShippingCountryName` field |
 | `src/Warehouse.ServiceModel/DTOs/Fulfillment/ShipmentDetailDto.cs` | DTO | Includes `ShippingCountryName` field |
+
+### CHG-ENH-007 — Cross-Service Validation via Typed HttpClients (Implemented)
+
+| Reference | Spec / File | Role |
+|---|---|---|
+| `SDD-INFRA-001` §2.12 | System spec | Authoritative addendum — `AddWarehouseHttpClient<TClient,TImpl>` gains opt-in `forwardBearerToken` flag and handler-chain ordering (BearerTokenForwarding before standard resilience) |
+| `SDD-INV-002` §2.1.4 | System spec | Authoritative addition — new `GET /api/v1/stock-levels/availability` endpoint documented |
+| `SDD-FULF-001` §§2.1.1, 2.1.2, 2.2.1, 2.7.1 | System spec | Reflective — four MUST rules made executable (customer/warehouse/product validation + warehouse-wide stock check) |
+| `SDD-PURCH-001` §2.7.2 | System spec | Reflective — supplier-return stock check MUST made executable |
+| `CHG-ENH-005` | Sibling change spec | Error code / localization contract — CHG-ENH-007 follows the pattern and adds `CUSTOMER_INACTIVE`, `SERVICE_UNAVAILABLE` |
+| `CHG-ENH-006` | Sibling change spec | Correlation ID propagation — CHG-ENH-007 relies on the `CorrelationIdDelegatingHandler` it added |
+| `CHG-FIX-001` | Sibling change spec | Introduced `BearerTokenForwardingHandler` — CHG-ENH-007 wraps it via the new opt-in flag on `AddWarehouseHttpClient` |
+| `src/Warehouse.ServiceModel/Clients/IInventoryClient.cs` | Interface | Typed-client contract (shared across consumers, no transport deps) |
+| `src/Warehouse.ServiceModel/Clients/ICustomerClient.cs` | Interface | Typed-client contract |
+| `src/Warehouse.ServiceModel/DTOs/Inventory/StockAvailabilityResponse.cs` | DTO | Warehouse-wide availability response |
+| `src/Warehouse.Infrastructure/Clients/InventoryClient.cs` | Implementation | HTTP adapter (Polly + ErrorCodes deps live here, not in ServiceModel) |
+| `src/Warehouse.Infrastructure/Clients/CustomerClient.cs` | Implementation | HTTP adapter |
+| `src/Warehouse.Infrastructure/Extensions/ServiceCollectionExtensions.cs` | Extension | `AddWarehouseHttpClient<TClient,TImpl>` extended with `forwardBearerToken` flag |
+| `src/Warehouse.Infrastructure/Authorization/BearerTokenForwardingHandler.cs` | Handler | Forwards inbound JWT on outbound typed-client calls when flag is true |
+| `src/Interfaces/Inventory/Warehouse.Inventory.API/Controllers/StockLevelsController.cs` | Controller | New `GetAvailableStockAsync` endpoint (warehouse-wide aggregate) |
+| `src/Interfaces/Inventory/Warehouse.Inventory.API/Services/StockLevelService.cs` | Service | New `GetAvailableAsync(warehouseId, productId, ct)` aggregation |
+| `src/Interfaces/Fulfillment/Warehouse.Fulfillment.API/Services/SalesOrderService.cs` | Service | TODOs replaced — customer / warehouse / product validation calls |
+| `src/Interfaces/Fulfillment/Warehouse.Fulfillment.API/Services/PickListService.cs` | Service | TODO replaced — warehouse-wide stock availability gate |
+| `src/Interfaces/Fulfillment/Warehouse.Fulfillment.API/Services/CustomerReturnService.cs` | Service | TODO replaced — customer validation call |
+| `src/Interfaces/Purchasing/Warehouse.Purchasing.API/Services/SupplierReturnService.cs` | Service | TODO replaced — per-line warehouse-wide stock availability gate |
+| `src/Warehouse.Common/ErrorCodes/CustomerErrorCodes.cs` | Constants | New `CustomerInactive = "CUSTOMER_INACTIVE"` |
+| `src/Warehouse.Common/ErrorCodes/CommonErrorCodes.cs` | Constants | New `ServiceUnavailable = "SERVICE_UNAVAILABLE"` |
+| `src/Interfaces/Fulfillment/Warehouse.Fulfillment.API/appsettings.json.template` | Config | New `Services:Inventory:BaseAddress` and `Services:Customers:BaseAddress` keys |
+| `src/Interfaces/Purchasing/Warehouse.Purchasing.API/appsettings.json.template` | Config | New `Services:Inventory:BaseAddress` key |
+| `frontend/src/shared/i18n/locales/en.ts` | i18n | `errors.CUSTOMER_INACTIVE`, `errors.SERVICE_UNAVAILABLE` |
+| `frontend/src/shared/i18n/locales/bg.ts` | i18n | `errors.CUSTOMER_INACTIVE`, `errors.SERVICE_UNAVAILABLE` |

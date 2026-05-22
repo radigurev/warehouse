@@ -1,7 +1,7 @@
 # SDD-INV-002 — Stock Management
 
 > Status: Implemented
-> Last updated: 2026-04-08
+> Last updated: 2026-05-22
 > Owner: TBD
 > Category: Core
 
@@ -56,6 +56,21 @@ This spec defines the Stock Management sub-domain for the Warehouse Inventory sy
 **Edge cases:**
 - Querying stock for a non-existent product MUST return a 404 Not Found error.
 - Querying stock for a non-existent warehouse MUST return a 404 Not Found error.
+
+#### 2.1.4 Get Warehouse-Wide Stock Availability (per `CHG-ENH-007`)
+
+*Conforms to ISA-95 Part 3 — Material Inventory Tracking; aggregates across Storage Units (Part 2 §5) within a Site.*
+
+- The system MUST expose `GET /api/v1/stock-levels/availability?warehouseId={int}&productId={int}` returning a single scalar aggregate of `AvailableQuantity` (computed as `QuantityOnHand - QuantityReserved`) summed across **all** storage locations within the given warehouse for the given product. No `LocationId` filter is applied — location pinning is reserved for the reservation/pick step.
+- The endpoint MUST require the `stock-levels:read` permission via `[RequirePermission("stock-levels:read")]`.
+- The response payload MUST be `StockAvailabilityResponse { warehouseId, productId, totalAvailableQuantity }`.
+- When the `(warehouseId, productId)` pair has no `StockLevel` rows, the response MUST be `200 OK` with `TotalAvailableQuantity = 0` — a missing row is "zero available", NOT "not found". Callers MUST compare `0 < demand` themselves to emit `INSUFFICIENT_STOCK`.
+- Both `warehouseId` and `productId` query parameters MUST be positive integers; FluentValidation rejects malformed input with `INVALID_WAREHOUSE` / `INVALID_PRODUCT` codes (400).
+- This endpoint MUST NOT be cached — stock levels are transactional data (per `CLAUDE.md` §0.3 Caching policy).
+
+**Edge cases:**
+- Negative values are not expected (`AvailableQuantity = QuantityOnHand - QuantityReserved` is non-negative in practice). The endpoint does not clamp; the underlying schema-level invariant is enforced elsewhere.
+- The endpoint is the canonical source for the cross-service `IInventoryClient.GetAvailableStockAsync(warehouseId, productId, ct)` typed-client method consumed by Fulfillment.API (`PickListService.GenerateAsync`) and Purchasing.API (`SupplierReturnService.ConfirmAsync`) per `CHG-ENH-007` §2.3.
 
 ### 2.2 Stock Movements
 
@@ -242,6 +257,7 @@ All error responses MUST use ProblemDetails (RFC 7807) format.
 | **Stock Levels** | | | | |
 | GET | `/api/v1/stock-levels` | Search stock levels (paginated) | Yes | `stock:read` |
 | GET | `/api/v1/stock-levels/product/{productId}` | Get stock summary for product | Yes | `stock:read` |
+| GET | `/api/v1/stock-levels/availability?warehouseId={int}&productId={int}` | Warehouse-wide available stock (sum across all locations); zero-row case returns 200 with zero; not cached. See `CHG-ENH-007` §7.2.1. | Yes | `stock-levels:read` |
 | **Stock Movements** | | | | |
 | POST | `/api/v1/stock-movements` | Record stock movement | Yes | `stock:adjust` |
 | GET | `/api/v1/stock-movements` | Search stock movements (paginated) | Yes | `stock-movements:read` |

@@ -1,28 +1,46 @@
 {
-  "feature": "CHG-FEAT-007 Fulfillment Product Price Catalog (Phases 2-5 continuation)",
-  "started_at": "2026-04-19T19:21:22Z",
-  "continuation_started_at": "2026-04-19T21:00:00Z",
-  "current_phase": 2,
-  "change_spec": "docs/changes/CHG-FEAT-007-fulfillment-product-price-catalog.md",
+  "feature": "CHG-ENH-007 Cross-Service Validation via Typed HttpClients (Phases 2-5)",
+  "started_at": "2026-05-22T00:00:00Z",
+  "current_phase": 4,
+  "involves_frontend": false,
+  "change_spec": "docs/changes/CHG-ENH-007-cross-service-validation-http-clients.md",
   "spec": {
-    "id": "CHG-FEAT-007",
-    "file": "docs/changes/CHG-FEAT-007-fulfillment-product-price-catalog.md",
-    "status_changed_to": "In Progress",
-    "updated_system_specs": [
-      "docs/core/SDD-FULF-001-fulfillment-operations.md",
-      "docs/infrastructure/SDD-AUTH-001-authentication-and-authorization.md"
-    ],
-    "updated_meta": [
-      "docs/README.md",
-      "docs/cross-reference-map.md"
+    "id": "CHG-ENH-007",
+    "file": "docs/changes/CHG-ENH-007-cross-service-validation-http-clients.md",
+    "status": "Finalized (v1.1) - skipping Phase 1",
+    "scope_summary": [
+      "Extend AddWarehouseHttpClient with forwardBearerToken opt-in in Warehouse.Infrastructure",
+      "Add GET /api/v1/stock-levels/availability on Inventory.API (StockLevelsController)",
+      "Add IInventoryClient + ICustomerClient typed client interfaces in Warehouse.ServiceModel/Clients/",
+      "Wire Fulfillment.API: register both clients with forwardBearerToken:true, replace 5 TODO sites + add product-existence check in SalesOrderService",
+      "Wire Purchasing.API: register IInventoryClient with forwardBearerToken:true, replace TODO in SupplierReturnService line 109",
+      "Add CustomerErrorCodes.CustomerInactive and CommonErrorCodes.ServiceUnavailable in Warehouse.Common/ErrorCodes",
+      "Add errors.CUSTOMER_INACTIVE and errors.SERVICE_UNAVAILABLE keys in BOTH en.ts and bg.ts",
+      "Update SDD-INFRA-001 §2.12 (forwardBearerToken flag) and SDD-INV-002 (availability endpoint) reflectively",
+      "Add Services:Inventory:BaseAddress + Services:Customers:BaseAddress to relevant appsettings.json.template files"
     ]
   },
-  "blocker_resolution": {
-    "status": "RESOLVED_BY_USER",
-    "direction": "User granted explicit permission (2026-04-19) to amend CHG-FEAT-007 and to ALTER fulfillment.SalesOrders to add CustomerAccountId int NOT NULL + CurrencyCode nvarchar(3) NOT NULL columns. Backfill in Up() from customers.CustomerAccounts primary account (IsPrimary=1, IsDeleted=0, lowest Id on ties). Fail loudly if any SO has no primary account. Caller supplies CustomerAccountId + CurrencyCode on CreateSalesOrderRequest; columns are immutable after creation. Fulfillment.API trusts the caller for now (no HttpClient to Customers.API in this iteration)."
-  },
   "implementation": null,
-  "tests": null,
+  "tests": {
+    "files": [
+      "src/Warehouse.Infrastructure.Tests/Extensions/AddWarehouseHttpClientTests.cs",
+      "src/Warehouse.Infrastructure.Tests/Clients/InventoryClientTests.cs",
+      "src/Warehouse.Infrastructure.Tests/Clients/CustomerClientTests.cs",
+      "src/Interfaces/Fulfillment/Warehouse.Fulfillment.API.Tests/Unit/Services/SalesOrderServiceTests.cs",
+      "src/Interfaces/Fulfillment/Warehouse.Fulfillment.API.Tests/Unit/Services/PickListServiceTests.cs",
+      "src/Interfaces/Fulfillment/Warehouse.Fulfillment.API.Tests/Unit/Services/CustomerReturnServiceTests.cs",
+      "src/Interfaces/Fulfillment/Warehouse.Fulfillment.API.Tests/Unit/Services/ShipmentServiceTests.cs",
+      "src/Interfaces/Fulfillment/Warehouse.Fulfillment.API.Tests/Unit/Services/PackingServiceTests.cs",
+      "src/Interfaces/Purchasing/Warehouse.Purchasing.API.Tests/Unit/Services/SupplierReturnServiceTests.cs",
+      "src/Interfaces/Inventory/Warehouse.Inventory.API.Tests/Unit/Services/StockLevelServiceTests.cs"
+    ],
+    "count": 26,
+    "passed": 26,
+    "failed": 0,
+    "spec_ids_linked": ["CHG-ENH-007"]
+  },
   "validation": null,
-  "isa95_validation": null
+  "isa95_validation": null,
+  "frontend_implementation": null,
+  "ui_validation": null
 }
