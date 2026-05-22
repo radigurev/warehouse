@@ -327,6 +327,18 @@ public abstract class CustomerApiTestBase
     }
 
     /// <summary>
+    /// Resolves an arbitrary service from a fresh DI scope. Mirrors <see cref="WithDbContextAsync"/>
+    /// for service-level integration tests that need to bypass the HTTP pipeline.
+    /// </summary>
+    protected async Task<TResult> WithServiceAsync<TService, TResult>(Func<TService, Task<TResult>> action)
+        where TService : notnull
+    {
+        using IServiceScope scope = _factory.Services.CreateScope();
+        TService service = scope.ServiceProvider.GetRequiredService<TService>();
+        return await action(service);
+    }
+
+    /// <summary>
     /// Replaces the production <see cref="INomenclatureResolver"/> (which reads from Redis)
     /// with a permissive stub so integration tests don't fail when the Nomenclature cache is
     /// unavailable. Validation methods return <c>null</c> (cache unavailable, fail-open) and
@@ -356,7 +368,7 @@ public abstract class CustomerApiTestBase
             .Setup(r => r.ResolveCurrencyNameAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((string?)null);
 
-        services.AddSingleton(nomenclatureMock.Object);
+        services.AddSingleton<INomenclatureResolver>(nomenclatureMock.Object);
     }
 
     private static string GenerateJwtToken(int userId, string[] permissions)
