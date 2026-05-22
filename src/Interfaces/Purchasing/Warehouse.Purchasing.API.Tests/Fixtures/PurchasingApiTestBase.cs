@@ -18,6 +18,7 @@ using Microsoft.IdentityModel.Tokens;
 using Moq;
 using Warehouse.Common.Models;
 using Warehouse.Infrastructure.Authorization;
+using Warehouse.Infrastructure.Sequences;
 using Warehouse.Purchasing.DBModel;
 using Warehouse.ServiceModel.Clients;
 using Warehouse.ServiceModel.DTOs.Inventory;
@@ -91,6 +92,7 @@ public abstract class PurchasingApiTestBase
                     services.AddScoped<IUserPermissionService, JwtClaimsUserPermissionService>();
 
                     ReplaceCrossServiceClientsWithMocks(services);
+                    ReplaceSequenceGeneratorWithStub(services);
 
                     services.PostConfigure<JwtBearerOptions>(
                         JwtBearerDefaults.AuthenticationScheme,
@@ -348,6 +350,37 @@ public abstract class PurchasingApiTestBase
                 }));
 
         services.AddSingleton(inventoryMock.Object);
+    }
+
+    /// <summary>
+    /// Replaces the production <see cref="ISequenceGenerator"/> (which uses SQL Server
+    /// MERGE statements via raw ADO.NET) with a process-wide atomic counter so tests
+    /// using the EF Core InMemory provider can generate sequential identifiers without
+    /// the "Relational-specific methods" exception.
+    /// </summary>
+    private static void ReplaceSequenceGeneratorWithStub(IServiceCollection services)
+    {
+        services.RemoveAll<ISequenceGenerator>();
+        services.AddSingleton<ISequenceGenerator, StubSequenceGenerator>();
+    }
+
+    private sealed class StubSequenceGenerator : ISequenceGenerator
+    {
+        private static int _counter;
+
+        public Task<string> NextAsync(string sequenceKey, CancellationToken cancellationToken)
+        {
+            int value = Interlocked.Increment(ref _counter);
+            string formatted = $"{sequenceKey}-{DateTime.UtcNow:yyyyMMdd}-{value:D4}";
+            return Task.FromResult(formatted);
+        }
+
+        public Task<string> NextBatchNumberAsync(string productCode, CancellationToken cancellationToken)
+        {
+            int value = Interlocked.Increment(ref _counter);
+            string formatted = $"{productCode}-{DateTime.UtcNow:yyyyMM}-{value:D4}";
+            return Task.FromResult(formatted);
+        }
     }
 
     private static WarehouseDetailDto BuildStubWarehouse(int id)
