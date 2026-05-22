@@ -88,4 +88,70 @@ public static class PurchasingErrorCodes
 
     /// <summary>Invalid return status transition.</summary>
     public const string InvalidReturnStatusTransition = "INVALID_RETURN_STATUS_TRANSITION";
+
+    /// <summary>Invalid supplier name (missing or exceeds 200 characters).</summary>
+    public const string InvalidSupplierName = "INVALID_SUPPLIER_NAME";
+
+    /// <summary>Invalid tax identification number (exceeds 50 characters).</summary>
+    public const string InvalidTaxId = "INVALID_TAX_ID";
+
+    /// <summary>Invalid payment term days (outside 0-365 range).</summary>
+    public const string InvalidPaymentTerms = "INVALID_PAYMENT_TERMS";
+
+    /// <summary>Invalid notes (exceeds maximum length).</summary>
+    public const string InvalidNotes = "INVALID_NOTES";
+
+    /// <summary>Invalid category name (missing or exceeds 100 characters).</summary>
+    public const string InvalidCategoryName = "INVALID_CATEGORY_NAME";
+
+    /// <summary>Invalid category description (exceeds 500 characters).</summary>
+    public const string InvalidCategoryDescription = "INVALID_CATEGORY_DESCRIPTION";
+
+    /// <summary>Invalid warehouse identifier.</summary>
+    public const string InvalidWarehouse = "INVALID_WAREHOUSE";
+
+    /// <summary>Invalid expected delivery date (not today or future).</summary>
+    public const string InvalidDeliveryDate = "INVALID_DELIVERY_DATE";
+
+    /// <summary>Invalid quantity (must be greater than 0).</summary>
+    public const string InvalidQuantity = "INVALID_QUANTITY";
+
+    /// <summary>Invalid unit price (must be 0 or greater).</summary>
+    public const string InvalidUnitPrice = "INVALID_UNIT_PRICE";
+
+    /// <summary>Invalid line notes (exceeds 500 characters).</summary>
+    public const string InvalidLineNotes = "INVALID_LINE_NOTES";
+
+    /// <summary>Invalid address type (must be Billing, Shipping, or Both).</summary>
+    public const string InvalidAddressType = "INVALID_ADDRESS_TYPE";
+
+    /// <summary>Invalid street line (missing or exceeds 200 characters).</summary>
+    public const string InvalidStreet = "INVALID_STREET";
+
+    /// <summary>Invalid city (missing or exceeds 100 characters).</summary>
+    public const string InvalidCity = "INVALID_CITY";
+
+    /// <summary>Invalid state or province (exceeds 100 characters).</summary>
+    public const string InvalidStateProvince = "INVALID_STATE_PROVINCE";
+
+    /// <summary>Invalid postal code (missing or exceeds 20 characters).</summary>
+    public const string InvalidPostalCode = "INVALID_POSTAL_CODE";
+
+    /// <summary>Invalid ISO 3166-1 alpha-2 country code.</summary>
+    public const string InvalidCountryCode = "INVALID_COUNTRY_CODE";
+
+    /// <summary>Invalid phone type (must be Mobile, Landline, or Fax).</summary>
+    public const string InvalidPhoneType = "INVALID_PHONE_TYPE";
+
+    /// <summary>Invalid phone number (missing, too short, too long, or invalid format).</summary>
+    public const string InvalidPhoneNumber = "INVALID_PHONE_NUMBER";
+
+    /// <summary>Invalid phone extension (exceeds 10 characters or contains non-digits).</summary>
+    public const string InvalidExtension = "INVALID_EXTENSION";
+
+    /// <summary>Invalid email type (must be General, Billing, or Support).</summary>
+    public const string InvalidEmailType = "INVALID_EMAIL_TYPE";
+
+    /// <summary>Invalid email address (missing, malformed, or exceeds 256 characters).</summary>
+    public const string InvalidEmail = "INVALID_EMAIL";
 }
