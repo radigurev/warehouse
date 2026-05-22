@@ -24,12 +24,12 @@ public sealed class CreateAccountRequestValidator : AbstractValidator<CreateAcco
             .NotEmpty().WithErrorCode("INVALID_CURRENCY_CODE").WithMessage("Currency code is required.")
             .Length(3).WithErrorCode("INVALID_CURRENCY_CODE").WithMessage("Currency code must be exactly 3 characters.")
             .Matches("^[A-Z]{3}$").WithErrorCode("INVALID_CURRENCY_CODE").WithMessage("Currency code must be 3 uppercase letters (ISO 4217).")
-            .MustAsync(async (code, cancellation) =>
+            .Must(code =>
             {
-                if (!await featureManager.IsEnabledAsync(FeatureFlags.EnableNomenclatureValidation).ConfigureAwait(false))
+                if (!featureManager.IsEnabledAsync(FeatureFlags.EnableNomenclatureValidation).GetAwaiter().GetResult())
                     return true;
 
-                bool? valid = await nomenclatureResolver.ValidateCurrencyCodeAsync(code, cancellation).ConfigureAwait(false);
+                bool? valid = nomenclatureResolver.ValidateCurrencyCodeAsync(code, CancellationToken.None).GetAwaiter().GetResult();
                 return valid ?? true;
             })
             .WithErrorCode("INVALID_CURRENCY_CODE")

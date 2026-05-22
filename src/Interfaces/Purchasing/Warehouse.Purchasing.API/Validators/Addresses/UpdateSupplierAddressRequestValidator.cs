@@ -52,13 +52,13 @@ public sealed class UpdateSupplierAddressRequestValidator : AbstractValidator<Up
             .NotEmpty().WithErrorCode(PurchasingErrorCodes.InvalidCountryCode).WithMessage("Country code is required.")
             .Length(2).WithErrorCode(PurchasingErrorCodes.InvalidCountryCode).WithMessage("Country code must be exactly 2 characters.")
             .Matches("^[A-Z]{2}$").WithErrorCode(PurchasingErrorCodes.InvalidCountryCode).WithMessage("Country code must be 2 uppercase letters (ISO 3166-1 alpha-2).")
-            .MustAsync(async (code, cancellationToken) =>
+            .Must(code =>
             {
-                bool isEnabled = await featureManager.IsEnabledAsync(FeatureFlags.EnableNomenclatureValidation).ConfigureAwait(false);
+                bool isEnabled = featureManager.IsEnabledAsync(FeatureFlags.EnableNomenclatureValidation).GetAwaiter().GetResult();
                 if (!isEnabled)
                     return true;
 
-                bool? isValid = await nomenclatureResolver.ValidateCountryCodeAsync(code, cancellationToken).ConfigureAwait(false);
+                bool? isValid = nomenclatureResolver.ValidateCountryCodeAsync(code, CancellationToken.None).GetAwaiter().GetResult();
                 return isValid ?? true;
             })
             .WithErrorCode(PurchasingErrorCodes.InvalidCountryCode)

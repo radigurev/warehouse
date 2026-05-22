@@ -52,12 +52,12 @@ public sealed class UpdateAddressRequestValidator : AbstractValidator<UpdateAddr
             .NotEmpty().WithErrorCode("INVALID_COUNTRY_CODE").WithMessage("Country code is required.")
             .Length(2).WithErrorCode("INVALID_COUNTRY_CODE").WithMessage("Country code must be exactly 2 characters.")
             .Matches("^[A-Z]{2}$").WithErrorCode("INVALID_COUNTRY_CODE").WithMessage("Country code must be 2 uppercase letters (ISO 3166-1 alpha-2).")
-            .MustAsync(async (code, cancellation) =>
+            .Must(code =>
             {
-                if (!await featureManager.IsEnabledAsync(FeatureFlags.EnableNomenclatureValidation).ConfigureAwait(false))
+                if (!featureManager.IsEnabledAsync(FeatureFlags.EnableNomenclatureValidation).GetAwaiter().GetResult())
                     return true;
 
-                bool? valid = await nomenclatureResolver.ValidateCountryCodeAsync(code, cancellation).ConfigureAwait(false);
+                bool? valid = nomenclatureResolver.ValidateCountryCodeAsync(code, CancellationToken.None).GetAwaiter().GetResult();
                 return valid ?? true;
             })
             .WithErrorCode("INVALID_COUNTRY_CODE")
