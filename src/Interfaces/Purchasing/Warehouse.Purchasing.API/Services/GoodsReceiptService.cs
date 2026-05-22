@@ -61,8 +61,8 @@ public sealed class GoodsReceiptService : BasePurchasingEntityService, IGoodsRec
         GoodsReceipt receipt = new()
         {
             ReceiptNumber = receiptNumber, PurchaseOrderId = request.PurchaseOrderId, WarehouseId = request.WarehouseId,
-            LocationId = request.LocationId, Status = nameof(GoodsReceiptStatus.Completed), Notes = request.Notes,
-            ReceivedAtUtc = DateTime.UtcNow, CompletedAtUtc = DateTime.UtcNow, CreatedAtUtc = DateTime.UtcNow, CreatedByUserId = userId
+            LocationId = request.LocationId, Status = nameof(GoodsReceiptStatus.Open), Notes = request.Notes,
+            ReceivedAtUtc = DateTime.UtcNow, CompletedAtUtc = null, CreatedAtUtc = DateTime.UtcNow, CreatedByUserId = userId
         };
 
         Dictionary<int, string> productCodeMap = await ResolveProductCodesAsync(
@@ -86,28 +86,13 @@ public sealed class GoodsReceiptService : BasePurchasingEntityService, IGoodsRec
             {
                 PurchaseOrderLineId = lineReq.PurchaseOrderLineId, ReceivedQuantity = lineReq.ReceivedQuantity,
                 BatchNumber = batchNumber, ManufacturingDate = lineReq.ManufacturingDate, ExpiryDate = lineReq.ExpiryDate,
-                InspectionStatus = nameof(InspectionStatus.Accepted)
+                InspectionStatus = nameof(InspectionStatus.Pending)
             };
             receipt.Lines.Add(line);
         }
 
-        foreach (GoodsReceiptLine grLine in receipt.Lines)
-        {
-            PurchaseOrderLine? poLine = po.Lines.FirstOrDefault(l => l.Id == grLine.PurchaseOrderLineId);
-            if (poLine is not null)
-                poLine.ReceivedQuantity += grLine.ReceivedQuantity;
-        }
-
-        bool allReceived = po.Lines.All(l => l.ReceivedQuantity >= l.OrderedQuantity);
-        bool anyReceived = po.Lines.Any(l => l.ReceivedQuantity > 0);
-        if (allReceived) po.Status = nameof(PurchaseOrderStatus.Received);
-        else if (anyReceived) po.Status = nameof(PurchaseOrderStatus.PartiallyReceived);
-
         Context.GoodsReceipts.Add(receipt);
         await SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-
-        await _eventService.RecordEventAsync("GoodsReceiptCompleted", "GoodsReceipt", receipt.Id, userId, null, cancellationToken).ConfigureAwait(false);
-        await PublishGoodsReceiptCompletedEventAsync(receipt, userId, cancellationToken, po).ConfigureAwait(false);
 
         return await GetByIdAsync(receipt.Id, cancellationToken).ConfigureAwait(false);
     }
