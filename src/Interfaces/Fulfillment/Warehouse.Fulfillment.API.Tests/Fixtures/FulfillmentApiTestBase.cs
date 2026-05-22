@@ -15,9 +15,14 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.AspNetCore.Http;
+using Moq;
+using Warehouse.Common.Models;
 using Warehouse.Fulfillment.DBModel;
 using Warehouse.Infrastructure.Authorization;
+using Warehouse.ServiceModel.Clients;
+using Warehouse.ServiceModel.DTOs.Customers;
 using Warehouse.ServiceModel.DTOs.Fulfillment;
+using Warehouse.ServiceModel.DTOs.Inventory;
 using Warehouse.ServiceModel.Requests.Fulfillment;
 using Warehouse.ServiceModel.Responses;
 
@@ -63,6 +68,12 @@ public abstract class FulfillmentApiTestBase
                 builder.UseSetting("Jwt:AccessTokenExpirationMinutes", "30");
                 builder.UseSetting("Jwt:RefreshTokenExpirationDays", "7");
 
+                // CHG-ENH-007: Stub cross-service base addresses so host startup succeeds.
+                // Real HTTP calls never happen because IInventoryClient / ICustomerClient are
+                // replaced with permissive mocks below.
+                builder.UseSetting("Services:Inventory:BaseAddress", "http://localhost:1");
+                builder.UseSetting("Services:Customers:BaseAddress", "http://localhost:1");
+
                 builder.ConfigureTestServices(services =>
                 {
                     ServiceDescriptor? dbContextDescriptor = services.SingleOrDefault(
@@ -80,6 +91,8 @@ public abstract class FulfillmentApiTestBase
                     services.RemoveAll<IUserPermissionService>();
                     services.AddSingleton<IHttpContextAccessor, HttpContextAccessor>();
                     services.AddScoped<IUserPermissionService, JwtClaimsUserPermissionService>();
+
+                    ReplaceCrossServiceClientsWithMocks(services);
 
                     services.PostConfigure<JwtBearerOptions>(
                         JwtBearerDefaults.AuthenticationScheme,
@@ -289,6 +302,92 @@ public abstract class FulfillmentApiTestBase
         using IServiceScope scope = _factory.Services.CreateScope();
         FulfillmentDbContext context = scope.ServiceProvider.GetRequiredService<FulfillmentDbContext>();
         return await action(context);
+    }
+
+    /// <summary>
+    /// Replaces the typed <see cref="IInventoryClient"/> and <see cref="ICustomerClient"/>
+    /// registrations with permissive Moq mocks so integration tests don't issue real HTTP
+    /// calls to Inventory.API / Customers.API. Default behavior: all referenced customers,
+    /// warehouses, and products exist, are active, and stock is effectively unlimited.
+    /// Tests that need to exercise validation-failure paths can override these mocks
+    /// per-test by re-registering the interfaces.
+    /// </summary>
+    private static void ReplaceCrossServiceClientsWithMocks(IServiceCollection services)
+    {
+        services.RemoveAll<IInventoryClient>();
+        services.RemoveAll<ICustomerClient>();
+
+        Mock<IInventoryClient> inventoryMock = new(MockBehavior.Loose);
+        inventoryMock
+            .Setup(c => c.GetWarehouseByIdAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((int id, CancellationToken _) =>
+                Result<WarehouseDetailDto>.Success(BuildStubWarehouse(id)));
+        inventoryMock
+            .Setup(c => c.GetProductByIdAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((int id, CancellationToken _) =>
+                Result<ProductDetailDto>.Success(BuildStubProduct(id)));
+        inventoryMock
+            .Setup(c => c.GetAvailableStockAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((int warehouseId, int productId, CancellationToken _) =>
+                Result<StockAvailabilityResponse>.Success(new StockAvailabilityResponse
+                {
+                    WarehouseId = warehouseId,
+                    ProductId = productId,
+                    TotalAvailableQuantity = decimal.MaxValue / 2m
+                }));
+
+        Mock<ICustomerClient> customerMock = new(MockBehavior.Loose);
+        customerMock
+            .Setup(c => c.GetByIdAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((int id, CancellationToken _) =>
+                Result<CustomerDetailDto>.Success(BuildStubCustomer(id)));
+
+        services.AddSingleton(inventoryMock.Object);
+        services.AddSingleton(customerMock.Object);
+    }
+
+    private static CustomerDetailDto BuildStubCustomer(int id)
+    {
+        return new CustomerDetailDto
+        {
+            Id = id,
+            Code = $"STUB-CUST-{id}",
+            Name = "Stub Customer",
+            IsActive = true,
+            CreatedAtUtc = DateTime.UtcNow,
+            Addresses = Array.Empty<CustomerAddressDto>(),
+            Phones = Array.Empty<CustomerPhoneDto>(),
+            Emails = Array.Empty<CustomerEmailDto>(),
+            Accounts = Array.Empty<CustomerAccountDto>()
+        };
+    }
+
+    private static WarehouseDetailDto BuildStubWarehouse(int id)
+    {
+        return new WarehouseDetailDto
+        {
+            Id = id,
+            Code = $"STUB-WH-{id}",
+            Name = "Stub Warehouse",
+            IsActive = true,
+            CreatedAtUtc = DateTime.UtcNow,
+            Zones = Array.Empty<ZoneDto>()
+        };
+    }
+
+    private static ProductDetailDto BuildStubProduct(int id)
+    {
+        return new ProductDetailDto
+        {
+            Id = id,
+            Code = $"STUB-PROD-{id}",
+            Name = "Stub Product",
+            UnitOfMeasureId = 1,
+            UnitOfMeasureName = "EA",
+            RequiresBatchTracking = false,
+            IsActive = true,
+            CreatedAtUtc = DateTime.UtcNow
+        };
     }
 
     private static string GenerateJwtToken(int userId, string[] permissions)
