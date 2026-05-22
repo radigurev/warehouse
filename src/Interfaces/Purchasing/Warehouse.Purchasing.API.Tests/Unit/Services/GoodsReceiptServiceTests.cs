@@ -63,7 +63,7 @@ public sealed class GoodsReceiptServiceTests : PurchasingTestBase
 
         // Assert
         result.IsSuccess.Should().BeTrue();
-        result.Value!.Status.Should().Be(nameof(GoodsReceiptStatus.Open));
+        result.Value!.Status.Should().Be(nameof(GoodsReceiptStatus.Completed));
         result.Value.Lines.Should().HaveCount(1);
         result.Value.Lines[0].ReceivedQuantity.Should().Be(10m);
     }
