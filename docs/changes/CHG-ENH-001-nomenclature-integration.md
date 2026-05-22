@@ -1,7 +1,7 @@
 # CHG-ENH-001 — Nomenclature Integration Across Consumer Domains
 
 > Status: Implemented
-> Last updated: 2026-04-16
+> Last updated: 2026-05-22
 > Owner: TBD
 > Priority: P2
 
@@ -314,6 +314,17 @@ All validation calls MUST check `IFeatureManager.IsEnabledAsync(FeatureFlags.Ena
 | `SupplierContactService` | `CreateAddressAsync`, `UpdateAddressAsync` | Add `CountryCode` validation against `INomenclatureResolver` (flag-gated) |
 | `SalesOrderService` | `CreateAsync`, `UpdateAsync` | Add `ShippingCountryCode` validation against `INomenclatureResolver` (flag-gated) |
 | `CustomerAccountService` | `CreateAsync`, `UpdateAsync` | Add `CurrencyCode` validation against `INomenclatureResolver` (flag-gated) |
+
+#### Implementation Note: Synchronous Validator Invocation
+
+Nomenclature validation is performed in FluentValidation `AbstractValidator<T>` classes (e.g., `CreateAccountRequestValidator`, `CreateAddressRequestValidator`, `CreateSupplierAddressRequestValidator`), not in the service layer. Validators MUST invoke `INomenclatureResolver.ValidateCountryCodeAsync` / `ValidateCurrencyCodeAsync` synchronously via `.GetAwaiter().GetResult()` — `MustAsync` cannot be used because the project relies on `services.AddFluentValidationAutoValidation()` which runs synchronously and throws `AsyncValidatorInvokedSynchronouslyException` on any async rule it encounters.
+
+Reasoning:
+- The underlying `IDistributedCache.GetAsync` Redis call is sub-millisecond and is fail-open (`NomenclatureResolver` wraps every cache access in try/catch and returns `null` on failure), so blocking the calling thread is bounded.
+- The feature flag `EnableNomenclatureValidation` defaults `false`, so the rule short-circuits to `true` without hitting the resolver in most deployments.
+- Switching the project to explicit per-action `await validator.ValidateAsync(...)` calls would be a larger refactor touching every controller in every consumer service; the sync-over-async wrapper is the smallest fix consistent with `AddFluentValidationAutoValidation`.
+
+Background: Earlier revisions of these validators used `.MustAsync(async (code, ct) => ...)`. Those revisions threw at runtime under the auto-validation pipeline (5 validators × every consumer service), producing 500 responses on Create/Update Account and Address endpoints. Fixed 2026-05-22.
 
 #### New: Feature Flag
 
