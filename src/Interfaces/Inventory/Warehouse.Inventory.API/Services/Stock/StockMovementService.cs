@@ -1,6 +1,8 @@
 using AutoMapper;
 using MassTransit;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+using Warehouse.Common.ErrorCodes;
 using Warehouse.Common.Models;
 using Warehouse.Common.Validation;
 using Warehouse.GenericFiltering;
@@ -25,6 +27,7 @@ public sealed class StockMovementService : BaseInventoryEntityService, IStockMov
     private readonly IPublishEndpoint _publishEndpoint;
     private readonly ICorrelationIdAccessor _correlationIdAccessor;
     private readonly ValidationChain<RecordStockMovementRequest> _validationChain;
+    private readonly ILogger<StockMovementService> _logger;
 
     /// <summary>
     /// Initializes a new instance with the specified dependencies.
@@ -34,12 +37,14 @@ public sealed class StockMovementService : BaseInventoryEntityService, IStockMov
         IMapper mapper,
         IPublishEndpoint publishEndpoint,
         ICorrelationIdAccessor correlationIdAccessor,
-        ValidationChain<RecordStockMovementRequest> validationChain)
+        ValidationChain<RecordStockMovementRequest> validationChain,
+        ILogger<StockMovementService> logger)
         : base(context, mapper)
     {
         _publishEndpoint = publishEndpoint;
         _correlationIdAccessor = correlationIdAccessor;
         _validationChain = validationChain;
+        _logger = logger;
     }
 
     /// <inheritdoc />
@@ -52,12 +57,114 @@ public sealed class StockMovementService : BaseInventoryEntityService, IStockMov
         if (validation is not null)
             return Result<StockMovementDto>.Failure(validation.ErrorCode!, validation.ErrorMessage!, validation.StatusCode!.Value);
 
-        StockMovement movement = CreateMovementEntity(request, userId);
+        Result<StockMovementDto>? duplicate = await TryGetExistingBySourceEventIdAsync(request.SourceEventId, cancellationToken).ConfigureAwait(false);
+        if (duplicate is not null)
+            return duplicate;
 
+        StockMovement movement = CreateMovementEntity(request, userId);
         Context.StockMovements.Add(movement);
         await UpdateStockLevelAsync(request, cancellationToken).ConfigureAwait(false);
-        await SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 
+        try
+        {
+            await SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (DbUpdateException ex) when (IsSourceEventIdUniqueIndexViolation(ex, request.SourceEventId))
+        {
+            return await HandleSourceEventIdRaceAsync(request.SourceEventId!, cancellationToken).ConfigureAwait(false);
+        }
+
+        await PublishMovementEventsAsync(movement, request, userId, cancellationToken).ConfigureAwait(false);
+
+        StockMovement? created = await GetMovementWithDetailsAsync(movement.Id, cancellationToken).ConfigureAwait(false);
+        StockMovementDto dto = Mapper.Map<StockMovementDto>(created!);
+        return Result<StockMovementDto>.Success(dto);
+    }
+
+    /// <summary>
+    /// Looks up an existing movement with the given SourceEventId. Returns a Success result
+    /// containing the existing DTO when found, or null when no matching row exists or no
+    /// SourceEventId was supplied. See CHG-FEAT-008 §2.5 B15.
+    /// </summary>
+    private async Task<Result<StockMovementDto>?> TryGetExistingBySourceEventIdAsync(
+        string? sourceEventId,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(sourceEventId))
+            return null;
+
+        StockMovement? existing = await Context.StockMovements
+            .AsNoTracking()
+            .Include(m => m.Product)
+            .Include(m => m.Warehouse)
+            .Include(m => m.Location)
+            .FirstOrDefaultAsync(m => m.SourceEventId == sourceEventId, cancellationToken)
+            .ConfigureAwait(false);
+
+        if (existing is null)
+            return null;
+
+        _logger.LogInformation(
+            "Duplicate stock-movement event ignored: SourceEventId={SourceEventId}, StockMovementId={StockMovementId}",
+            sourceEventId, existing.Id);
+
+        return Result<StockMovementDto>.Success(Mapper.Map<StockMovementDto>(existing));
+    }
+
+    /// <summary>
+    /// Determines whether the supplied <see cref="DbUpdateException"/> originated from a
+    /// concurrent insert race on the unique filtered SourceEventId index. See CHG-FEAT-008 §2.5 B16.
+    /// </summary>
+    private static bool IsSourceEventIdUniqueIndexViolation(DbUpdateException ex, string? sourceEventId)
+    {
+        if (string.IsNullOrWhiteSpace(sourceEventId))
+            return false;
+
+        string message = ex.InnerException?.Message ?? ex.Message;
+        return message.Contains("IX_StockMovement_SourceEventId_Unique", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// Handles the unique-index race condition by re-querying the existing winning row
+    /// and returning it as a success result. See CHG-FEAT-008 §2.5 B16.
+    /// </summary>
+    private async Task<Result<StockMovementDto>> HandleSourceEventIdRaceAsync(
+        string sourceEventId,
+        CancellationToken cancellationToken)
+    {
+        StockMovement? winner = await Context.StockMovements
+            .AsNoTracking()
+            .Include(m => m.Product)
+            .Include(m => m.Warehouse)
+            .Include(m => m.Location)
+            .FirstOrDefaultAsync(m => m.SourceEventId == sourceEventId, cancellationToken)
+            .ConfigureAwait(false);
+
+        if (winner is null)
+        {
+            return Result<StockMovementDto>.Failure(
+                InventoryErrorCodes.StockMovementRaceLost,
+                $"Concurrent SourceEventId={sourceEventId} race lost but no winning row was found on re-query.",
+                500);
+        }
+
+        _logger.LogInformation(
+            "Concurrent redelivery detected: refreshed existing StockMovementId={StockMovementId} for SourceEventId={SourceEventId}",
+            winner.Id, sourceEventId);
+
+        return Result<StockMovementDto>.Success(Mapper.Map<StockMovementDto>(winner));
+    }
+
+    /// <summary>
+    /// Publishes downstream domain events for the recorded movement. Failures are swallowed
+    /// per the existing fire-and-forget contract (see <c>CLAUDE.md</c> known deviation #4).
+    /// </summary>
+    private async Task PublishMovementEventsAsync(
+        StockMovement movement,
+        RecordStockMovementRequest request,
+        int userId,
+        CancellationToken cancellationToken)
+    {
         try
         {
             await _publishEndpoint.PublishWithCorrelationAsync(new StockMovementRecordedEvent
@@ -85,10 +192,6 @@ public sealed class StockMovementService : BaseInventoryEntityService, IStockMov
         catch (Exception)
         {
         }
-
-        StockMovement? created = await GetMovementWithDetailsAsync(movement.Id, cancellationToken).ConfigureAwait(false);
-        StockMovementDto dto = Mapper.Map<StockMovementDto>(created!);
-        return Result<StockMovementDto>.Success(dto);
     }
 
     /// <inheritdoc />
@@ -136,6 +239,7 @@ public sealed class StockMovementService : BaseInventoryEntityService, IStockMov
             ReasonCode = request.ReasonCode,
             ReferenceNumber = request.ReferenceNumber,
             Notes = request.Notes,
+            SourceEventId = string.IsNullOrWhiteSpace(request.SourceEventId) ? null : request.SourceEventId,
             CreatedAtUtc = DateTime.UtcNow,
             CreatedByUserId = userId
         };

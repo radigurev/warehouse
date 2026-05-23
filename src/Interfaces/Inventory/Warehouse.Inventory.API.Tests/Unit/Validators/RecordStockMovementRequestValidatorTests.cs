@@ -101,6 +101,51 @@ public sealed class RecordStockMovementRequestValidatorTests
     }
 
     [Test]
+    [Category("CHG-FEAT-008")]
+    public void RecordStockMovementRequestValidator_SourceEventId_TooLong_FailsWithCode()
+    {
+        // Arrange — Covers CHG-FEAT-008 §3 Rule V4.
+        string oversized = new string('a', 101);
+        RecordStockMovementRequest request = new()
+        {
+            ProductId = 1,
+            WarehouseId = 1,
+            Quantity = 10m,
+            ReasonCode = StockMovementReason.Receipt,
+            SourceEventId = oversized
+        };
+
+        // Act
+        ValidationResult result = _validator.Validate(request);
+
+        // Assert
+        result.IsValid.Should().BeFalse();
+        result.Errors.Should().Contain(e =>
+            e.PropertyName == "SourceEventId" && e.ErrorCode == "INVALID_SOURCE_EVENT_ID");
+    }
+
+    [Test]
+    [Category("CHG-FEAT-008")]
+    public void RecordStockMovementRequestValidator_SourceEventId_Null_Passes()
+    {
+        // Arrange — Covers CHG-FEAT-008 §3 Rule V4 back-compat clause.
+        RecordStockMovementRequest request = new()
+        {
+            ProductId = 1,
+            WarehouseId = 1,
+            Quantity = 10m,
+            ReasonCode = StockMovementReason.Receipt,
+            SourceEventId = null
+        };
+
+        // Act
+        ValidationResult result = _validator.Validate(request);
+
+        // Assert
+        result.IsValid.Should().BeTrue();
+    }
+
+    [Test]
     public void Validate_NegativeQuantity_Passes()
     {
         // Arrange

@@ -175,6 +175,34 @@ This spec defines the Stock Management sub-domain for the Warehouse Inventory sy
 - Creating a batch with a duplicate batch number for the same product MUST return a 409 Conflict error.
 - Creating a batch for a non-existent product MUST return a 400 Validation error with code `INVALID_PRODUCT`.
 
+### 2.5 Inbound from Production events
+
+> Reflective — describes implemented behavior introduced by `CHG-FEAT-008`.
+
+Inventory hosts two MassTransit consumers that subscribe to domain events published by `Warehouse.Production.API` and translate them into stock movements via the standard `IStockMovementService.RecordAsync` pipeline:
+
+| Event | Consumer | Reason code | Sign | SourceEventId format |
+|---|---|---|---|---|
+| `MaterialConsumedEvent` | `MaterialConsumedEventConsumer` | `ProductionConsumption` | Negative (`-event.Quantity`) | `MaterialConsumption:{MaterialConsumptionId}` |
+| `ProductionOutputEvent` | `ProductionOutputEventConsumer` | `ProductionOutput` | Positive (`+event.Quantity`) | `ProductionOutput:{ProductionOutputId}` |
+
+**Behavior (reflective):**
+
+- Both consumers MUST construct a `RecordStockMovementRequest` with the event's `ProductId`, `WarehouseId`, optional `LocationId`, optional `BatchId`, and `ReferenceNumber = event.ProductionOrderNumber`.
+- Both consumers MUST populate `SourceEventId` with the event's stable identifier so that re-delivery of the same event is idempotent (see below).
+- The user attributed to the resulting movement is `event.ConsumedByUserId` (consumption) or `event.ProducedByUserId` (output).
+- When `IStockMovementService.RecordAsync` returns `Result.Failure`, the consumer MUST log a structured `Error` and throw `InvalidOperationException` so MassTransit applies the configured retry / dead-letter policy. This deviates from the receipts-side consumers (which swallow failures) — production-driven movements are the system of record for shop-floor activity and silently swallowing them would cause inventory drift.
+- Malformed events (`ProductId <= 0`, `Quantity <= 0`, etc.) are detected before invoking the service and acknowledged without rethrow — retry would not benefit a structurally broken event.
+
+**Idempotency (`SourceEventId`):**
+
+- `StockMovement` carries an optional `SourceEventId nvarchar(100) NULL` column backed by a unique filtered index `IX_StockMovement_SourceEventId_Unique WHERE [SourceEventId] IS NOT NULL`.
+- `RecordAsync` pre-checks for an existing movement with the same `SourceEventId`; on hit it short-circuits to `Result.Success(existingDto)` without inserting or publishing.
+- A concurrent insert race is caught by `DbUpdateException` whose inner message references the unique-index name; the service re-queries by `SourceEventId` and returns the winning row.
+- Movements written by paths with no source event (manual adjustments, goods-receipt consumers, etc.) leave `SourceEventId` null and are unaffected by the index.
+
+**Forward references:** `SDD-PROD-001` §2.4.1 and §2.5.1 establish the producer-side contract; `CHG-FEAT-008` documents the consumer-side mechanics introduced here.
+
 ---
 
 ## 3. Validation Rules

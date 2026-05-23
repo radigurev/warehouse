@@ -790,6 +790,8 @@ export default {
     DUPLICATE_LOCATION_CODE: 'A location with this code already exists in the zone.',
     LOCATION_IN_USE: 'Cannot delete location — it has stock.',
     INSUFFICIENT_STOCK: 'Insufficient stock for this operation.',
+    INVALID_SOURCE_EVENT_ID: 'Internal error while recording the movement. Please retry.',
+    STOCK_MOVEMENT_RACE_LOST: 'Concurrent update conflict on stock movement. Please retry.',
     BATCH_NOT_FOUND: 'Batch not found.',
     DUPLICATE_BATCH_NUMBER: 'A batch with this number already exists for the product.',
     ADJUSTMENT_NOT_FOUND: 'Adjustment not found.',

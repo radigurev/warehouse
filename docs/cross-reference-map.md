@@ -1,8 +1,8 @@
 # Cross-Reference Map
 
-> Last updated: 2026-05-22
+> Last updated: 2026-05-23
 >
-> Note: Added SDD-PROD-001 (Production Operations — Draft) cross-references; previously added CHG-ENH-007 (Cross-Service Validation via Typed HttpClients) cross-references
+> Note: Added CHG-FEAT-008 (Inventory Consumers for Production Events — Draft) cross-references; previously added SDD-PROD-001 (Production Operations — Draft) and CHG-ENH-007 (Cross-Service Validation via Typed HttpClients) cross-references
 
 This document provides a bidirectional mapping between SDD specifications and source files.
 
@@ -135,9 +135,13 @@ This document provides a bidirectional mapping between SDD specifications and so
 | `src/Databases/Warehouse.Inventory.DBModel/Models/StockMovement.cs` | Entity | Movement entity |
 | `src/Databases/Warehouse.Inventory.DBModel/Models/InventoryAdjustment.cs` | Entity | Adjustment entity |
 | `src/Databases/Warehouse.Inventory.DBModel/Models/Batch.cs` | Entity | Batch entity |
+| `src/Interfaces/Inventory/Warehouse.Inventory.API/Consumers/MaterialConsumedEventConsumer.cs` | Consumer | Translates `MaterialConsumedEvent` into a `ProductionConsumption` stock movement (CHG-FEAT-008, §2.5) |
+| `src/Interfaces/Inventory/Warehouse.Inventory.API/Consumers/ProductionOutputEventConsumer.cs` | Consumer | Translates `ProductionOutputEvent` into a `ProductionOutput` stock movement (CHG-FEAT-008, §2.5) |
 | `src/Interfaces/Inventory/Warehouse.Inventory.API.Tests/Unit/Services/StockMovementServiceTests.cs` | Test | Movement service tests |
 | `src/Interfaces/Inventory/Warehouse.Inventory.API.Tests/Unit/Services/InventoryAdjustmentServiceTests.cs` | Test | Adjustment service tests |
 | `src/Interfaces/Inventory/Warehouse.Inventory.API.Tests/Unit/Services/BatchServiceTests.cs` | Test | Batch service tests |
+
+**Outbound change refs:** `CHG-FEAT-008` — Inventory Consumers for Production Events (introduces `SourceEventId` idempotency + production-event consumers).
 
 ### SDD-INV-003 — Warehouse Structure
 
@@ -705,3 +709,30 @@ This document provides a bidirectional mapping between SDD specifications and so
 | `src/Interfaces/Purchasing/Warehouse.Purchasing.API/appsettings.json.template` | Config | New `Services:Inventory:BaseAddress` key |
 | `frontend/src/shared/i18n/locales/en.ts` | i18n | `errors.CUSTOMER_INACTIVE`, `errors.SERVICE_UNAVAILABLE` |
 | `frontend/src/shared/i18n/locales/bg.ts` | i18n | `errors.CUSTOMER_INACTIVE`, `errors.SERVICE_UNAVAILABLE` |
+
+### CHG-FEAT-008 — Inventory Consumers for Production Events (Draft)
+
+| Reference | Spec / File | Role |
+|---|---|---|
+| `SDD-PROD-001` §2.4.1 | System spec | Reflective — "Inventory MUST decrement on MaterialConsumedEvent" becomes executable; forward reference to CHG-FEAT-008 added in Phase 2 |
+| `SDD-PROD-001` §2.5.1 | System spec | Reflective — "Inventory MUST increment on ProductionOutputEvent" becomes executable; forward reference to CHG-FEAT-008 added in Phase 2 |
+| `SDD-INV-002` | System spec | Authoritative addition — new §2.x "Inbound from Production events" documenting the two consumers, idempotency via `SourceEventId`, reason-code mapping (`ProductionConsumption` / `ProductionOutput`) |
+| `SDD-INFRA-001` §2.3 | System spec | Reflective — correlation ID flows from event → consumer logging scope → downstream `StockMovementRecordedEvent` |
+| `SDD-EVTLOG-001` | System spec | Reflective — production-event consumers publish `StockMovementRecordedEvent` instances carrying `ProductionOrderNumber` via `ReferenceNumber` |
+| `CHG-ENH-006` | Sibling change spec | Correlation ID propagation contract that CHG-FEAT-008 honors in the consumer scope |
+| `CHG-ENH-005` | Sibling change spec | Error code / localization contract — CHG-FEAT-008 adds `INVALID_SOURCE_EVENT_ID` following the pattern |
+| `src/Interfaces/Inventory/Warehouse.Inventory.API/Consumers/MaterialConsumedEventConsumer.cs` | Consumer (NEW) | Sign-flips event quantity, calls `IStockMovementService.RecordAsync` with `ReasonCode = ProductionConsumption` |
+| `src/Interfaces/Inventory/Warehouse.Inventory.API/Consumers/ProductionOutputEventConsumer.cs` | Consumer (NEW) | Calls `IStockMovementService.RecordAsync` with `ReasonCode = ProductionOutput` |
+| `src/Interfaces/Inventory/Warehouse.Inventory.API/Program.cs` | Composition root | Two new `AddConsumer<>()` registrations in MassTransit wiring |
+| `src/Interfaces/Inventory/Warehouse.Inventory.API/Services/StockMovementService.cs` | Service | Prologue short-circuit on duplicate `SourceEventId`; `DbUpdateException` re-query on unique-filtered-index race |
+| `src/Warehouse.ServiceModel/Requests/Inventory/RecordStockMovementRequest.cs` | Request DTO | New optional `SourceEventId` field (max length 100) |
+| `src/Interfaces/Inventory/Warehouse.Inventory.API/Validators/RecordStockMovementRequestValidator.cs` | Validator | New `MaximumLength(100)` rule on `SourceEventId` with `INVALID_SOURCE_EVENT_ID` code |
+| `src/Databases/Warehouse.Inventory.DBModel/Models/StockMovement.cs` | Entity | New nullable `SourceEventId : string?` column |
+| `src/Databases/Warehouse.Inventory.DBModel/Configurations/StockMovementConfiguration.cs` | EF Core config | Column mapping + unique filtered index `IX_StockMovement_SourceEventId_Unique` (`WHERE SourceEventId IS NOT NULL`) |
+| `src/Databases/Warehouse.Inventory.DBModel/Migrations/*_AddStockMovementSourceEventId.cs` | Migration (NEW) | Adds `SourceEventId` column and unique filtered index |
+| `src/Warehouse.Common/ErrorCodes/InventoryErrorCodes.cs` | Constants | New `InvalidSourceEventId = "INVALID_SOURCE_EVENT_ID"` |
+| `src/Warehouse.ServiceModel/Events/MaterialConsumedEvent.cs` | Event contract | Source for `MaterialConsumedEventConsumer` (no edit) |
+| `src/Warehouse.ServiceModel/Events/ProductionOutputEvent.cs` | Event contract | Source for `ProductionOutputEventConsumer` (no edit) |
+| `frontend/src/shared/i18n/locales/en.ts` | i18n | `errors.INVALID_SOURCE_EVENT_ID` |
+| `frontend/src/shared/i18n/locales/bg.ts` | i18n | `errors.INVALID_SOURCE_EVENT_ID` |
+

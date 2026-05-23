@@ -1,4 +1,5 @@
 using FluentValidation;
+using Warehouse.Common.ErrorCodes;
 using Warehouse.ServiceModel.Requests.Inventory;
 
 namespace Warehouse.Inventory.API.Validators;
@@ -32,5 +33,9 @@ public sealed class RecordStockMovementRequestValidator : AbstractValidator<Reco
         RuleFor(x => x.Notes)
             .MaximumLength(2000).WithErrorCode("INVALID_NOTES").WithMessage("Notes must not exceed 2000 characters.")
             .When(x => !string.IsNullOrEmpty(x.Notes));
+
+        RuleFor(x => x.SourceEventId)
+            .MaximumLength(100).WithErrorCode(InventoryErrorCodes.InvalidSourceEventId).WithMessage("SourceEventId must not exceed 100 characters.")
+            .When(x => !string.IsNullOrEmpty(x.SourceEventId));
     }
 }

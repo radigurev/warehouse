@@ -81,6 +81,16 @@ public sealed class StockMovement : IEntity
     public string? Notes { get; set; }
 
     /// <summary>
+    /// Gets or sets the optional stable identifier of the originating domain event
+    /// (e.g. MaterialConsumption:{id}, ProductionOutput:{id}) used for consumer-side
+    /// idempotency on MassTransit redelivery. Indexed with a unique filtered index
+    /// when non-null. See CHG-FEAT-008.
+    /// </summary>
+    [MaxLength(100)]
+    [Column(TypeName = "nvarchar(100)")]
+    public string? SourceEventId { get; set; }
+
+    /// <summary>
     /// Gets or sets the UTC creation timestamp.
     /// </summary>
     [Required]

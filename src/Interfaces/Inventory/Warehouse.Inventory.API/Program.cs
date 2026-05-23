@@ -74,6 +74,8 @@ static void ConfigureServices(WebApplicationBuilder builder)
     {
         bus.AddConsumer<GoodsReceiptCompletedConsumer>();
         bus.AddConsumer<GoodsReceiptLineAcceptedConsumer>();
+        bus.AddConsumer<MaterialConsumedEventConsumer>();
+        bus.AddConsumer<ProductionOutputEventConsumer>();
     });
     services.AddSequenceGenerator<InventoryDbContext>();
     services.AddWarehouseTracing(configuration, "warehouse-inventory-api");

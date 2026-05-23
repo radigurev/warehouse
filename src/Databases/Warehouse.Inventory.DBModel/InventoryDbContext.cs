@@ -432,6 +432,11 @@ public sealed class InventoryDbContext : DbContext
 
             e.Property(p => p.CreatedAtUtc).HasDefaultValueSql("SYSUTCDATETIME()");
 
+            e.Property(p => p.SourceEventId)
+                .HasMaxLength(100)
+                .HasColumnType("nvarchar(100)")
+                .IsRequired(false);
+
             e.HasIndex(m => m.ProductId)
                 .HasDatabaseName("IX_StockMovements_ProductId");
 
@@ -443,6 +448,11 @@ public sealed class InventoryDbContext : DbContext
 
             e.HasIndex(m => m.ReasonCode)
                 .HasDatabaseName("IX_StockMovements_ReasonCode");
+
+            e.HasIndex(m => m.SourceEventId)
+                .IsUnique()
+                .HasFilter("[SourceEventId] IS NOT NULL")
+                .HasDatabaseName("IX_StockMovement_SourceEventId_Unique");
 
             e.HasOne(m => m.Product)
                 .WithMany()

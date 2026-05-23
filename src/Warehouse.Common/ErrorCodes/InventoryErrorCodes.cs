@@ -139,4 +139,10 @@ public static class InventoryErrorCodes
 
     /// <summary>Substitute not found.</summary>
     public const string SubstituteNotFound = "SUBSTITUTE_NOT_FOUND";
+
+    /// <summary>SourceEventId on a stock movement request exceeded the 100-character limit.</summary>
+    public const string InvalidSourceEventId = "INVALID_SOURCE_EVENT_ID";
+
+    /// <summary>Concurrent insert race on the SourceEventId unique index lost and the winning row could not be re-fetched.</summary>
+    public const string StockMovementRaceLost = "STOCK_MOVEMENT_RACE_LOST";
 }

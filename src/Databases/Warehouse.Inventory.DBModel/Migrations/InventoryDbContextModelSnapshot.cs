@@ -578,6 +578,10 @@ namespace Warehouse.Inventory.DBModel.Migrations
                         .HasMaxLength(50)
                         .HasColumnType("nvarchar(50)");
 
+                    b.Property<string>("SourceEventId")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
                     b.Property<int>("WarehouseId")
                         .HasColumnType("int");
 
@@ -595,6 +599,11 @@ namespace Warehouse.Inventory.DBModel.Migrations
 
                     b.HasIndex("ReasonCode")
                         .HasDatabaseName("IX_StockMovements_ReasonCode");
+
+                    b.HasIndex("SourceEventId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_StockMovement_SourceEventId_Unique")
+                        .HasFilter("[SourceEventId] IS NOT NULL");
 
                     b.HasIndex("WarehouseId")
                         .HasDatabaseName("IX_StockMovements_WarehouseId");

@@ -46,4 +46,10 @@ public sealed record RecordStockMovementRequest
     /// Gets the optional notes. Max 2000 characters.
     /// </summary>
     public string? Notes { get; init; }
+
+    /// <summary>
+    /// Gets the optional stable identifier of the originating domain event used for
+    /// consumer-side idempotency. Max 100 characters. See CHG-FEAT-008.
+    /// </summary>
+    public string? SourceEventId { get; init; }
 }
