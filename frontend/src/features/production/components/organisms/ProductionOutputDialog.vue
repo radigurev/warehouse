@@ -165,10 +165,16 @@ const rules = {
 async function handleSubmit(): Promise<void> {
   const { valid } = await formRef.value.validate();
   if (!valid) return;
+  const line = props.outputLines.find((l) => l.id === form.productionOrderLineId);
+  if (!line) {
+    notification.error(t('common.required'));
+    return;
+  }
   loading.value = true;
   try {
     await recordProductionOutput(props.moId, {
       productionOrderLineId: form.productionOrderLineId!,
+      productId: line.productId,
       warehouseId: form.warehouseId,
       quantity: form.quantity,
       batchId: form.batchId,

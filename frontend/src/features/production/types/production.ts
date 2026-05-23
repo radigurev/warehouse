@@ -203,6 +203,7 @@ export interface MaterialConsumptionDto {
 
 export interface RecordMaterialConsumptionRequest {
   productionOrderLineId: number;
+  productId: number;
   warehouseId?: number | null;
   locationId?: number | null;
   quantity: number;
@@ -233,6 +234,7 @@ export interface ProductionOutputDto {
 
 export interface RecordProductionOutputRequest {
   productionOrderLineId: number;
+  productId: number;
   warehouseId?: number | null;
   locationId?: number | null;
   quantity: number;
