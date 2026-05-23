@@ -12,6 +12,8 @@ import {
   closeProductionOrder,
   cancelProductionOrder,
 } from '@features/production/api/productionOrders';
+import { getWorkCenterById } from '@features/production/api/workCenters';
+import { getProductById } from '@features/inventory/api/products';
 import type {
   ProductionOrderDto,
   SearchProductionOrdersRequest,
@@ -85,11 +87,41 @@ export function useProductionOrdersView() {
       const response = await searchProductionOrders(searchParams.value);
       orders.value = response.items;
       totalCount.value = response.totalCount;
+      await enrichNames();
     } catch (err) {
       notification.error(getApiErrorMessage(err, t));
     } finally {
       loading.value = false;
     }
+  }
+
+  async function enrichNames(): Promise<void> {
+    const productIds = Array.from(new Set(orders.value.map((o) => o.parentProductId)));
+    const workCenterIds = Array.from(new Set(orders.value.map((o) => o.workCenterId)));
+
+    const productLookups = productIds.map(async (id) => {
+      try {
+        const p = await getProductById(id);
+        for (const o of orders.value) {
+          if (o.parentProductId === id) o.parentProductName = p.name;
+        }
+      } catch {
+        // ignore — falls back to raw id in the UI
+      }
+    });
+
+    const workCenterLookups = workCenterIds.map(async (id) => {
+      try {
+        const wc = await getWorkCenterById(id);
+        for (const o of orders.value) {
+          if (o.workCenterId === id) o.workCenterName = wc.name;
+        }
+      } catch {
+        // ignore
+      }
+    });
+
+    await Promise.all([...productLookups, ...workCenterLookups]);
   }
 
   function formatDate(dateStr: string): string {
