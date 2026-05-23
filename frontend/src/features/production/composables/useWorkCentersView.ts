@@ -9,6 +9,7 @@ import {
   deactivateWorkCenter,
   deleteWorkCenter,
 } from '@features/production/api/workCenters';
+import { getWarehouseById } from '@features/inventory/api/warehouses';
 import type { WorkCenterDto, SearchWorkCentersRequest } from '@features/production/types/production';
 import { getApiErrorMessage } from '@shared/utils/getApiErrorMessage';
 
@@ -70,11 +71,27 @@ export function useWorkCentersView() {
       const response = await searchWorkCenters(searchParams.value);
       workCenters.value = response.items;
       totalCount.value = response.totalCount;
+      await enrichWarehouseNames();
     } catch (err) {
       notification.error(getApiErrorMessage(err, t));
     } finally {
       loading.value = false;
     }
+  }
+
+  async function enrichWarehouseNames(): Promise<void> {
+    const ids = Array.from(new Set(workCenters.value.map((w) => w.warehouseId)));
+    const lookups = ids.map(async (id) => {
+      try {
+        const wh = await getWarehouseById(id);
+        for (const wc of workCenters.value) {
+          if (wc.warehouseId === id) (wc as WorkCenterDto & { warehouseName?: string }).warehouseName = wh.name;
+        }
+      } catch {
+        // ignore — column falls back to empty
+      }
+    });
+    await Promise.all(lookups);
   }
 
   function formatDate(dateStr: string): string {

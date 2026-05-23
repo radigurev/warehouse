@@ -98,7 +98,7 @@
           <v-row dense>
             <v-col cols="12" md="6">
               <div class="text-caption text-medium-emphasis">{{ vm.t('production.orders.columns.parentProduct') }}</div>
-              <div>{{ vm.order.parentProductName ?? vm.order.parentProductId }}</div>
+              <div>{{ vm.parentProductName ?? vm.order.parentProductId }}</div>
             </v-col>
             <v-col cols="12" md="6">
               <div class="text-caption text-medium-emphasis">{{ vm.t('production.orders.columns.workCenter') }}</div>
@@ -110,7 +110,7 @@
             </v-col>
             <v-col cols="12" md="6">
               <div class="text-caption text-medium-emphasis">{{ vm.t('production.orders.detail.warehouse') }}</div>
-              <div>{{ vm.order.destinationWarehouseId }}</div>
+              <div>{{ vm.destinationWarehouseName ?? vm.order.destinationWarehouseId }}</div>
             </v-col>
             <v-col v-if="vm.order.plannedStartDate" cols="12" md="6">
               <div class="text-caption text-medium-emphasis">{{ vm.t('production.orders.columns.plannedStart') }}</div>
@@ -203,7 +203,7 @@
                       {{ vm.t(`production.orders.lines.kinds.${line.lineKind}`) }}
                     </v-chip>
                   </td>
-                  <td>{{ line.productName ?? line.productId }}</td>
+                  <td>{{ vm.productNameById.get(line.productId) ?? line.productName ?? line.productId }}</td>
                   <td class="text-end">{{ line.plannedQuantity }}</td>
                   <td class="text-end">{{ line.consumedQuantity }}</td>
                   <td class="text-end">{{ line.producedQuantity }}</td>
@@ -266,7 +266,7 @@
               <tbody>
                 <tr v-for="c in vm.consumptions" :key="c.id">
                   <td>{{ vm.formatDateTime(c.consumedAtUtc) }}</td>
-                  <td>{{ c.productName ?? c.productId }}</td>
+                  <td>{{ vm.productNameById.get(c.productId) ?? c.productName ?? c.productId }}</td>
                   <td class="text-end">{{ c.quantity }}</td>
                   <td>{{ c.warehouseId }}</td>
                   <td>{{ c.batchNumber ?? (c.batchId ?? '—') }}</td>
@@ -312,7 +312,7 @@
               <tbody>
                 <tr v-for="o in vm.outputs" :key="o.id">
                   <td>{{ vm.formatDateTime(o.producedAtUtc) }}</td>
-                  <td>{{ o.productName ?? o.productId }}</td>
+                  <td>{{ vm.productNameById.get(o.productId) ?? o.productName ?? o.productId }}</td>
                   <td class="text-end">{{ o.quantity }}</td>
                   <td>{{ o.warehouseId }}</td>
                   <td>{{ o.batchNumber ?? (o.batchId ?? '—') }}</td>

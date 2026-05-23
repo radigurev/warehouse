@@ -15,6 +15,8 @@ import {
 } from '@features/production/api/productionOrders';
 import { listMaterialConsumption } from '@features/production/api/materialConsumption';
 import { listProductionOutput } from '@features/production/api/productionOutput';
+import { getProductById } from '@features/inventory/api/products';
+import { getWarehouseById } from '@features/inventory/api/warehouses';
 import type {
   ProductionOrderDetailDto,
   MaterialConsumptionDto,
@@ -36,13 +38,26 @@ export function useProductionOrderDetailView() {
   const order = ref<ProductionOrderDetailDto | null>(null);
   const consumptions = ref<MaterialConsumptionDto[]>([]);
   const outputs = ref<ProductionOutputDto[]>([]);
+  const parentProductName = ref<string | null>(null);
+  const destinationWarehouseName = ref<string | null>(null);
+  const productNameById = ref<Map<number, string>>(new Map());
 
   const loading = ref(false);
   const notFound = ref(false);
   const moId = Number(route.params.id);
 
-  const inputLines = computed(() => order.value?.lines.filter((l) => l.lineKind === 'Input') ?? []);
-  const outputLines = computed(() => order.value?.lines.filter((l) => l.lineKind === 'Output') ?? []);
+  const inputLines = computed(() =>
+    (order.value?.lines.filter((l) => l.lineKind === 'Input') ?? []).map((l) => ({
+      ...l,
+      productName: l.productName ?? productNameById.value.get(l.productId) ?? null,
+    })),
+  );
+  const outputLines = computed(() =>
+    (order.value?.lines.filter((l) => l.lineKind === 'Output') ?? []).map((l) => ({
+      ...l,
+      productName: l.productName ?? productNameById.value.get(l.productId) ?? null,
+    })),
+  );
 
   onMounted(() => loadOrder());
 
@@ -54,12 +69,38 @@ export function useProductionOrderDetailView() {
     loading.value = true;
     try {
       order.value = await getProductionOrderById(moId);
-      await Promise.all([loadConsumptions(), loadOutputs()]);
+      await Promise.all([loadConsumptions(), loadOutputs(), enrichNames()]);
     } catch {
       notFound.value = true;
     } finally {
       loading.value = false;
     }
+  }
+
+  async function enrichNames(): Promise<void> {
+    if (!order.value) return;
+    const productIds = new Set<number>([order.value.parentProductId]);
+    for (const line of order.value.lines) productIds.add(line.productId);
+
+    const productLookups = Array.from(productIds).map(async (id) => {
+      try {
+        const p = await getProductById(id);
+        productNameById.value.set(id, p.name);
+        if (id === order.value!.parentProductId) parentProductName.value = p.name;
+      } catch {
+        // ignore — fallback to raw id in the UI
+      }
+    });
+
+    const warehouseLookup = getWarehouseById(order.value.destinationWarehouseId)
+      .then((w) => {
+        destinationWarehouseName.value = w.name;
+      })
+      .catch(() => {
+        // ignore — fallback to raw id
+      });
+
+    await Promise.all([...productLookups, warehouseLookup]);
   }
 
   async function loadConsumptions(): Promise<void> {
@@ -171,6 +212,9 @@ export function useProductionOrderDetailView() {
     order,
     consumptions,
     outputs,
+    parentProductName,
+    destinationWarehouseName,
+    productNameById,
     loading,
     notFound,
     moId,
