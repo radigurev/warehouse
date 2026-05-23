@@ -89,6 +89,25 @@ The header name constant MUST be `"X-Correlation-ID"` and the items key constant
 - If the incoming `X-Correlation-ID` header contains a value, the middleware MUST use that value verbatim (no re-generation).
 - If an exception is thrown by downstream middleware, the NLog scope MUST still be disposed (guaranteed by the `finally` block).
 
+### 2.2.1 Composite Correlation Accessor & Consumer-Side Propagation
+
+> **Reflective — implements CHG-ENH-008.** Documents the composite accessor wired in 2026-05.
+
+To extend correlation propagation into MassTransit consume scopes (where no `HttpContext` exists), the correlation infrastructure exposes two cooperating services and one open-generic consume filter:
+
+- `IMutableCorrelationIdAccessor` (`MutableCorrelationIdAccessor`) — scoped property bag exposing a settable `CorrelationId`. Registered via `AddCorrelationId()` and again defensively inside `AddWarehouseMessageBus`.
+- `CorrelationIdAccessor : ICorrelationIdAccessor` — composite reader. Returns the mutable accessor's value when non-null/non-whitespace, otherwise falls back to `HttpContext.Items[CorrelationIdMiddleware.ItemKey]`. No public-surface changes: every consumer of `ICorrelationIdAccessor` continues to see one value per scope.
+- `InboundCorrelationFilter<T> : IFilter<ConsumeContext<T>>` — open-generic MassTransit consume filter wired centrally via `cfg.UseConsumeFilter(typeof(InboundCorrelationFilter<>), context)` inside `AddWarehouseMessageBus`. Before the consumer body runs, the filter inspects the inbound `context.Message`; when it implements `ICorrelatedEvent` and carries a non-null/non-whitespace `CorrelationId`, the filter copies that value onto the scoped `IMutableCorrelationIdAccessor`.
+
+**Behavioral guarantees:**
+
+- Inside any MassTransit consume scope, `ICorrelationIdAccessor.CorrelationId` MUST return the inbound message's correlation ID, so calls to `IPublishEndpoint.PublishWithCorrelationAsync(...)` made from inside the consumer or any service it transitively invokes MUST propagate that ID onto every downstream event.
+- Inside an HTTP request, the mutable accessor is empty (no filter populated it) and the composite reader falls back to `HttpContext.Items`, preserving the pre-CHG-ENH-008 behavior exactly.
+- When the inbound message does NOT implement `ICorrelatedEvent`, or its `CorrelationId` is null/empty/whitespace, the filter is a no-op — the existing HTTP fallback path is unchanged.
+- The filter MUST NOT swallow exceptions thrown by the downstream consumer pipeline (`next.Send(context)`). Failures inside its own propagation logic (e.g. logger resolution) MUST be defensively caught so the filter never breaks an otherwise-valid consume.
+
+Because the filter is registered centrally inside `AddWarehouseMessageBus`, it applies to every consumer in every service that uses the extension (Auth, Customers, EventLog, Fulfillment, Inventory, Production, Purchasing) — correlation now spans HTTP request -> outbound event publish -> consumer scope -> downstream event publish end-to-end.
+
 ### 2.3 Correlation ID Delegating Handler
 
 `CorrelationIdDelegatingHandler` MUST:

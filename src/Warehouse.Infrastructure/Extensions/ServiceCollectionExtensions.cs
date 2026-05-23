@@ -207,6 +207,7 @@ public static class ServiceCollectionExtensions
     {
         services.AddHttpContextAccessor();
         services.AddTransient<CorrelationIdDelegatingHandler>();
+        services.TryAddScoped<IMutableCorrelationIdAccessor, MutableCorrelationIdAccessor>();
         services.TryAddScoped<ICorrelationIdAccessor, CorrelationIdAccessor>();
 
         return services;
@@ -352,6 +353,8 @@ public static class ServiceCollectionExtensions
         string username = configuration["RabbitMQ:Username"] ?? "warehouse";
         string password = configuration["RabbitMQ:Password"] ?? "warehouse";
 
+        services.TryAddScoped<IMutableCorrelationIdAccessor, MutableCorrelationIdAccessor>();
+
         services.AddMassTransit(bus =>
         {
             configureConsumers?.Invoke(bus);
@@ -363,6 +366,8 @@ public static class ServiceCollectionExtensions
                     h.Username(username);
                     h.Password(password);
                 });
+
+                cfg.UseConsumeFilter(typeof(InboundCorrelationFilter<>), context);
 
                 cfg.ConfigureEndpoints(context);
             });

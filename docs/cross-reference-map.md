@@ -2,7 +2,7 @@
 
 > Last updated: 2026-05-23
 >
-> Note: Added CHG-FEAT-008 (Inventory Consumers for Production Events — Draft) cross-references; previously added SDD-PROD-001 (Production Operations — Draft) and CHG-ENH-007 (Cross-Service Validation via Typed HttpClients) cross-references
+> Note: Added CHG-ENH-008 (Consumer-Side Correlation Propagation and Negative On-Hand Warning — Draft) cross-references; previously added CHG-FEAT-008 (Inventory Consumers for Production Events — Draft), SDD-PROD-001 (Production Operations — Draft) and CHG-ENH-007 (Cross-Service Validation via Typed HttpClients) cross-references
 
 This document provides a bidirectional mapping between SDD specifications and source files.
 
@@ -736,3 +736,19 @@ This document provides a bidirectional mapping between SDD specifications and so
 | `frontend/src/shared/i18n/locales/en.ts` | i18n | `errors.INVALID_SOURCE_EVENT_ID` |
 | `frontend/src/shared/i18n/locales/bg.ts` | i18n | `errors.INVALID_SOURCE_EVENT_ID` |
 
+### CHG-ENH-008 — Consumer-Side Correlation Propagation and Negative On-Hand Warning (Draft)
+
+| Reference | Spec / File | Role |
+|---|---|---|
+| `SDD-INFRA-001` §2.1–2.2 | System spec | Reflective — document composite `CorrelationIdAccessor` + scoped `IMutableCorrelationIdAccessor` + open-generic `InboundCorrelationFilter<T>` pattern wired centrally in `AddWarehouseMessageBus` |
+| `SDD-INV-002` §2.5 | System spec | Reflective — note downstream `StockMovementRecordedEvent` / `InventoryEventOccurredEvent` now carry inbound `CorrelationId`; document negative on-hand warning behavior |
+| `CHG-FEAT-008` §2.6 B6 / B22, §4 E6, Open Questions Q3 + Q4 | Sibling change spec | Resolved — both intentional v1 deferrals close under CHG-ENH-008; forward references added |
+| `CHG-ENH-006` | Sibling change spec | Correlation ID propagation contract extended to inbound consumer flow |
+| `SDD-OBS-001` | System spec | Correlation requirements honored across MassTransit consumer boundary |
+| `SDD-EVTLOG-001` | System spec | All `*EventOccurredEvent` consumers across services now publish downstream with the inbound `CorrelationId` |
+| `src/Warehouse.Infrastructure/Correlation/IMutableCorrelationIdAccessor.cs` | Interface (NEW) | Scoped service exposing settable `CorrelationId` |
+| `src/Warehouse.Infrastructure/Correlation/MutableCorrelationIdAccessor.cs` | Implementation (NEW) | Plain holder for the consume-scope correlation value |
+| `src/Warehouse.Infrastructure/Correlation/InboundCorrelationFilter.cs` | MassTransit filter (NEW) | Open-generic `IFilter<ConsumeContext<T>>` — copies `context.Message.CorrelationId` onto the scoped mutable accessor when `T` implements `ICorrelatedEvent` |
+| `src/Warehouse.Infrastructure/Correlation/CorrelationIdAccessor.cs` | Implementation (MODIFIED) | Becomes composite — prefers `IMutableCorrelationIdAccessor.CorrelationId`, falls back to `HttpContext.Items` |
+| `src/Warehouse.Infrastructure/Extensions/ServiceCollectionExtensions.cs` | Composition (MODIFIED) | Register `IMutableCorrelationIdAccessor` (scoped); wire `cfg.UseConsumeFilter(typeof(InboundCorrelationFilter<>), context)` inside `AddWarehouseMessageBus` |
+| `src/Interfaces/Inventory/Warehouse.Inventory.API/Consumers/MaterialConsumedEventConsumer.cs` | Consumer (MODIFIED) | Adds post-record `StockLevel` query keyed by `(ProductId, WarehouseId, LocationId, BatchId)`; emits structured `Warning` per §4 E6 when `QuantityOnHand < 0` |

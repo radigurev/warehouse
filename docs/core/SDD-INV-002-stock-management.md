@@ -203,6 +203,11 @@ Inventory hosts two MassTransit consumers that subscribe to domain events publis
 
 **Forward references:** `SDD-PROD-001` §2.4.1 and §2.5.1 establish the producer-side contract; `CHG-FEAT-008` documents the consumer-side mechanics introduced here.
 
+**Correlation propagation and negative-on-hand telemetry (`CHG-ENH-008`):**
+
+- The downstream `StockMovementRecordedEvent` and `InventoryEventOccurredEvent` raised by `StockMovementService.RecordAsync` MUST carry the inbound Production event's `CorrelationId` end-to-end. This is implemented via an open-generic MassTransit consume filter (`Warehouse.Infrastructure.Correlation.InboundCorrelationFilter<T>`) wired centrally in `AddWarehouseMessageBus`, which writes `context.Message.CorrelationId` onto a scoped `IMutableCorrelationIdAccessor` before the consumer body runs. `CorrelationIdAccessor` is a composite that prefers the mutable scoped value (set by the filter on the consume path) and falls back to `HttpContext.Items` (set by `CorrelationIdMiddleware` on the HTTP path), so downstream `PublishWithCorrelationAsync` calls receive the inbound correlation ID regardless of which path produced the request.
+- `MaterialConsumedEventConsumer` MUST perform a post-`RecordAsync` `StockLevel` point-read on the `(ProductId, WarehouseId, LocationId, BatchId)` tuple. When the resulting `QuantityOnHand < 0`, the consumer MUST emit a structured `Warning` with on-hand-before / consumed / on-hand-after values per `CHG-FEAT-008` §4 E6. The warning is operational telemetry only — the movement is still persisted and the level is allowed to go negative (production shop-floor reality may temporarily outrun the inventory feed). The post-record query is `AsNoTracking()` and is fault-tolerant: a missing row or query exception is logged as `Error` and never throws (the warning is best-effort, not part of the durable contract). `ProductionOutputEventConsumer` does NOT perform this inspection because outputs only increment stock.
+
 ---
 
 ## 3. Validation Rules
