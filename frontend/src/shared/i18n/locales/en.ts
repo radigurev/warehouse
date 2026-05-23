@@ -762,6 +762,7 @@ export default {
     PROTECTED_ROLE: 'This role is protected and cannot be deleted.',
     INVALID_CURRENT_PASSWORD: 'Current password is incorrect.',
     VALIDATION_ERROR: 'One or more fields are invalid.',
+    INVALID_REQUEST_BODY: 'The request is missing required fields or contains invalid data.',
     NETWORK_ERROR: 'Unable to connect to the server. Please check your connection.',
     UNEXPECTED_ERROR: 'An unexpected error occurred. Please try again.',
     SERVICE_UNAVAILABLE: 'A required service is temporarily unavailable. Please try again.',

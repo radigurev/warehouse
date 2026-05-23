@@ -65,6 +65,7 @@ static void ConfigureServices(WebApplicationBuilder builder)
     ConfigureApplicationServices(services);
 
     services.AddControllers();
+    services.AddWarehouseModelBindingProblemDetails();
     services.AddEndpointsApiExplorer();
 }
 

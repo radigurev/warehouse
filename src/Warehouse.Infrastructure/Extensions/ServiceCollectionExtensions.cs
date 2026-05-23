@@ -2,6 +2,9 @@ using System.Text;
 using Asp.Versioning;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -387,6 +390,43 @@ public static class ServiceCollectionExtensions
     /// <typeparam name="TContext">
     /// The calling service's <see cref="DbContext"/> type (e.g., <c>InventoryDbContext</c>).
     /// </typeparam>
+    /// <summary>
+    /// Configures the ASP.NET Core API behavior so that model-binding and JSON-deserialization
+    /// failures return an RFC 7807 ProblemDetails response carrying the machine error code
+    /// <c>INVALID_REQUEST_BODY</c> in the <c>title</c> field. The original ModelState errors
+    /// are preserved in the <c>errors</c> dictionary for developer debugging, but the
+    /// frontend can translate the machine code via <c>t('errors.INVALID_REQUEST_BODY')</c>
+    /// without falling through to raw English from the .NET deserializer.
+    /// </summary>
+    /// <remarks>
+    /// Call this method AFTER <see cref="MvcServiceCollectionExtensions.AddControllers(IServiceCollection)"/>.
+    /// Closes the localized-error-contract gap in CHG-ENH-005 for the model-binding path.
+    /// </remarks>
+    public static IServiceCollection AddWarehouseModelBindingProblemDetails(this IServiceCollection services)
+    {
+        services.Configure<ApiBehaviorOptions>(options =>
+        {
+            options.InvalidModelStateResponseFactory = context =>
+            {
+                ValidationProblemDetails problem = new(context.ModelState)
+                {
+                    Type = "https://warehouse.local/errors/INVALID_REQUEST_BODY",
+                    Title = "INVALID_REQUEST_BODY",
+                    Status = StatusCodes.Status400BadRequest,
+                    Detail = "The request body is missing required fields or contains invalid data.",
+                    Instance = context.HttpContext.Request.Path
+                };
+
+                return new BadRequestObjectResult(problem)
+                {
+                    ContentTypes = { "application/problem+json" }
+                };
+            };
+        });
+
+        return services;
+    }
+
     public static IServiceCollection AddSequenceGenerator<TContext>(this IServiceCollection services)
         where TContext : DbContext
     {
