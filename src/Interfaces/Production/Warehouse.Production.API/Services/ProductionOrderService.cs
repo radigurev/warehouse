@@ -130,6 +130,20 @@ public sealed class ProductionOrderService : BaseProductionEntityService, IProdu
         if (order.Status != ProductionOrderStatus.Draft)
             return Result<ProductionOrderDetailDto>.Failure(ProductionErrorCodes.MoNotEditable, "Production order can only be edited in Draft status.", 409);
 
+        if (request.DestinationWarehouseId != order.DestinationWarehouseId)
+        {
+            Result<WarehouseDetailDto> warehouseResult = await _inventoryClient.GetWarehouseByIdAsync(request.DestinationWarehouseId, cancellationToken).ConfigureAwait(false);
+            if (!warehouseResult.IsSuccess)
+                return Result<ProductionOrderDetailDto>.Failure(warehouseResult.ErrorCode!, warehouseResult.ErrorMessage!, warehouseResult.StatusCode!.Value);
+        }
+
+        if (request.WorkCenterId != order.WorkCenterId)
+        {
+            WorkCenter? workCenter = await Context.WorkCenters.FirstOrDefaultAsync(w => w.Id == request.WorkCenterId && w.IsActive, cancellationToken).ConfigureAwait(false);
+            if (workCenter is null)
+                return Result<ProductionOrderDetailDto>.Failure(ProductionErrorCodes.WorkCenterNotFound, "Work center not found or inactive.", 400);
+        }
+
         decimal oldQty = order.PlannedOutputQuantity;
         order.PlannedOutputQuantity = request.PlannedOutputQuantity;
         order.WorkCenterId = request.WorkCenterId;

@@ -192,8 +192,19 @@ public sealed class WorkCenterService : BaseProductionEntityService, IWorkCenter
                 $"Cannot delete work center - {referencingOrders} production order(s) reference it.",
                 409);
 
+        string deletedName = workCenter.Name;
         Context.WorkCenters.Remove(workCenter);
         await SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+
+        await _eventService.RecordEventAsync(
+            ProductionEventTypes.WorkCenterDeleted,
+            ProductionEntityTypes.WorkCenter,
+            id,
+            userId,
+            null,
+            cancellationToken,
+            workCenterName: deletedName).ConfigureAwait(false);
+
         return Result.Success();
     }
 

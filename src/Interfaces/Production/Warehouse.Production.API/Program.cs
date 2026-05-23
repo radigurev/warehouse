@@ -113,6 +113,10 @@ static async Task EnsureProductionSchemaAsync(WebApplication app)
 {
     using IServiceScope scope = app.Services.CreateScope();
     ProductionDbContext context = scope.ServiceProvider.GetRequiredService<ProductionDbContext>();
+    if (!context.Database.IsRelational())
+    {
+        return;
+    }
     await context.Database.MigrateAsync().ConfigureAwait(false);
 }
 

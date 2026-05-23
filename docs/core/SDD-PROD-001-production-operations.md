@@ -1,7 +1,7 @@
 # SDD-PROD-001 — Production Operations
 
-> Status: Draft
-> Last updated: 2026-05-22
+> Status: Implemented
+> Last updated: 2026-05-23
 > Owner: TBD
 > Category: Core
 > Source of truth: Authoritative (this spec defines target behavior; the implementator MUST match it)
@@ -87,7 +87,9 @@ This spec defines the Production Operations domain for the Warehouse system. It 
 
 - The system MUST support updating the planned output quantity, planned start date, planned end date, work-center ID, destination warehouse ID, and notes.
 - Header updates MUST be permitted only while the production order is in `Draft` status. Attempting to update a non-`Draft` order MUST return HTTP 409 with code `MO_NOT_EDITABLE`.
-- When the planned output quantity changes, the system MUST recalculate the planned quantity on every `Input` and `Output` line in proportion to the new output quantity.
+- When the planned output quantity changes, the system MUST recalculate the planned quantity on every `Input` and `Output` line in proportion to the new output quantity. Rescaling rounds to 4 decimal places (`decimal.Round(qty, 4)`).
+- When `DestinationWarehouseId` changes, the system MUST re-validate the new warehouse via `IInventoryClient.GetWarehouseByIdAsync` (same rule as V4 on Create).
+- When `WorkCenterId` changes, the system MUST re-validate that the new work center exists and `IsActive = true` (same rule as V5 on Create).
 - The system MUST update `ModifiedAtUtc` and `ModifiedByUserId` on every update.
 
 #### 2.1.3 Update / Add / Remove Lines (Draft only)
@@ -181,6 +183,7 @@ The status machine defines the following valid transitions:
 - The system MUST validate that sufficient available stock exists at the (warehouse, product) pair via `IInventoryClient.GetAvailableStockAsync(warehouseId, productId, ct)` (existing method, `CHG-ENH-007`). Insufficient stock MUST return HTTP 409 with code `INSUFFICIENT_INPUT_STOCK`. If the input product `RequiresBatchTracking = true` and no `BatchId` is supplied, the system MUST return HTTP 400 with code `BATCH_REQUIRED`.
 - On success, the system MUST persist the `MaterialConsumption` row, transition the order to `InProgress` if it was `Released` (and record `StartedAtUtc` / `StartedByUserId`), and publish a `MaterialConsumedEvent` via MassTransit (fire-and-forget try/catch).
 - The published event MUST carry the ambient `CorrelationId` (see §7.3). The Inventory service consumes the event and creates an immutable `StockMovement` with reason code `ProductionConsumption`, reference type `ProductionOrder`, reference ID = MO ID, and a negative quantity. Inventory MUST also decrement the corresponding `StockLevel.QuantityOnHand`.
+- The Inventory-side consumer mechanics (idempotency via `SourceEventId`, retry-throw on service failure, malformed-event handling) are documented in `CHG-FEAT-008` and `SDD-INV-002` §2.5.
 - The system MUST record `ConsumedAtUtc` and `ConsumedByUserId` on the consumption row.
 - The system MUST persist a `ProductionEvent` row with `EventType = MaterialConsumed` and publish a `ProductionEventOccurredEvent` per §2.6.
 
@@ -200,6 +203,7 @@ The status machine defines the following valid transitions:
 - If the output product's `RequiresBatchTracking = true` and no `BatchId` is supplied, the system MUST return HTTP 400 with code `BATCH_REQUIRED`.
 - On success, the system MUST persist the `ProductionOutput` row and publish a `ProductionOutputEvent` via MassTransit (fire-and-forget try/catch).
 - The published event MUST carry the ambient `CorrelationId`. The Inventory service consumes it and creates an immutable `StockMovement` with reason `ProductionOutput`, reference type `ProductionOrder`, reference ID = MO ID, and a positive quantity. Inventory MUST also increment the corresponding `StockLevel.QuantityOnHand`.
+- The Inventory-side consumer mechanics (idempotency via `SourceEventId`, retry-throw on service failure, malformed-event handling) are documented in `CHG-FEAT-008` and `SDD-INV-002` §2.5.
 - The system MUST record `ProducedAtUtc` and `ProducedByUserId` on the output row.
 - The system MUST persist a `ProductionEvent` row with `EventType = ProductionOutputRecorded` and publish a `ProductionEventOccurredEvent` per §2.6.
 
@@ -210,8 +214,8 @@ The status machine defines the following valid transitions:
 
 ### 2.6 Production Event History
 
-- The system MUST persist every state-changing operation to `production.ProductionEvents` as an immutable row with: `EventType`, `EntityType` (`ProductionOrder`, `MaterialConsumption`, `ProductionOutput`, `WorkCenter`), `EntityId`, `UserId`, `OccurredAtUtc`, JSON `Payload`, denormalized `MoNumber` (when applicable), and the ambient `CorrelationId`.
-- Event types MUST include: `ProductionOrderCreated`, `ProductionOrderReleased`, `ProductionOrderStarted`, `ProductionOrderCompleted`, `ProductionOrderClosed`, `ProductionOrderCancelled`, `MaterialConsumed`, `ProductionOutputRecorded`, `WorkCenterCreated`, `WorkCenterUpdated`, `WorkCenterDeactivated`.
+- The system MUST persist every operation that produces a material-state change or a lifecycle transition to `production.ProductionEvents` as an immutable row with: `EventType`, `EntityType` (`ProductionOrder`, `MaterialConsumption`, `ProductionOutput`, `WorkCenter`), `EntityId`, `UserId`, `OccurredAtUtc`, JSON `Payload`, denormalized `MoNumber` (when applicable), and the ambient `CorrelationId`. Draft-only header / line edits (which cannot change material state) are excluded and tracked via `ModifiedAtUtc` / `ModifiedByUserId` audit columns only.
+- Event types MUST include: `ProductionOrderCreated`, `ProductionOrderReleased`, `ProductionOrderStarted`, `ProductionOrderCompleted`, `ProductionOrderClosed`, `ProductionOrderCancelled`, `MaterialConsumed`, `ProductionOutputRecorded`, `WorkCenterCreated`, `WorkCenterUpdated`, `WorkCenterDeactivated`, `WorkCenterDeleted`.
 - The system MUST support paginated querying of production events with filtering by event type, entity type, entity ID, user ID, MO number, and date range. The system MUST default to sorting by `OccurredAtUtc` descending.
 - The system MUST publish a `ProductionEventOccurredEvent` via `IPublishEndpoint` (MassTransit) after every successful `ProductionEvent` insert. This event is consumed by the EventLog service (`SDD-EVTLOG-001`).
 
@@ -701,8 +705,8 @@ Cross-schema FKs to `inventory.*` and `auth.*` are **plain INT columns with no E
 | LineKind | NVARCHAR(10) | NOT NULL — `Input` or `Output` |
 | ProductId | INT | NOT NULL (cross-schema ref to inventory.Products) |
 | PlannedQuantity | DECIMAL(18,4) | NOT NULL |
-| ConsumedQuantity | DECIMAL(18,4) | NOT NULL, DEFAULT 0 — Input lines only (computed at read time OR maintained by service) |
-| ProducedQuantity | DECIMAL(18,4) | NOT NULL, DEFAULT 0 — Output line only |
+| ConsumedQuantity | DECIMAL(18,4) | NOT NULL, DEFAULT 0 — Input lines only. Maintained on write by `MaterialConsumptionService.RecordAsync` (each consumption increments the matching line). |
+| ProducedQuantity | DECIMAL(18,4) | NOT NULL, DEFAULT 0 — Output line only. Maintained on write by `ProductionOutputService.RecordAsync` (each output increments the matching line). |
 | Notes | NVARCHAR(500) | NULL |
 
 **production.MaterialConsumptions**
@@ -1030,4 +1034,4 @@ The implementator MUST add the following keys to BOTH `frontend/src/shared/i18n/
 
 4. **Over-production tolerance.** v1 permits unlimited over-production (cumulative output > planned). Whether to add a configurable tolerance or hard cap is a future-quality concern.
 
-5. **`ConsumedQuantity` / `ProducedQuantity` on `ProductionOrderLines`.** The schema can either maintain these denormalized columns or compute them on read. The implementator SHOULD pick maintenance-on-write for performance parity with `PurchaseOrderLines.ReceivedQuantity` (SDD-PURCH-001 §6), but the spec is agnostic.
+5. **`ConsumedQuantity` / `ProducedQuantity` on `ProductionOrderLines`.** ~~The schema can either maintain these denormalized columns or compute them on read.~~ **Resolved (2026-05-23):** maintenance-on-write — each `MaterialConsumptionService.RecordAsync` / `ProductionOutputService.RecordAsync` call increments the matching line column (see §7.2). This mirrors `PurchaseOrderLines.ReceivedQuantity` (SDD-PURCH-001 §6).

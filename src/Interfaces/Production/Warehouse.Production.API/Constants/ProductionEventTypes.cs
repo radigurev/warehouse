@@ -37,4 +37,7 @@ public static class ProductionEventTypes
 
     /// <summary>A work center was deactivated.</summary>
     public const string WorkCenterDeactivated = "WorkCenterDeactivated";
+
+    /// <summary>A work center was hard-deleted.</summary>
+    public const string WorkCenterDeleted = "WorkCenterDeleted";
 }

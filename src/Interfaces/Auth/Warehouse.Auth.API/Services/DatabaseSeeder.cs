@@ -58,7 +58,7 @@ public sealed class DatabaseSeeder
         ["customer-returns", "read"], ["customer-returns", "create"], ["customer-returns", "update"],
         ["fulfillment-events", "read"],
         // Production
-        ["production-orders", "read"], ["production-orders", "create"], ["production-orders", "update"], ["production-orders", "delete"],
+        ["production-orders", "read"], ["production-orders", "create"], ["production-orders", "update"],
         ["production-consumption", "read"], ["production-consumption", "create"],
         ["production-output", "read"], ["production-output", "create"],
         ["work-centers", "read"], ["work-centers", "create"], ["work-centers", "update"], ["work-centers", "delete"],
