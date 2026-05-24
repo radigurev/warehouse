@@ -638,6 +638,98 @@
           </v-expand-transition>
         </template>
 
+        <!-- Quality section -->
+        <v-list-group v-if="!layout.sidebarCollapsed" value="quality">
+          <template #activator="{ props: groupProps }">
+            <v-list-item
+              v-bind="groupProps"
+              prepend-icon="mdi-clipboard-check-multiple"
+              :title="t('nav.quality')"
+              rounded="xl"
+            />
+          </template>
+
+          <v-list-item
+            to="/quality/tests"
+            prepend-icon="mdi-clipboard-check"
+            :title="t('nav.qualityTests')"
+            :active="route.path === '/quality/tests'"
+            rounded="xl"
+          />
+          <v-list-item
+            to="/quality/inspections"
+            prepend-icon="mdi-clipboard-list"
+            :title="t('nav.inspectionOrders')"
+            :active="route.path === '/quality/inspections'"
+            rounded="xl"
+          />
+          <v-list-item
+            to="/quality/holds"
+            prepend-icon="mdi-lock-alert"
+            :title="t('nav.qualityHolds')"
+            :active="route.path === '/quality/holds'"
+            rounded="xl"
+          />
+          <v-list-item
+            to="/quality/events"
+            prepend-icon="mdi-history"
+            :title="t('nav.qualityEvents')"
+            :active="route.path === '/quality/events'"
+            rounded="xl"
+          />
+        </v-list-group>
+
+        <template v-else>
+          <v-list-item
+            prepend-icon="mdi-clipboard-check-multiple"
+            density="compact"
+            rounded="xl"
+            :class="['mt-2', { 'rail-admin-parent': qualityRailExpanded }]"
+            @click="qualityRailExpanded = !qualityRailExpanded"
+          >
+            <template #append>
+              <v-icon
+                icon="mdi-chevron-down"
+                size="x-small"
+                :class="['rail-arrow', { 'rail-arrow--open': qualityRailExpanded }]"
+              />
+            </template>
+          </v-list-item>
+
+          <v-expand-transition>
+            <div v-show="qualityRailExpanded" class="rail-admin-items">
+              <v-list-item
+                to="/quality/tests"
+                prepend-icon="mdi-clipboard-check"
+                :active="route.path === '/quality/tests'"
+                rounded="xl"
+                class="rail-admin-item"
+              />
+              <v-list-item
+                to="/quality/inspections"
+                prepend-icon="mdi-clipboard-list"
+                :active="route.path === '/quality/inspections'"
+                rounded="xl"
+                class="rail-admin-item"
+              />
+              <v-list-item
+                to="/quality/holds"
+                prepend-icon="mdi-lock-alert"
+                :active="route.path === '/quality/holds'"
+                rounded="xl"
+                class="rail-admin-item"
+              />
+              <v-list-item
+                to="/quality/events"
+                prepend-icon="mdi-history"
+                :active="route.path === '/quality/events'"
+                rounded="xl"
+                class="rail-admin-item"
+              />
+            </div>
+          </v-expand-transition>
+        </template>
+
         <!-- Inventory — Operations section -->
         <v-list-group v-if="!layout.sidebarCollapsed" value="inventory-operations">
           <template #activator="{ props: groupProps }">
@@ -849,11 +941,12 @@ const warehouseRailExpanded = ref(true);
 const purchasingRailExpanded = ref(true);
 const fulfillmentRailExpanded = ref(true);
 const productionRailExpanded = ref(true);
+const qualityRailExpanded = ref(true);
 const operationsRailExpanded = ref(true);
 
 const currentLocale = computed(() => locale.value);
 
-const formPageRoutes = ['user-create', 'user-edit', 'user-password', 'user-roles', 'role-create', 'role-edit', 'role-permissions', 'permission-create', 'customer-create', 'customer-edit', 'category-create', 'category-edit', 'settings-edit-profile', 'settings-change-password', 'product-create', 'product-edit', 'product-category-create', 'product-category-edit', 'unit-create', 'unit-edit', 'warehouse-create', 'warehouse-edit', 'batch-create', 'batch-edit', 'adjustment-create', 'transfer-create', 'stocktake-create', 'purchase-order-create', 'purchase-order-edit', 'supplier-create', 'supplier-edit', 'supplier-category-create', 'supplier-category-edit', 'goods-receipt-create', 'supplier-return-create', 'sales-order-create', 'sales-order-edit', 'carrier-create', 'carrier-edit', 'customer-return-create', 'production-order-create', 'production-order-edit', 'work-center-create', 'work-center-edit'];
+const formPageRoutes = ['user-create', 'user-edit', 'user-password', 'user-roles', 'role-create', 'role-edit', 'role-permissions', 'permission-create', 'customer-create', 'customer-edit', 'category-create', 'category-edit', 'settings-edit-profile', 'settings-change-password', 'product-create', 'product-edit', 'product-category-create', 'product-category-edit', 'unit-create', 'unit-edit', 'warehouse-create', 'warehouse-edit', 'batch-create', 'batch-edit', 'adjustment-create', 'transfer-create', 'stocktake-create', 'purchase-order-create', 'purchase-order-edit', 'supplier-create', 'supplier-edit', 'supplier-category-create', 'supplier-category-edit', 'goods-receipt-create', 'supplier-return-create', 'sales-order-create', 'sales-order-edit', 'carrier-create', 'carrier-edit', 'customer-return-create', 'production-order-create', 'production-order-edit', 'work-center-create', 'work-center-edit', 'quality-test-create', 'quality-test-edit', 'inspection-order-create', 'quality-hold-create'];
 const isFormPage = computed(() => formPageRoutes.includes(route.name as string));
 
 const pageTitle = computed(() => {
