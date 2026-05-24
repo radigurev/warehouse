@@ -130,6 +130,24 @@ public static class SequenceDefinitions
                 Padding = 3,
                 IncludesDateSegment = true,
                 DateFormat = "yyyyMM"
+            },
+            new SequenceDefinition
+            {
+                SequenceKey = "QI",
+                Prefix = "QI-",
+                ResetPolicy = SequenceResetPolicy.Daily,
+                Padding = 4,
+                IncludesDateSegment = true,
+                DateFormat = "yyyyMMdd"
+            },
+            new SequenceDefinition
+            {
+                SequenceKey = "QT",
+                Prefix = "QT-",
+                ResetPolicy = SequenceResetPolicy.Never,
+                Padding = 6,
+                IncludesDateSegment = false,
+                DateFormat = null
             }
         ];
 

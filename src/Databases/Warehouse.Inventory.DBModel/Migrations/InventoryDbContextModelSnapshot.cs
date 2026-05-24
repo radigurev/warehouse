@@ -344,6 +344,9 @@ namespace Warehouse.Inventory.DBModel.Migrations
                         .HasColumnType("bit")
                         .HasDefaultValue(false);
 
+                    b.Property<bool>("RequiresInspection")
+                        .HasColumnType("bit");
+
                     b.Property<string>("Sku")
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");

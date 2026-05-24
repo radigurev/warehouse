@@ -63,6 +63,11 @@ public sealed class DatabaseSeeder
         ["production-output", "read"], ["production-output", "create"],
         ["work-centers", "read"], ["work-centers", "create"], ["work-centers", "update"], ["work-centers", "delete"],
         ["production-events", "read"],
+        // Quality (SDD-QUAL-001)
+        ["quality-tests", "read"], ["quality-tests", "create"], ["quality-tests", "update"], ["quality-tests", "delete"],
+        ["quality-inspections", "read"], ["quality-inspections", "create"], ["quality-inspections", "update"], ["quality-inspections", "cancel"],
+        ["quality-holds", "read"], ["quality-holds", "create"], ["quality-holds", "release"],
+        ["quality-events", "read"],
         // Fulfillment -- Product Price Catalog (CHG-FEAT-007)
         ["product-prices", "read"], ["product-prices", "create"], ["product-prices", "update"], ["product-prices", "delete"],
         // Nomenclature

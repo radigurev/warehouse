@@ -202,6 +202,21 @@ Each source service MUST publish a domain-specific event message when recording 
   - `CorrelationId` (string?) — correlation ID from the HTTP request
 - Consumed by `ProductionEventOccurredEventConsumer`, persisted to `eventlog.ProductionEvents` (TPT derived).
 
+#### 2.2.7 QualityEventOccurredEvent
+
+- Published by `Warehouse.Quality.API` when quality operations events occur (see `SDD-QUAL-001`).
+- Contract fields:
+  - `EventType` (string) — e.g., `QualityTestCreated`, `InspectionOrderStarted`, `TestExecuted`, `QualityHoldPlaced`, `QualityHoldReleased`
+  - `EntityType` (string) — e.g., `QualityTest`, `InspectionOrder`, `InspectionLine`, `TestExecution`, `QualityHold`
+  - `EntityId` (int) — source entity PK
+  - `UserId` (int) — user who triggered the event
+  - `OccurredAtUtc` (DateTime) — when the event occurred
+  - `Payload` (string?) — JSON event payload
+  - `InspectionOrderNumber` (string?) — denormalized inspection order number
+  - `QualityTestCode` (string?) — denormalized quality test code
+  - `CorrelationId` (string?) — correlation ID from the HTTP request
+- Consumed by `QualityEventOccurredEventConsumer`, persisted to `eventlog.QualityEvents` (TPT derived).
+
 ### 2.3 MassTransit Consumers
 
 The EventLog service MUST register MassTransit consumers for each domain event contract.

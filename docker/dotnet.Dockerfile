@@ -17,6 +17,7 @@ COPY src/Databases/Warehouse.Fulfillment.DBModel/Warehouse.Fulfillment.DBModel.c
 COPY src/Databases/Warehouse.Nomenclature.DBModel/Warehouse.Nomenclature.DBModel.csproj Databases/Warehouse.Nomenclature.DBModel/
 COPY src/Databases/Warehouse.EventLog.DBModel/Warehouse.EventLog.DBModel.csproj Databases/Warehouse.EventLog.DBModel/
 COPY src/Databases/Warehouse.Production.DBModel/Warehouse.Production.DBModel.csproj Databases/Warehouse.Production.DBModel/
+COPY src/Databases/Warehouse.Quality.DBModel/Warehouse.Quality.DBModel.csproj Databases/Warehouse.Quality.DBModel/
 COPY src/Infrastructure/EventLog/Warehouse.EventLog.API/Warehouse.EventLog.API.csproj Infrastructure/EventLog/Warehouse.EventLog.API/
 COPY src/Infrastructure/Gateway/Warehouse.Gateway/Warehouse.Gateway.csproj Infrastructure/Gateway/Warehouse.Gateway/
 COPY src/Interfaces/Auth/Warehouse.Auth.API/Warehouse.Auth.API.csproj Interfaces/Auth/Warehouse.Auth.API/
@@ -26,6 +27,7 @@ COPY src/Interfaces/Purchasing/Warehouse.Purchasing.API/Warehouse.Purchasing.API
 COPY src/Interfaces/Fulfillment/Warehouse.Fulfillment.API/Warehouse.Fulfillment.API.csproj Interfaces/Fulfillment/Warehouse.Fulfillment.API/
 COPY src/Interfaces/Nomenclature/Warehouse.Nomenclature.API/Warehouse.Nomenclature.API.csproj Interfaces/Nomenclature/Warehouse.Nomenclature.API/
 COPY src/Interfaces/Production/Warehouse.Production.API/Warehouse.Production.API.csproj Interfaces/Production/Warehouse.Production.API/
+COPY src/Interfaces/Quality/Warehouse.Quality.API/Warehouse.Quality.API.csproj Interfaces/Quality/Warehouse.Quality.API/
 
 RUN dotnet restore ${PROJECT_PATH}
 

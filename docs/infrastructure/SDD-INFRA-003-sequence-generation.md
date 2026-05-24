@@ -1,7 +1,7 @@
 # SDD-INFRA-003 — Centralized Sequence Generation
 
 > Status: Implemented
-> Last updated: 2026-04-10
+> Last updated: 2026-05-23
 > Owner: TBD
 > Category: Infrastructure
 
@@ -59,6 +59,8 @@ The service MUST support the following sequence definitions. Each definition spe
 | `SHP` | `SHP-{yyyyMMdd}-{nnnn}` | `SHP-20260410-0001` | Daily | 4 | Fulfillment -- Shipments |
 | `CR` | `CR-{yyyyMMdd}-{nnnn}` | `CR-20260410-0001` | Daily | 4 | Fulfillment -- Customer Returns |
 | `MO` | `MO-{yyyyMMdd}-{nnnn}` | `MO-20260522-0001` | Daily | 4 | Production -- Manufacturing Orders |
+| `QI` | `QI-{yyyyMMdd}-{nnnn}` | `QI-20260523-0001` | Daily | 4 | Quality -- Inspection Orders (SDD-QUAL-001) |
+| `QT` | `QT-{nnnnnn}` | `QT-000001` | Never | 6 | Quality -- Quality Test auto-codes (SDD-QUAL-001) |
 | `SUPP` | `SUPP-{nnnnnn}` | `SUPP-000001` | Never | 6 | Purchasing -- Supplier auto-code |
 | `PROD` | `PROD-{nnnnnn}` | `PROD-000001` | Never | 6 | Inventory -- Product auto-code |
 | `CUST` | `CUST-{nnnnnn}` | `CUST-000001` | Never | 6 | Customers -- Customer auto-code |

@@ -16,7 +16,8 @@
     "InventoryApi": "http://localhost:5003",
     "EventLogApi": "http://localhost:5006",
     "NomenclatureApi": "http://localhost:5007",
-    "ProductionApi": "http://localhost:5008"
+    "ProductionApi": "http://localhost:5008",
+    "QualityApi": "http://localhost:5009"
   },
   "Kestrel": {
     "Endpoints": {
@@ -290,6 +291,30 @@
         "Match": {
           "Path": "/api/v1/production-events/{**catch-all}"
         }
+      },
+      "quality-tests-route": {
+        "ClusterId": "quality-cluster",
+        "Match": {
+          "Path": "/api/v1/quality-tests/{**catch-all}"
+        }
+      },
+      "inspection-orders-route": {
+        "ClusterId": "quality-cluster",
+        "Match": {
+          "Path": "/api/v1/inspection-orders/{**catch-all}"
+        }
+      },
+      "quality-holds-route": {
+        "ClusterId": "quality-cluster",
+        "Match": {
+          "Path": "/api/v1/quality-holds/{**catch-all}"
+        }
+      },
+      "quality-events-route": {
+        "ClusterId": "quality-cluster",
+        "Match": {
+          "Path": "/api/v1/quality-events/{**catch-all}"
+        }
       }
     },
     "Clusters": {
@@ -346,6 +371,13 @@
         "Destinations": {
           "production-api": {
             "Address": "<PRODUCTION_API_URL>"
+          }
+        }
+      },
+      "quality-cluster": {
+        "Destinations": {
+          "quality-api": {
+            "Address": "<QUALITY_API_URL>"
           }
         }
       }

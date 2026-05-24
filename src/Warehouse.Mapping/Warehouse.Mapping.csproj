@@ -16,6 +16,7 @@
     <ProjectReference Include="..\Databases\Warehouse.Customers.DBModel\Warehouse.Customers.DBModel.csproj" />
     <ProjectReference Include="..\Databases\Warehouse.Inventory.DBModel\Warehouse.Inventory.DBModel.csproj" />
     <ProjectReference Include="..\Databases\Warehouse.Production.DBModel\Warehouse.Production.DBModel.csproj" />
+    <ProjectReference Include="..\Databases\Warehouse.Quality.DBModel\Warehouse.Quality.DBModel.csproj" />
     <ProjectReference Include="..\Databases\Warehouse.Purchasing.DBModel\Warehouse.Purchasing.DBModel.csproj" />
     <ProjectReference Include="..\Databases\Warehouse.Fulfillment.DBModel\Warehouse.Fulfillment.DBModel.csproj" />
     <ProjectReference Include="..\Databases\Warehouse.EventLog.DBModel\Warehouse.EventLog.DBModel.csproj" />

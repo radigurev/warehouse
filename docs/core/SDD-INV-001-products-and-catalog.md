@@ -222,6 +222,7 @@ This spec defines the Product catalog sub-domain for the Warehouse Inventory sys
 | V8 | Sku | Optional. 1-100 characters when provided. | `INVALID_SKU` |
 | V9 | Barcode | Optional. 1-100 characters when provided. | `INVALID_BARCODE` |
 | V10 | RequiresBatchTracking | Optional. Boolean. Defaults to `false`. When `true`, stock movements for this product MUST include a BatchId (enforced by SDD-INV-002). | — |
+| V10b | RequiresInspection | Optional. Boolean. Defaults to `false`. When `true`, Quality.API consumers (`GoodsReceiptCompletedEventConsumer`, `ProductionOutputEventConsumer`) auto-create an `InspectionOrder` on goods receipt and production output. See SDD-QUAL-001 §2.2.4. | — |
 
 ### 3.2 Product Category
 

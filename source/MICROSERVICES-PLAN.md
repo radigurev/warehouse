@@ -582,7 +582,7 @@ Extension method: `AddWarehouseHttpClient<TClient, TImpl>(baseAddress)` in `Ware
 | 6 | **EventLog** | Cross-cutting (event aggregation) | — | 5006 | P1 | Auth, all (consumes events) | **Done** |
 | 7 | **Nomenclature** | Cross-cutting (reference data) | — | 5007 | P1 | Auth | **Done** |
 | 8 | **Production** | Production Operations | L3 | 5008 | P2 | Auth, Inventory | Not started |
-| 9 | **Quality** | Quality Operations | L3 | 5009 | P2 | Auth, Inventory | Not started |
+| 9 | **Quality** | Quality Operations | L3 | 5009 | P2 | Auth, Inventory | Implemented |
 | 10 | **Finance** | Financial Management | L4 | 5010 | P2 | Auth, Customers, Purchasing, Fulfillment | Not started |
 | 11 | **Planning** | Business Planning | L4 | 5011 | P3 | Auth, Inventory, Purchasing, Fulfillment, Production | Not started |
 | 12 | **Reporting** | Cross-cutting | — | 5012 | P3 | Auth, all (read) | Not started |

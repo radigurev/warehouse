@@ -752,3 +752,56 @@ This document provides a bidirectional mapping between SDD specifications and so
 | `src/Warehouse.Infrastructure/Correlation/CorrelationIdAccessor.cs` | Implementation (MODIFIED) | Becomes composite — prefers `IMutableCorrelationIdAccessor.CorrelationId`, falls back to `HttpContext.Items` |
 | `src/Warehouse.Infrastructure/Extensions/ServiceCollectionExtensions.cs` | Composition (MODIFIED) | Register `IMutableCorrelationIdAccessor` (scoped); wire `cfg.UseConsumeFilter(typeof(InboundCorrelationFilter<>), context)` inside `AddWarehouseMessageBus` |
 | `src/Interfaces/Inventory/Warehouse.Inventory.API/Consumers/MaterialConsumedEventConsumer.cs` | Consumer (MODIFIED) | Adds post-record `StockLevel` query keyed by `(ProductId, WarehouseId, LocationId, BatchId)`; emits structured `Warning` per §4 E6 when `QuantityOnHand < 0` |
+
+### SDD-QUAL-001 — Quality Operations (Draft)
+
+| Reference | Spec / File | Role |
+|---|---|---|
+| `SDD-QUAL-001` | System spec | Authoritative — Quality test definitions, inspection orders, test executions, quality holds, quality events |
+| `SDD-INFRA-003` §2.1 | System spec | Reflective — added `QI` (`QI-{yyyyMMdd}-{nnnn}`) and `QT` (`QT-{nnnnnn}`) sequence keys |
+| `SDD-EVTLOG-001` §2.2.7 | System spec | Reflective — new `QualityEventOccurredEvent` consumption + TPT `eventlog.QualityEvents` table |
+| `SDD-INV-001` §3.1 V10b | System spec | Reflective — new `Product.RequiresInspection` flag (default false) consumed by Quality.API consumers |
+| `SDD-AUTH-001` | System spec | Reflective — 11 quality permissions seeded (`quality-tests:{read,create,update,delete}`, `quality-inspections:{read,create,update,cancel}`, `quality-holds:{read,create,release}`, `quality-events:read`) |
+| `CHG-ENH-005` | Sibling change spec | All Quality error codes constants in `QualityErrorCodes.cs`; matching i18n entries in `errors.QUAL_*` |
+| `CHG-ENH-006` | Sibling change spec | Every published Quality event carries `CorrelationId` via `PublishWithCorrelationAsync` |
+| `CHG-ENH-008` | Sibling change spec | Consumer-side inbound `CorrelationId` propagated automatically by `InboundCorrelationFilter` |
+| `CHG-FEAT-008` | Sibling change spec | Idempotency pattern (`SourceEventId` unique filtered index + DbUpdateException race handling) mirrored on `InspectionOrders` |
+| `src/Databases/Warehouse.Quality.DBModel/Warehouse.Quality.DBModel.csproj` | Project (NEW) | EF Core entities + `QualityDbContext` on schema `quality` |
+| `src/Databases/Warehouse.Quality.DBModel/QualityDbContext.cs` | DbContext (NEW) | Fluent API config for 6 entities, schema `quality`, all explicit table/column names |
+| `src/Databases/Warehouse.Quality.DBModel/Models/QualityTest.cs` | Entity (NEW) | Quality test definition with `(Code, Version)` unique key |
+| `src/Databases/Warehouse.Quality.DBModel/Models/InspectionOrder.cs` | Entity (NEW) | Inspection order with `SourceEventId` unique filtered index for consumer idempotency |
+| `src/Databases/Warehouse.Quality.DBModel/Models/InspectionLine.cs` | Entity (NEW) | Inspection line snapshotting `(QualityTestCode, Version, MeasurementKind)` |
+| `src/Databases/Warehouse.Quality.DBModel/Models/TestExecution.cs` | Entity (NEW) | Immutable test execution row (append-only — no PUT/PATCH endpoint) |
+| `src/Databases/Warehouse.Quality.DBModel/Models/QualityHold.cs` | Entity (NEW) | Quality hold with unique filtered active-tuple index |
+| `src/Databases/Warehouse.Quality.DBModel/Models/QualityEvent.cs` | Entity (NEW) | Immutable quality audit-log row |
+| `src/Databases/Warehouse.Quality.DBModel/Migrations/*_InitialQuality.cs` | Migration (NEW) | Initial schema for Quality domain |
+| `src/Interfaces/Quality/Warehouse.Quality.API/` | Project (NEW) | Quality.API microservice — 5 controllers, 6 services, 12 validators, 2 consumers, port 5009 |
+| `src/Interfaces/Quality/Warehouse.Quality.API/Controllers/QualityTestsController.cs` | Controller (NEW) | CRUD + Activate/Retire/NewVersion |
+| `src/Interfaces/Quality/Warehouse.Quality.API/Controllers/InspectionOrdersController.cs` | Controller (NEW) | CRUD + Start/Complete/Close/Cancel + line management |
+| `src/Interfaces/Quality/Warehouse.Quality.API/Controllers/TestExecutionsController.cs` | Controller (NEW) | Append-only POST/GET nested under `/inspection-orders/{id}/lines/{lineId}/executions` |
+| `src/Interfaces/Quality/Warehouse.Quality.API/Controllers/QualityHoldsController.cs` | Controller (NEW) | Place / Release / Search |
+| `src/Interfaces/Quality/Warehouse.Quality.API/Controllers/QualityEventsController.cs` | Controller (NEW) | Read-only audit search |
+| `src/Interfaces/Quality/Warehouse.Quality.API/Consumers/GoodsReceiptCompletedEventConsumer.cs` | Consumer (NEW) | Auto-creates inspection orders from Purchasing goods receipts |
+| `src/Interfaces/Quality/Warehouse.Quality.API/Consumers/ProductionOutputEventConsumer.cs` | Consumer (NEW) | Auto-creates inspection orders from Production outputs |
+| `src/Interfaces/Quality/Warehouse.Quality.API/Evaluation/AcceptanceCriteriaEvaluator.cs` | Helper (NEW) | Validates / evaluates Numeric / Boolean / Visual acceptance-criteria JSON |
+| `src/Interfaces/Quality/Warehouse.Quality.API.Tests/` | Test project (NEW, empty scaffold) | NUnit + Moq + FluentAssertions + AspNetCore.Mvc.Testing + EFCore.InMemory; Phase 3 fills with tests |
+| `src/Warehouse.Common/ErrorCodes/QualityErrorCodes.cs` | Constants (NEW) | All `QUAL_*` and shared error codes referenced by Quality services and validators |
+| `src/Warehouse.Infrastructure/Sequences/SequenceDefinitions.cs` | Composition (MODIFIED) | Adds `QI` and `QT` sequence rows |
+| `src/Warehouse.ServiceModel/Events/QualityInspectionCreatedEvent.cs` | Event contract (NEW) | Published on inspection-order creation |
+| `src/Warehouse.ServiceModel/Events/QualityInspectionCompletedEvent.cs` | Event contract (NEW) | Published on inspection-order completion |
+| `src/Warehouse.ServiceModel/Events/QualityInspectionFailedEvent.cs` | Event contract (NEW) | Published on Failed/Inconclusive aggregate |
+| `src/Warehouse.ServiceModel/Events/QualityHoldPlacedEvent.cs` | Event contract (NEW) | Published on hold placement |
+| `src/Warehouse.ServiceModel/Events/QualityHoldReleasedEvent.cs` | Event contract (NEW) | Published on hold release |
+| `src/Warehouse.ServiceModel/Events/QualityEventOccurredEvent.cs` | Event contract (NEW) | Consumed by EventLog for centralized audit |
+| `src/Databases/Warehouse.EventLog.DBModel/Models/QualityEvent.cs` | Entity (NEW) | TPT derived event entity for Quality domain |
+| `src/Databases/Warehouse.EventLog.DBModel/Migrations/*_AddQualityEventTable.cs` | Migration (NEW) | Adds `eventlog.QualityEvents` table |
+| `src/Infrastructure/EventLog/Warehouse.EventLog.API/Consumers/QualityEventOccurredEventConsumer.cs` | Consumer (NEW) | Persists incoming Quality events |
+| `src/Infrastructure/EventLog/Warehouse.EventLog.API/Strategies/QualityEventMappingStrategy.cs` | Strategy (NEW) | Maps Quality TPT entity to DTO |
+| `src/Warehouse.Mapping/Profiles/Quality/QualityMappingProfile.cs` | Mapping profile (NEW) | Entity ↔ DTO mapping |
+| `src/Databases/Warehouse.Inventory.DBModel/Models/Product.cs` | Entity (MODIFIED) | New `RequiresInspection` bool column (default false) |
+| `src/Databases/Warehouse.Inventory.DBModel/Migrations/*_AddRequiresInspectionToProduct.cs` | Migration (NEW) | Adds `RequiresInspection` column |
+| `src/Interfaces/Auth/Warehouse.Auth.API/Services/DatabaseSeeder.cs` | Seeder (MODIFIED) | Seeds 11 quality permissions |
+| `docker-compose.infrastructure.yml` | Compose (MODIFIED) | Adds `quality-api` service (port 5009) + Gateway route wiring |
+| `src/Infrastructure/Gateway/Warehouse.Gateway/appsettings.json` | Gateway config (MODIFIED) | Routes `/api/v1/quality-tests`, `/inspection-orders`, `/quality-holds`, `/quality-events` to `quality-cluster` |
+| `frontend/src/shared/i18n/locales/en.ts` | i18n | 33 new `errors.QUAL_*` entries |
+| `frontend/src/shared/i18n/locales/bg.ts` | i18n | 33 new `errors.QUAL_*` entries (Bulgarian translations) |

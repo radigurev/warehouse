@@ -66,6 +66,11 @@ public sealed record ProductDetailDto
     public required bool RequiresBatchTracking { get; init; }
 
     /// <summary>
+    /// Gets whether this product requires a quality inspection on goods receipt and production output.
+    /// </summary>
+    public bool RequiresInspection { get; init; }
+
+    /// <summary>
     /// Gets whether the product is active.
     /// </summary>
     public required bool IsActive { get; init; }

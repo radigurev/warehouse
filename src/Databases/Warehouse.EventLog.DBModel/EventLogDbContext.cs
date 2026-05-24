@@ -53,6 +53,11 @@ public sealed class EventLogDbContext : DbContext
     /// </summary>
     public DbSet<ProductionEvent> ProductionEvents { get; set; } = null!;
 
+    /// <summary>
+    /// Gets or sets the Quality domain events.
+    /// </summary>
+    public DbSet<QualityEvent> QualityEvents { get; set; } = null!;
+
     /// <inheritdoc />
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -65,6 +70,7 @@ public sealed class EventLogDbContext : DbContext
         ConfigureInventoryEvent(modelBuilder);
         ConfigureCustomerEvent(modelBuilder);
         ConfigureProductionEvent(modelBuilder);
+        ConfigureQualityEvent(modelBuilder);
     }
 
     /// <inheritdoc />
@@ -298,6 +304,23 @@ public sealed class EventLogDbContext : DbContext
 
             e.Property(x => x.WorkCenterName)
                 .HasColumnType("nvarchar(200)");
+        });
+    }
+
+    /// <summary>
+    /// Configures the QualityEvent TPT derived table.
+    /// </summary>
+    private static void ConfigureQualityEvent(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<QualityEvent>(e =>
+        {
+            e.ToTable("QualityEvents", "eventlog");
+
+            e.Property(x => x.InspectionOrderNumber)
+                .HasColumnType("nvarchar(30)");
+
+            e.Property(x => x.QualityTestCode)
+                .HasColumnType("nvarchar(40)");
         });
     }
 }

@@ -86,6 +86,13 @@ public sealed class Product : IEntity
     public bool RequiresBatchTracking { get; set; }
 
     /// <summary>
+    /// Gets or sets whether this product requires a quality inspection on goods receipt and production output.
+    /// Consumed by Quality.API consumers per SDD-QUAL-001 §2.2.4.
+    /// </summary>
+    [Required]
+    public bool RequiresInspection { get; set; }
+
+    /// <summary>
     /// Gets or sets whether the product is active.
     /// </summary>
     [Required]

@@ -62,6 +62,15 @@ public sealed class InventoryClient : IInventoryClient
             cancellationToken);
 
     /// <inheritdoc />
+    public Task<Result<StorageLocationDto>> GetLocationByIdAsync(int id, CancellationToken cancellationToken)
+        => GetEntityAsync<StorageLocationDto>(
+            $"api/v1/storage-locations/{id}",
+            notFoundErrorCode: InventoryErrorCodes.LocationNotFound,
+            notFoundStatusCode: (int)HttpStatusCode.NotFound,
+            notFoundMessage: $"Storage location {id} does not exist.",
+            cancellationToken);
+
+    /// <inheritdoc />
     public async Task<Result<StockAvailabilityResponse>> GetAvailableStockAsync(
         int warehouseId,
         int productId,

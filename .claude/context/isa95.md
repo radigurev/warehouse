@@ -25,7 +25,7 @@ This WMS primarily operates at **Level 3** (Operations Management) with Level 4 
 | **Personnel & Authorization** | Active | `Warehouse.Auth.API` | Personnel, roles, qualifications, audit |
 | **Business Partner Management** | Active | `Warehouse.Customers.API` | Customers, accounts, contacts |
 | **Production Operations** | Active | `Warehouse.Production.API` | Production orders (manufacturing orders), material consumption, finished goods output, work centers, production event log |
-| **Quality Operations** | Planned | Future: `Warehouse.Quality.API` | Inspections, quality holds, certifications |
+| **Quality Operations** | Active | `Warehouse.Quality.API` | Quality test definitions, inspection orders, test executions, quality holds (publish-only v1), quality event log |
 | **Procurement Operations** | Active | `Warehouse.Purchasing.API` | Purchase orders, inbound shipments, supplier management |
 | **Fulfillment Operations** | Active | `Warehouse.Fulfillment.API` | Sales orders, picking, packing, outbound shipments |
 | **Maintenance Operations** | Out of scope | — | Equipment maintenance |
@@ -96,6 +96,12 @@ All entity naming and domain concepts follow the ISA-95 object model. This mappi
 | Material Movement — Production Consumption | `MaterialConsumption` | `production.MaterialConsumptions` | Immutable record of raw material consumed against an order (publishes `MaterialConsumedEvent`) |
 | Material Movement — Production Output | `ProductionOutput` | `production.ProductionOutputs` | Immutable record of finished goods produced (publishes `ProductionOutputEvent`) |
 | Production Event | `ProductionEvent` | `production.ProductionEvents` | Immutable audit record of production operations (also published as `ProductionEventOccurredEvent` to EventLog) |
+| Quality Test Definition | `QualityTest` | `quality.QualityTests` | Acceptance criteria + measurement-kind definition; Draft → Active → Retired (Part 3 §6.6) |
+| Quality Test Request | `InspectionOrder` | `quality.InspectionOrders` | Inspection order — request to verify a material lot against one or more quality tests (Part 3 §6.6) |
+| Quality Test Request Line | `InspectionLine` | `quality.InspectionLines` | One inspection of a single quality test against a `(ProductId, BatchId?, LocationId?)` sample within the order |
+| Quality Test Result | `TestExecution` | `quality.TestExecutions` | Immutable append-only execution record; auto-evaluates Passed/Failed/Inconclusive against the test's acceptance criteria (Rule 10) |
+| Material Status (Quality Hold) | `QualityHold` | `quality.QualityHolds` | Material disposition record — places a `(ProductId, BatchId, WarehouseId, LocationId?)` tuple on hold (Part 2 §7); v1 is publish-only, consumer-side enforcement deferred |
+| Quality Event | `QualityEvent` | `quality.QualityEvents` | Immutable audit record of quality operations (also published as `QualityEventOccurredEvent` to EventLog) |
 
 ## ISA-95 Operations Activity Model (Part 3)
 
@@ -127,6 +133,12 @@ This maps ISA-95 activity model functions to WMS implementation.
 | **Production Resource Management — Equipment** | Work center CRUD (Equipment Definition Management, Part 2 §5.5) | `WorkCentersController` | Implemented |
 | **Production Event Recording** | Immutable event log for production operations (publishes to EventLog) | `ProductionEventsController` | Implemented |
 | **Production Scheduling** (Part 3 §6.3) | Sequencing and capacity planning of production orders | — | Deferred to v2 (SDD-PROD-001 §1 "Out of scope") |
+| **Quality Test Definition Management** (Part 3 §6.6) | Test catalog with versioning + acceptance criteria (Numeric / Boolean / Visual) | `QualityTestsController` | Implemented |
+| **Quality Test Request Management** (Part 3 §6.6) | Inspection order lifecycle (Draft → InProgress → Completed → Closed → Cancelled); manual + consumer-driven from `GoodsReceiptCompletedEvent` / `ProductionOutputEvent` | `InspectionOrdersController`, `GoodsReceiptCompletedEventConsumer`, `ProductionOutputEventConsumer` | Implemented |
+| **Quality Test Execution** (Part 3 §6.6) | Immutable append-only test result with auto-evaluation against acceptance criteria | `TestExecutionsController` | Implemented |
+| **Quality Disposition** (Part 3 §6.6) | Aggregate Passed / Failed / Inconclusive computed on `InspectionOrder.AggregateResult`; publishes `QualityInspectionCompletedEvent` + conditional `QualityInspectionFailedEvent` | `InspectionOrderService.CompleteAsync` | Implemented |
+| **Material Status Management — Quality Hold** (Part 2 §7) | Place / release holds on `(ProductId, BatchId, WarehouseId, LocationId?)` tuple; publishes `QualityHoldPlacedEvent` / `QualityHoldReleasedEvent` | `QualityHoldsController` | Implemented (publish-only v1; consumer-side enforcement deferred) |
+| **Quality Event Recording** | Immutable event log for quality operations (publishes to EventLog) | `QualityEventsController` | Implemented |
 
 ## ISA-95 Information Exchange (Part 4 — Future)
 

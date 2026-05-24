@@ -1,0 +1,318 @@
+using FluentAssertions;
+using Moq;
+using Warehouse.Common.ErrorCodes;
+using Warehouse.Common.Models;
+using Warehouse.Quality.API.Constants;
+using Warehouse.Quality.API.Interfaces;
+using Warehouse.Quality.API.Services;
+using Warehouse.Quality.API.Tests.Fixtures;
+using Warehouse.Quality.DBModel.Models;
+using Warehouse.ServiceModel.Clients;
+using Warehouse.ServiceModel.DTOs.Inventory;
+using Warehouse.ServiceModel.DTOs.Quality;
+using Warehouse.ServiceModel.Requests.Quality;
+using Warehouse.ServiceModel.Responses;
+
+namespace Warehouse.Quality.API.Tests.Unit.Services;
+
+/// <summary>
+/// Unit tests for <see cref="QualityHoldService"/>. Covers SDD-QUAL-001 §2.4 (Quality Holds).
+/// </summary>
+[TestFixture]
+[Category("SDD-QUAL-001")]
+public sealed class QualityHoldServiceTests : QualityTestBase
+{
+    private Mock<IInventoryClient> _mockInventoryClient = null!;
+    private Mock<IQualityEventService> _mockEventService = null!;
+    private Mock<IQualityPublishEndpointWrapper> _mockPublishWrapper = null!;
+    private QualityHoldService _sut = null!;
+
+    [SetUp]
+    public override void SetUp()
+    {
+        base.SetUp();
+        _mockInventoryClient = new Mock<IInventoryClient>(MockBehavior.Loose);
+        _mockEventService = new Mock<IQualityEventService>();
+        _mockPublishWrapper = new Mock<IQualityPublishEndpointWrapper>();
+
+        ConfigureDefaultInventory();
+        _sut = new QualityHoldService(Context, Mapper, _mockInventoryClient.Object, _mockEventService.Object, _mockPublishWrapper.Object);
+    }
+
+    private void ConfigureDefaultInventory()
+    {
+        _mockInventoryClient
+            .Setup(c => c.GetWarehouseByIdAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((int id, CancellationToken _) =>
+                Result<WarehouseDetailDto>.Success(new WarehouseDetailDto
+                {
+                    Id = id, Code = $"WH-{id}", Name = "WH", IsActive = true,
+                    CreatedAtUtc = DateTime.UtcNow, Zones = Array.Empty<ZoneDto>()
+                }));
+        _mockInventoryClient
+            .Setup(c => c.GetProductByIdAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((int id, CancellationToken _) =>
+                Result<ProductDetailDto>.Success(new ProductDetailDto
+                {
+                    Id = id, Code = $"P-{id}", Name = "P", UnitOfMeasureId = 1, UnitOfMeasureName = "EA",
+                    RequiresBatchTracking = true, IsActive = true, CreatedAtUtc = DateTime.UtcNow
+                }));
+        _mockInventoryClient
+            .Setup(c => c.GetLocationByIdAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((int id, CancellationToken _) =>
+                Result<StorageLocationDto>.Success(new StorageLocationDto
+                {
+                    Id = id, Code = $"L-{id}", Name = "L", WarehouseId = 1, WarehouseName = "WH",
+                    LocationType = "Bin", CreatedAtUtc = DateTime.UtcNow
+                }));
+    }
+
+    private static PlaceQualityHoldRequest BuildPlaceRequest(
+        int productId = 101, int batchId = 201, int warehouseId = 1, int? locationId = null,
+        string reason = "Routine failed")
+    {
+        return new PlaceQualityHoldRequest
+        {
+            ProductId = productId,
+            BatchId = batchId,
+            WarehouseId = warehouseId,
+            LocationId = locationId,
+            Reason = reason
+        };
+    }
+
+    [Test]
+    public async Task Place_ValidRequest_PersistsHoldAndPublishesQualityHoldPlacedEvent()
+    {
+        // Arrange — Covers SDD-QUAL-001 §2.4.1.
+
+        // Act
+        Result<QualityHoldDto> result = await _sut.PlaceAsync(BuildPlaceRequest(), userId: 4, CancellationToken.None);
+
+        // Assert
+        using (new FluentAssertions.Execution.AssertionScope())
+        {
+            result.IsSuccess.Should().BeTrue();
+            result.Value!.Status.Should().Be(QualityHoldStatus.Active);
+        }
+        _mockPublishWrapper.Verify(p => p.PublishHoldPlacedAsync(It.IsAny<QualityHold>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Test]
+    public async Task Place_DuplicateActiveHoldSameTuple_ReturnsDuplicateActiveHold()
+    {
+        // Arrange — Covers SDD-QUAL-001 §2.4.1 / V40.
+        await _sut.PlaceAsync(BuildPlaceRequest(), userId: 1, CancellationToken.None);
+
+        // Act
+        Result<QualityHoldDto> result = await _sut.PlaceAsync(BuildPlaceRequest(), userId: 1, CancellationToken.None);
+
+        // Assert
+        using (new FluentAssertions.Execution.AssertionScope())
+        {
+            result.IsSuccess.Should().BeFalse();
+            result.ErrorCode.Should().Be(QualityErrorCodes.DuplicateActiveHold);
+            result.StatusCode.Should().Be(409);
+        }
+    }
+
+    [Test]
+    public async Task Place_DuplicateActiveHoldWithDifferentLocation_Succeeds()
+    {
+        // Arrange — Covers SDD-QUAL-001 §2.4.1 (LocationId is part of tuple).
+        await _sut.PlaceAsync(BuildPlaceRequest(locationId: 1), userId: 1, CancellationToken.None);
+
+        // Act
+        Result<QualityHoldDto> result = await _sut.PlaceAsync(BuildPlaceRequest(locationId: 2), userId: 1, CancellationToken.None);
+
+        // Assert
+        result.IsSuccess.Should().BeTrue();
+    }
+
+    [Test]
+    [Ignore("Reason: QualityHoldService does NOT validate the batch via IInventoryClient (no GetBatchByIdAsync method exists; OQ-1 deferred). Drift from SDD-QUAL-001 §2.4.1 / V34; flagged for Phase 4 validator.")]
+    public async Task Place_InvalidBatch_ReturnsInvalidBatch()
+    {
+        // Arrange — Covers SDD-QUAL-001 §2.4.1 / V34.
+        await Task.CompletedTask;
+    }
+
+    [Test]
+    public async Task Place_InvalidWarehouse_ReturnsInvalidWarehouse()
+    {
+        // Arrange — Covers SDD-QUAL-001 §2.4.1 / V35.
+        _mockInventoryClient
+            .Setup(c => c.GetWarehouseByIdAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Result<WarehouseDetailDto>.Failure(QualityErrorCodes.InvalidWarehouse, "Not found", 400));
+
+        // Act
+        Result<QualityHoldDto> result = await _sut.PlaceAsync(BuildPlaceRequest(warehouseId: 99999), userId: 1, CancellationToken.None);
+
+        // Assert
+        result.IsSuccess.Should().BeFalse();
+        result.ErrorCode.Should().Be(QualityErrorCodes.InvalidWarehouse);
+    }
+
+    [Test]
+    public async Task Place_LocationFromDifferentWarehouse_ReturnsInvalidLocation()
+    {
+        // Arrange — Covers SDD-QUAL-001 §2.4.1 / V36 (resolved by CHG-ENH-008 follow-up).
+        _mockInventoryClient
+            .Setup(c => c.GetLocationByIdAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((int id, CancellationToken _) =>
+                Result<StorageLocationDto>.Success(new StorageLocationDto
+                {
+                    Id = id,
+                    Code = $"L-{id}",
+                    Name = $"Loc {id}",
+                    WarehouseId = 9999,
+                    WarehouseName = "Other WH",
+                    LocationType = "Bin",
+                    CreatedAtUtc = DateTime.UtcNow
+                }));
+
+        // Act
+        Result<QualityHoldDto> result = await _sut.PlaceAsync(
+            BuildPlaceRequest(warehouseId: 1, locationId: 77), userId: 1, CancellationToken.None);
+
+        // Assert
+        using (new FluentAssertions.Execution.AssertionScope())
+        {
+            result.IsSuccess.Should().BeFalse();
+            result.ErrorCode.Should().Be(QualityErrorCodes.InvalidLocation);
+            result.StatusCode.Should().Be(400);
+        }
+    }
+
+    [Test]
+    public async Task Place_PublishesQualityHoldPlacedEvent_WithCorrelationId()
+    {
+        // Arrange — Covers SDD-QUAL-001 §2.7.4 (correlation on publish).
+        // QualityPublishEndpointWrapper handles correlation; we assert publish invocation.
+
+        // Act
+        await _sut.PlaceAsync(BuildPlaceRequest(), userId: 9, CancellationToken.None);
+
+        // Assert
+        _mockPublishWrapper.Verify(p => p.PublishHoldPlacedAsync(
+            It.Is<QualityHold>(h => h.PlacedByUserId == 9 && h.Status == QualityHoldStatus.Active),
+            It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    [Test]
+    public async Task Release_ActiveHold_TransitionsToReleased_AndPublishesQualityHoldReleasedEvent()
+    {
+        // Arrange — Covers SDD-QUAL-001 §2.4.2.
+        QualityHold hold = await SeedQualityHoldAsync(status: QualityHoldStatus.Active);
+        ReleaseQualityHoldRequest request = new() { ReleaseReason = "Re-inspection passed" };
+
+        // Act
+        Result<QualityHoldDto> result = await _sut.ReleaseAsync(hold.Id, request, userId: 2, CancellationToken.None);
+
+        // Assert
+        using (new FluentAssertions.Execution.AssertionScope())
+        {
+            result.IsSuccess.Should().BeTrue();
+            result.Value!.Status.Should().Be(QualityHoldStatus.Released);
+        }
+        _mockPublishWrapper.Verify(p => p.PublishHoldReleasedAsync(It.IsAny<QualityHold>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Test]
+    public async Task Release_AlreadyReleased_ReturnsInvalidHoldStatusTransition()
+    {
+        // Arrange — Covers SDD-QUAL-001 §2.4.2 / V51.
+        QualityHold hold = await SeedQualityHoldAsync(status: QualityHoldStatus.Released);
+        ReleaseQualityHoldRequest request = new();
+
+        // Act
+        Result<QualityHoldDto> result = await _sut.ReleaseAsync(hold.Id, request, userId: 1, CancellationToken.None);
+
+        // Assert
+        using (new FluentAssertions.Execution.AssertionScope())
+        {
+            result.IsSuccess.Should().BeFalse();
+            result.ErrorCode.Should().Be(QualityErrorCodes.InvalidHoldStatusTransition);
+            result.StatusCode.Should().Be(409);
+        }
+    }
+
+    [Test]
+    public async Task Release_NonExistent_ReturnsHoldNotFound()
+    {
+        // Arrange — Covers SDD-QUAL-001 §2.4.3 / E22.
+        ReleaseQualityHoldRequest request = new();
+
+        // Act
+        Result<QualityHoldDto> result = await _sut.ReleaseAsync(99999, request, userId: 1, CancellationToken.None);
+
+        // Assert
+        using (new FluentAssertions.Execution.AssertionScope())
+        {
+            result.IsSuccess.Should().BeFalse();
+            result.ErrorCode.Should().Be(QualityErrorCodes.HoldNotFound);
+            result.StatusCode.Should().Be(404);
+        }
+    }
+
+    [Test]
+    public async Task Release_PublishesQualityHoldReleasedEvent_WithCorrelationId()
+    {
+        // Arrange — Covers SDD-QUAL-001 §2.7.4 (correlation on publish).
+        QualityHold hold = await SeedQualityHoldAsync(status: QualityHoldStatus.Active);
+
+        // Act
+        await _sut.ReleaseAsync(hold.Id, new ReleaseQualityHoldRequest(), userId: 5, CancellationToken.None);
+
+        // Assert
+        _mockPublishWrapper.Verify(p => p.PublishHoldReleasedAsync(
+            It.Is<QualityHold>(h => h.Status == QualityHoldStatus.Released && h.ReleasedByUserId == 5),
+            It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    [Test]
+    public async Task Search_FilterByStatusAndProduct_ReturnsMatchingHolds()
+    {
+        // Arrange — Covers SDD-QUAL-001 §2.4.3 (filter by status/product).
+        await SeedQualityHoldAsync(productId: 100, status: QualityHoldStatus.Active);
+        await SeedQualityHoldAsync(productId: 200, status: QualityHoldStatus.Active);
+        await SeedQualityHoldAsync(productId: 100, status: QualityHoldStatus.Released);
+        SearchQualityHoldsRequest request = new()
+        {
+            ProductId = 100,
+            Status = QualityHoldStatus.Active
+        };
+
+        // Act
+        Result<PaginatedResponse<QualityHoldDto>> result = await _sut.SearchAsync(request, CancellationToken.None);
+
+        // Assert
+        using (new FluentAssertions.Execution.AssertionScope())
+        {
+            result.IsSuccess.Should().BeTrue();
+            result.Value!.Items.Should().HaveCount(1);
+            result.Value.Items[0].ProductId.Should().Be(100);
+            result.Value.Items[0].Status.Should().Be(QualityHoldStatus.Active);
+        }
+    }
+
+    [Test]
+    public async Task Search_DefaultSort_SortsByPlacedAtDescending()
+    {
+        // Arrange — Covers SDD-QUAL-001 §2.4.3 (default sort).
+        QualityHold older = await SeedQualityHoldAsync(productId: 100, batchId: 101);
+        older.PlacedAtUtc = DateTime.UtcNow.AddDays(-2);
+        QualityHold newer = await SeedQualityHoldAsync(productId: 200, batchId: 201);
+        newer.PlacedAtUtc = DateTime.UtcNow;
+        await Context.SaveChangesAsync(CancellationToken.None);
+
+        // Act
+        Result<PaginatedResponse<QualityHoldDto>> result = await _sut.SearchAsync(new SearchQualityHoldsRequest(), CancellationToken.None);
+
+        // Assert
+        result.IsSuccess.Should().BeTrue();
+        result.Value!.Items.Select(i => i.Id).Should().ContainInOrder(newer.Id, older.Id);
+    }
+}

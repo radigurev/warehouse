@@ -52,6 +52,13 @@
     <Project Path="Interfaces/Production/Warehouse.Production.API/Warehouse.Production.API.csproj" />
     <Project Path="Interfaces/Production/Warehouse.Production.API.Tests/Warehouse.Production.API.Tests.csproj" />
   </Folder>
+  <Folder Name="/Databases/Quality/">
+    <Project Path="Databases/Warehouse.Quality.DBModel/Warehouse.Quality.DBModel.csproj" />
+  </Folder>
+  <Folder Name="/Interfaces/Quality/">
+    <Project Path="Interfaces/Quality/Warehouse.Quality.API/Warehouse.Quality.API.csproj" />
+    <Project Path="Interfaces/Quality/Warehouse.Quality.API.Tests/Warehouse.Quality.API.Tests.csproj" />
+  </Folder>
   <Folder Name="/Databases/EventLog/">
     <Project Path="Databases/Warehouse.EventLog.DBModel/Warehouse.EventLog.DBModel.csproj" />
   </Folder>
