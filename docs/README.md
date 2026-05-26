@@ -6,7 +6,7 @@
 
 This project uses a **two-tier documentation model** and conforms to **ISA-95 (IEC 62264)** for enterprise–operations integration. The full ISA-95 reference lives in `.claude/context/isa95.md`; the always-active cross-cutting rules summary lives in `CLAUDE.md` §0.3.
 
-**Scope:** This solution covers ISA-95 Level 3 (Manufacturing Operations Management) — Auth, Customers, Inventory, Purchasing, Fulfillment, Production, Quality + cross-cutting infrastructure. Level 4 systems (Finance, Planning) live outside this solution; Finance specifically is a separate project that integrates with Warehouse via the published MassTransit event mesh and Gateway read APIs — see `source/MICROSERVICES-PLAN.md` §Phase 4 §10 for the integration boundary.
+**Scope:** This solution covers ISA-95 Level 3 (Manufacturing Operations Management) — Auth, Customers, Inventory, Purchasing, Fulfillment, Production, Quality + cross-cutting infrastructure. Level 4 systems (Finance, Planning) live outside this solution; Finance specifically is a separate project that integrates with Warehouse via the published MassTransit event mesh and Gateway read APIs — see `docs/MICROSERVICES-PLAN.md` §Phase 4 §10 for the integration boundary.
 
 ### Tier 1 — System Specs (`SDD-*`)
 

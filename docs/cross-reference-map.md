@@ -2,7 +2,7 @@
 
 > Last updated: 2026-05-26
 >
-> Note: Phase 3 (Production + Quality) complete and all SDD-QUAL-001 open questions resolved via CHG-FEAT-008/009/010 + CHG-ENH-007/008. Finance is an external separate project (see `source/MICROSERVICES-PLAN.md` §Phase 4 §10).
+> Note: Phase 3 (Production + Quality) complete and all SDD-QUAL-001 open questions resolved via CHG-FEAT-008/009/010 + CHG-ENH-007/008. Finance is an external separate project (see `docs/MICROSERVICES-PLAN.md` §Phase 4 §10).
 
 This document provides a bidirectional mapping between SDD specifications and source files.
 

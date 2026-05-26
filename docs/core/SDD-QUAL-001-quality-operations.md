@@ -16,7 +16,7 @@ This spec defines the Quality Operations domain for the Warehouse system. It cov
 **Schema:** `quality`
 **Port:** 5009
 **DbContext:** `QualityDbContext`
-**Phase:** Microservices plan Phase 3 (`source/MICROSERVICES-PLAN.md` §"Phase 3 — Quality.API")
+**Phase:** Microservices plan Phase 3 (`docs/MICROSERVICES-PLAN.md` §"Phase 3 — Quality.API")
 
 ### In scope (v1)
 

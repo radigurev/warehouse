@@ -63,9 +63,6 @@ frontend/dist/
 frontend/.env.local
 frontend/.env.*.local
 
-## Source folder (local artifacts)
-source/
-
 ## OS files
 .DS_Store
 Thumbs.db

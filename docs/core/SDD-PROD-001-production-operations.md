@@ -16,7 +16,7 @@ This spec defines the Production Operations domain for the Warehouse system. It 
 **Schema:** `production`
 **Port:** 5008
 **DbContext:** `ProductionDbContext`
-**Phase:** Microservices plan Phase 3 (see `source/MICROSERVICES-PLAN.md` §"Phase 3 — Production & Quality Operations")
+**Phase:** Microservices plan Phase 3 (see `docs/MICROSERVICES-PLAN.md` §"Phase 3 — Production & Quality Operations")
 
 ### In scope (v1)
 

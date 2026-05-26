@@ -13,7 +13,7 @@ A WMS built with .NET 8 microservices and a Vue.js 3 SPA frontend, designed to c
 - **Mapping:** AutoMapper
 - **Logging:** NLog with structured message templates
 - **API Versioning:** URL-based (`/api/v1/`)
-- **Standard:** ISA-95 / IEC 62264 (Level 3 — Manufacturing Operations Management). Level 4 (Finance, Planning) is integrated via separate projects; see `source/MICROSERVICES-PLAN.md` §Phase 4.
+- **Standard:** ISA-95 / IEC 62264 (Level 3 — Manufacturing Operations Management). Level 4 (Finance, Planning) is integrated via separate projects; see `docs/MICROSERVICES-PLAN.md` §Phase 4.
 
 ## Services
 
@@ -242,4 +242,4 @@ Bulky reference material that is NOT needed for every task lives in `.claude/con
 - [`docs/cross-reference-map.md`](docs/cross-reference-map.md) — Bidirectional spec ↔ source file mapping
 - [`.claude/context/isa95.md`](.claude/context/isa95.md) — Full ISA-95 / IEC 62264 reference (terminology, activity model, compliance rules)
 - [`.claude/context/infrastructure.md`](.claude/context/infrastructure.md) — Phase 1.5 infrastructure rules (Redis, MassTransit, Polly, feature flags, correlation IDs)
-- [`source/MICROSERVICES-PLAN.md`](source/MICROSERVICES-PLAN.md) — Full service roadmap and ISA-95 domain alignment
+- [`docs/MICROSERVICES-PLAN.md`](docs/MICROSERVICES-PLAN.md) — Full service roadmap and ISA-95 domain alignment

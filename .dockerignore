@@ -8,5 +8,4 @@
 **/logs/
 .pipeline/
 reporting/
-source/
 docs/
