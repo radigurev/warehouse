@@ -101,6 +101,7 @@ All entity naming and domain concepts follow the ISA-95 object model. This mappi
 | Quality Test Request Line | `InspectionLine` | `quality.InspectionLines` | One inspection of a single quality test against a `(ProductId, BatchId?, LocationId?)` sample within the order |
 | Quality Test Result | `TestExecution` | `quality.TestExecutions` | Immutable append-only execution record; auto-evaluates Passed/Failed/Inconclusive against the test's acceptance criteria (Rule 10) |
 | Material Status (Quality Hold) | `QualityHold` | `quality.QualityHolds` | Material disposition record — places a `(ProductId, BatchId, WarehouseId, LocationId?)` tuple on hold (Part 2 §7); Fulfillment pick-list generation respects active holds via CHG-FEAT-009 |
+| Quality Test Applicability | `ProductQualityTestRequirement` | `quality.ProductQualityTestRequirements` | Per-product applicability binding (CHG-FEAT-010) — links a Quality Test Definition to a Material Definition with `RequiredOn` trigger scope (`GoodsReceipt` / `ProductionOutput` / `Both`); soft-deactivated only; audit trail in `QualityEvent` (Part 3 §6.6) |
 | Quality Event | `QualityEvent` | `quality.QualityEvents` | Immutable audit record of quality operations (also published as `QualityEventOccurredEvent` to EventLog) |
 
 ## ISA-95 Operations Activity Model (Part 3)

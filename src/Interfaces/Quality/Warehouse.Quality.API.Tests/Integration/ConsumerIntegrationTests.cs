@@ -41,6 +41,46 @@ public sealed class ConsumerIntegrationTests : QualityApiTestBase
         });
     }
 
+    /// <summary>
+    /// Seeds an Active <c>QualityTest</c> + a matching
+    /// <c>ProductQualityTestRequirement</c> (Both scope) for the supplied product so the
+    /// consumer's per-product join (CHG-FEAT-010 B22/B23) returns one row.
+    /// </summary>
+    private async Task SeedTestAndRequirementAsync(int productId, string code = "QT-CONS-1")
+    {
+        int testId = await ReadDbContextAsync(async ctx =>
+        {
+            QualityTest test = new()
+            {
+                Code = code,
+                Version = 1,
+                Name = "Consumer Test",
+                MeasurementKind = QualityMeasurementKind.Numeric,
+                AcceptanceCriteriaJson = "{\"min\":0,\"max\":100}",
+                Status = QualityTestStatus.Active,
+                CreatedAtUtc = DateTime.UtcNow,
+                CreatedByUserId = 1
+            };
+            ctx.QualityTests.Add(test);
+            await ctx.SaveChangesAsync(CancellationToken.None);
+            return test.Id;
+        });
+
+        await WithDbContextAsync(async ctx =>
+        {
+            ctx.ProductQualityTestRequirements.Add(new ProductQualityTestRequirement
+            {
+                ProductId = productId,
+                QualityTestId = testId,
+                RequiredOn = QualityTestRequirementScope.Both,
+                IsActive = true,
+                CreatedAtUtc = DateTime.UtcNow,
+                CreatedByUserId = 1
+            });
+            await ctx.SaveChangesAsync(CancellationToken.None);
+        });
+    }
+
     private static GoodsReceiptCompletedEvent BuildGoodsReceipt(int receiptId, int productId)
     {
         return new GoodsReceiptCompletedEvent
@@ -78,11 +118,11 @@ public sealed class ConsumerIntegrationTests : QualityApiTestBase
     [Test]
     public async Task GoodsReceiptCompletedEventConsumer_HappyPath_CreatesInspectionOrderAndStartsIt()
     {
-        // Arrange — Covers SDD-QUAL-001 §2.2.4.
+        // Arrange — Covers SDD-QUAL-001 §2.2.4 + CHG-FEAT-010 B22.
         InventoryMock
             .Setup(c => c.GetProductByIdAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(Result<ProductDetailDto>.Success(BuildStubProduct(100, false, requiresInspection: true)));
-        await SeedActiveQualityTestAsync();
+        await SeedTestAndRequirementAsync(productId: 100);
         ITestHarness harness = await GetHarnessAsync();
 
         // Act
@@ -117,11 +157,11 @@ public sealed class ConsumerIntegrationTests : QualityApiTestBase
     [Test]
     public async Task GoodsReceiptCompletedEventConsumer_DuplicateSourceEventId_NoDuplicateOrder()
     {
-        // Arrange — Covers SDD-QUAL-001 §2.2.5.
+        // Arrange — Covers SDD-QUAL-001 §2.2.5 + CHG-FEAT-010 B22.
         InventoryMock
             .Setup(c => c.GetProductByIdAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(Result<ProductDetailDto>.Success(BuildStubProduct(100, false, requiresInspection: true)));
-        await SeedActiveQualityTestAsync();
+        await SeedTestAndRequirementAsync(productId: 100);
         ITestHarness harness = await GetHarnessAsync();
 
         // Act
@@ -139,11 +179,11 @@ public sealed class ConsumerIntegrationTests : QualityApiTestBase
     [Test]
     public async Task GoodsReceiptCompletedEventConsumer_PropagatesCorrelationIdToCreatedEvent()
     {
-        // Arrange — Covers CHG-ENH-008.
+        // Arrange — Covers CHG-ENH-008 + CHG-FEAT-010 B22.
         InventoryMock
             .Setup(c => c.GetProductByIdAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(Result<ProductDetailDto>.Success(BuildStubProduct(100, false, requiresInspection: true)));
-        await SeedActiveQualityTestAsync();
+        await SeedTestAndRequirementAsync(productId: 100);
         ITestHarness harness = await GetHarnessAsync();
         GoodsReceiptCompletedEvent evt = BuildGoodsReceipt(receiptId: 300, productId: 100);
         evt.CorrelationId = "corr-int-001";
@@ -166,11 +206,11 @@ public sealed class ConsumerIntegrationTests : QualityApiTestBase
     [Test]
     public async Task ProductionOutputEventConsumer_HappyPath_CreatesInspectionOrderAndStartsIt()
     {
-        // Arrange — Covers SDD-QUAL-001 §2.2.4.
+        // Arrange — Covers SDD-QUAL-001 §2.2.4 + CHG-FEAT-010 B23.
         InventoryMock
             .Setup(c => c.GetProductByIdAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(Result<ProductDetailDto>.Success(BuildStubProduct(100, false, requiresInspection: true)));
-        await SeedActiveQualityTestAsync();
+        await SeedTestAndRequirementAsync(productId: 100, code: "QT-PROD-1");
         ITestHarness harness = await GetHarnessAsync();
 
         // Act
@@ -186,11 +226,11 @@ public sealed class ConsumerIntegrationTests : QualityApiTestBase
     [Test]
     public async Task ProductionOutputEventConsumer_DuplicateSourceEventId_NoDuplicateOrder()
     {
-        // Arrange — Covers SDD-QUAL-001 §2.2.5.
+        // Arrange — Covers SDD-QUAL-001 §2.2.5 + CHG-FEAT-010 B23.
         InventoryMock
             .Setup(c => c.GetProductByIdAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(Result<ProductDetailDto>.Success(BuildStubProduct(100, false, requiresInspection: true)));
-        await SeedActiveQualityTestAsync();
+        await SeedTestAndRequirementAsync(productId: 100, code: "QT-PROD-2");
         ITestHarness harness = await GetHarnessAsync();
 
         // Act
@@ -208,11 +248,11 @@ public sealed class ConsumerIntegrationTests : QualityApiTestBase
     [Test]
     public async Task ProductionOutputEventConsumer_PropagatesCorrelationIdToCreatedEvent()
     {
-        // Arrange — Covers CHG-ENH-008.
+        // Arrange — Covers CHG-ENH-008 + CHG-FEAT-010 B23.
         InventoryMock
             .Setup(c => c.GetProductByIdAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(Result<ProductDetailDto>.Success(BuildStubProduct(100, false, requiresInspection: true)));
-        await SeedActiveQualityTestAsync();
+        await SeedTestAndRequirementAsync(productId: 100, code: "QT-PROD-3");
         ITestHarness harness = await GetHarnessAsync();
 
         // Act
@@ -223,6 +263,103 @@ public sealed class ConsumerIntegrationTests : QualityApiTestBase
         int count = await ReadDbContextAsync(async ctx =>
             await ctx.InspectionOrders.CountAsync(o => o.SourceEventId == "ProductionOutput:600", CancellationToken.None));
         count.Should().BeGreaterOrEqualTo(1);
+    }
+
+    [Test]
+    [Category("CHG-FEAT-010")]
+    public async Task GoodsReceiptCompletedEventConsumer_ProductWithRequirements_CreatesInspectionOrder()
+    {
+        // Arrange — Covers CHG-FEAT-010 §6 / B22 (publish receipt; pre-seed 2 active
+        // requirements; assert one InspectionOrder with two inspection lines).
+        InventoryMock
+            .Setup(c => c.GetProductByIdAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Result<ProductDetailDto>.Success(BuildStubProduct(100, false, requiresInspection: true)));
+        int firstTestId = await ReadDbContextAsync(async ctx =>
+        {
+            QualityTest test = new()
+            {
+                Code = "QT-FEAT010-1", Version = 1, Name = "Test 1",
+                MeasurementKind = QualityMeasurementKind.Numeric,
+                AcceptanceCriteriaJson = "{\"min\":0,\"max\":100}",
+                Status = QualityTestStatus.Active,
+                CreatedAtUtc = DateTime.UtcNow, CreatedByUserId = 1
+            };
+            ctx.QualityTests.Add(test);
+            await ctx.SaveChangesAsync(CancellationToken.None);
+            return test.Id;
+        });
+        int secondTestId = await ReadDbContextAsync(async ctx =>
+        {
+            QualityTest test = new()
+            {
+                Code = "QT-FEAT010-2", Version = 1, Name = "Test 2",
+                MeasurementKind = QualityMeasurementKind.Numeric,
+                AcceptanceCriteriaJson = "{\"min\":0,\"max\":100}",
+                Status = QualityTestStatus.Active,
+                CreatedAtUtc = DateTime.UtcNow, CreatedByUserId = 1
+            };
+            ctx.QualityTests.Add(test);
+            await ctx.SaveChangesAsync(CancellationToken.None);
+            return test.Id;
+        });
+        await SeedProductTestRequirementAsync(productId: 100, qualityTestId: firstTestId);
+        await SeedProductTestRequirementAsync(productId: 100, qualityTestId: secondTestId);
+        ITestHarness harness = await GetHarnessAsync();
+
+        // Act
+        await harness.Bus.Publish(BuildGoodsReceipt(receiptId: 700, productId: 100));
+        await harness.InactivityTask;
+
+        // Assert
+        int lineCount = await ReadDbContextAsync(async ctx =>
+            await ctx.InspectionLines
+                .Where(l => ctx.InspectionOrders.Any(o => o.Id == l.InspectionOrderId && o.SourceEventId == "GoodsReceipt:700"))
+                .CountAsync(CancellationToken.None));
+        lineCount.Should().Be(2);
+    }
+
+    [Test]
+    [Category("CHG-FEAT-010")]
+    public async Task GoodsReceiptCompletedEventConsumer_ProductWithoutRequirements_DoesNotCreateOrder()
+    {
+        // Arrange — Covers CHG-FEAT-010 B27 (inspectable line, zero matching reqs -> no order).
+        InventoryMock
+            .Setup(c => c.GetProductByIdAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Result<ProductDetailDto>.Success(BuildStubProduct(100, false, requiresInspection: true)));
+        // Seed only the QualityTest — NO ProductQualityTestRequirement row.
+        await SeedActiveQualityTestAsync();
+        ITestHarness harness = await GetHarnessAsync();
+
+        // Act
+        await harness.Bus.Publish(BuildGoodsReceipt(receiptId: 800, productId: 100));
+        await harness.InactivityTask;
+
+        // Assert
+        int orderCount = await ReadDbContextAsync(async ctx =>
+            await ctx.InspectionOrders.CountAsync(o => o.SourceEventId == "GoodsReceipt:800", CancellationToken.None));
+        orderCount.Should().Be(0);
+    }
+
+    [Test]
+    [Category("CHG-FEAT-010")]
+    public async Task ProductionOutputEventConsumer_ProductWithoutRequirements_DoesNotCreateOrder()
+    {
+        // Arrange — Covers CHG-FEAT-010 B26 (RequiresInspection=true, zero reqs -> no order).
+        InventoryMock
+            .Setup(c => c.GetProductByIdAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Result<ProductDetailDto>.Success(BuildStubProduct(100, false, requiresInspection: true)));
+        // Seed only the QualityTest — NO ProductQualityTestRequirement row.
+        await SeedActiveQualityTestAsync();
+        ITestHarness harness = await GetHarnessAsync();
+
+        // Act
+        await harness.Bus.Publish(BuildProductionOutput(outputId: 900, productId: 100));
+        await harness.InactivityTask;
+
+        // Assert
+        int orderCount = await ReadDbContextAsync(async ctx =>
+            await ctx.InspectionOrders.CountAsync(o => o.SourceEventId == "ProductionOutput:900", CancellationToken.None));
+        orderCount.Should().Be(0);
     }
 
     private async Task<ITestHarness> GetHarnessAsync()

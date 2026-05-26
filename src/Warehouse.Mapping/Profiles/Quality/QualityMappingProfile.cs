@@ -26,5 +26,8 @@ public sealed class QualityMappingProfile : Profile
             .ForMember(dest => dest.HoldId, opt => opt.MapFrom(src => src.Id))
             .ForMember(dest => dest.ReasonCode, opt => opt.MapFrom(src => src.Reason));
         CreateMap<QualityEvent, QualityEventDto>();
+        CreateMap<ProductQualityTestRequirement, ProductQualityTestRequirementDto>()
+            .ForMember(dest => dest.QualityTestCode, opt => opt.MapFrom(src => src.QualityTest.Code))
+            .ForMember(dest => dest.QualityTestName, opt => opt.MapFrom(src => src.QualityTest.Name));
     }
 }

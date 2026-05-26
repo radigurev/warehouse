@@ -78,6 +78,14 @@ public sealed class ProductionOutputEventConsumer : IConsumer<ProductionOutputEv
         IReadOnlyList<AddInspectionLineRequest> initialLines = await BuildInitialLinesAsync(
             evt, context.CancellationToken).ConfigureAwait(false);
 
+        if (initialLines.Count == 0)
+        {
+            _logger.LogInformation(
+                "No active quality-test requirements for Product {ProductId} on ProductionOutput {ProductionOutputId}; skipping inspection order.",
+                evt.ProductId, evt.ProductionOutputId);
+            return;
+        }
+
         bool autoStart = _configuration.GetValue("Quality:AutoStartConsumerOrders", true);
         Result<InspectionOrderDetailDto> result = await _orderService.CreateFromConsumerAsync(
             orderRequest, sourceEventId, initialLines, autoStart, userId: evt.ProducedByUserId, context.CancellationToken).ConfigureAwait(false);
@@ -108,26 +116,27 @@ public sealed class ProductionOutputEventConsumer : IConsumer<ProductionOutputEv
     }
 
     /// <summary>
-    /// Builds the initial inspection-line payload by associating the produced product with the set
-    /// of currently-active quality tests (per OQ-3).
+    /// Builds the initial inspection-line payload by joining the produced product
+    /// against <c>ProductQualityTestRequirements</c> (active + scope matches
+    /// <c>ProductionOutput</c> or <c>Both</c>) to <c>QualityTests</c>
+    /// (<c>Status == Active</c>). The caller short-circuits the whole order when the
+    /// result is empty. Per CHG-FEAT-010 B23/B24/B26.
     /// </summary>
     private async Task<IReadOnlyList<AddInspectionLineRequest>> BuildInitialLinesAsync(
         ProductionOutputEvent evt,
         CancellationToken cancellationToken)
     {
-        // TODO(OQ-3): replace blanket active-test association with a per-product mapping once defined.
-        IReadOnlyList<int> activeTestIds = await _db.QualityTests
-            .Where(t => t.Status == QualityTestStatus.Active)
-            .Select(t => t.Id)
+        List<int> matchedTestIds = await _db.ProductQualityTestRequirements
+            .Where(r => r.ProductId == evt.ProductId
+                && r.IsActive
+                && (r.RequiredOn == QualityTestRequirementScope.ProductionOutput
+                    || r.RequiredOn == QualityTestRequirementScope.Both)
+                && r.QualityTest.Status == QualityTestStatus.Active)
+            .Select(r => r.QualityTestId)
             .ToListAsync(cancellationToken).ConfigureAwait(false);
 
-        if (activeTestIds.Count == 0)
-        {
-            _logger.LogWarning("No Active QualityTest definitions exist; production-output-driven inspection order will have no lines.");
-        }
-
         List<AddInspectionLineRequest> initial = new();
-        foreach (int testId in activeTestIds)
+        foreach (int testId in matchedTestIds)
         {
             initial.Add(new AddInspectionLineRequest
             {

@@ -9,6 +9,7 @@ using Warehouse.Quality.API.Constants;
 using Warehouse.Quality.API.Consumers;
 using Warehouse.Quality.API.Interfaces;
 using Warehouse.Quality.DBModel;
+using Warehouse.Quality.DBModel.Models;
 using Warehouse.ServiceModel.Clients;
 using Warehouse.ServiceModel.DTOs.Inventory;
 using Warehouse.ServiceModel.DTOs.Quality;
@@ -122,6 +123,41 @@ public sealed class ProductionOutputEventConsumerTests
             }));
     }
 
+    /// <summary>
+    /// Seeds an Active <c>QualityTest</c> plus a matching active
+    /// <c>ProductQualityTestRequirement</c> (RequiredOn = Both) for the supplied product
+    /// so the consumer's per-product requirements join (CHG-FEAT-010 B23) returns at
+    /// least one row and the new short-circuit (B26) does not suppress the order.
+    /// </summary>
+    private async Task<int> SeedTestRequirementForProductAsync(int productId, string code = "QT-P", string requiredOn = QualityTestRequirementScope.Both)
+    {
+        QualityTest test = new()
+        {
+            Code = code,
+            Version = 1,
+            Name = $"Test {code}",
+            MeasurementKind = QualityMeasurementKind.Numeric,
+            AcceptanceCriteriaJson = "{\"min\":0,\"max\":10}",
+            Status = QualityTestStatus.Active,
+            CreatedAtUtc = DateTime.UtcNow,
+            CreatedByUserId = 1
+        };
+        _db.QualityTests.Add(test);
+        await _db.SaveChangesAsync(CancellationToken.None);
+
+        _db.ProductQualityTestRequirements.Add(new ProductQualityTestRequirement
+        {
+            ProductId = productId,
+            QualityTestId = test.Id,
+            RequiredOn = requiredOn,
+            IsActive = true,
+            CreatedAtUtc = DateTime.UtcNow,
+            CreatedByUserId = 1
+        });
+        await _db.SaveChangesAsync(CancellationToken.None);
+        return test.Id;
+    }
+
     [Test]
     public async Task ProductionOutputEventConsumer_ProductWithoutInspectionFlag_ExitsSilently()
     {
@@ -143,7 +179,9 @@ public sealed class ProductionOutputEventConsumerTests
     public async Task ProductionOutputEventConsumer_ProductWithInspectionFlag_CreatesOrderWithProductionOutputTrigger()
     {
         // Arrange — Covers SDD-QUAL-001 §2.2.4 (inspection -> order with ProductionOutput trigger).
+        // Per CHG-FEAT-010 B23 a per-product requirement row is needed.
         ConfigureProductInspection(100, requiresInspection: true);
+        await SeedTestRequirementForProductAsync(100);
         CreateInspectionOrderRequest? captured = null;
         _mockOrderService
             .Setup(s => s.CreateFromConsumerAsync(
@@ -175,7 +213,9 @@ public sealed class ProductionOutputEventConsumerTests
     public async Task ProductionOutputEventConsumer_DuplicateSourceEventId_TreatedAsSuccess_NoDuplicateOrder()
     {
         // Arrange — Covers SDD-QUAL-001 §2.2.5 (idempotency).
+        // Per CHG-FEAT-010 B23 a per-product requirement row is needed.
         ConfigureProductInspection(100, requiresInspection: true);
+        await SeedTestRequirementForProductAsync(100);
 
         // Act
         await _sut.Consume(BuildContext(BuildEvent(outputId: 77)));
@@ -188,6 +228,124 @@ public sealed class ProductionOutputEventConsumerTests
             It.IsAny<IReadOnlyList<AddInspectionLineRequest>>(),
             It.IsAny<bool>(), It.IsAny<int>(), It.IsAny<CancellationToken>()),
             Times.Exactly(2));
+    }
+
+    [Test]
+    [Category("CHG-FEAT-010")]
+    public async Task ProductionOutputEventConsumer_BuildInitialLines_NoRequirementsForProduct_OrderNotCreated()
+    {
+        // Arrange — Covers CHG-FEAT-010 B26 (no requirements -> no InspectionOrder).
+        ConfigureProductInspection(100, requiresInspection: true);
+
+        // Act
+        await _sut.Consume(BuildContext(BuildEvent()));
+
+        // Assert
+        _mockOrderService.Verify(s => s.CreateFromConsumerAsync(
+            It.IsAny<CreateInspectionOrderRequest>(), It.IsAny<string>(),
+            It.IsAny<IReadOnlyList<AddInspectionLineRequest>>(), It.IsAny<bool>(),
+            It.IsAny<int>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Test]
+    [Category("CHG-FEAT-010")]
+    public async Task ProductionOutputEventConsumer_BuildInitialLines_MatchedRequirements_OrderCreated()
+    {
+        // Arrange — Covers CHG-FEAT-010 B23 / B24 (3 matched requirements -> 3 lines).
+        ConfigureProductInspection(100, requiresInspection: true);
+        for (int i = 0; i < 3; i++)
+        {
+            QualityTest test = new()
+            {
+                Code = $"QT-POMR-{i}", Version = 1, Name = $"Test {i}",
+                MeasurementKind = QualityMeasurementKind.Numeric,
+                AcceptanceCriteriaJson = "{\"min\":0,\"max\":10}",
+                Status = QualityTestStatus.Active,
+                CreatedAtUtc = DateTime.UtcNow, CreatedByUserId = 1
+            };
+            _db.QualityTests.Add(test);
+            await _db.SaveChangesAsync(CancellationToken.None);
+            _db.ProductQualityTestRequirements.Add(new ProductQualityTestRequirement
+            {
+                ProductId = 100, QualityTestId = test.Id,
+                RequiredOn = QualityTestRequirementScope.Both, IsActive = true,
+                CreatedAtUtc = DateTime.UtcNow, CreatedByUserId = 1
+            });
+            await _db.SaveChangesAsync(CancellationToken.None);
+        }
+
+        IReadOnlyList<AddInspectionLineRequest>? capturedLines = null;
+        _mockOrderService
+            .Setup(s => s.CreateFromConsumerAsync(
+                It.IsAny<CreateInspectionOrderRequest>(), It.IsAny<string>(),
+                It.IsAny<IReadOnlyList<AddInspectionLineRequest>>(), It.IsAny<bool>(),
+                It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .Callback<CreateInspectionOrderRequest, string, IReadOnlyList<AddInspectionLineRequest>, bool, int, CancellationToken>(
+                (_, _, lines, _, _, _) => capturedLines = lines)
+            .ReturnsAsync(Result<InspectionOrderDetailDto>.Success(new InspectionOrderDetailDto
+            {
+                Id = 1, InspectionOrderNumber = "QI-X", TriggerSource = InspectionTriggerSource.ProductionOutput,
+                WarehouseId = 1, Status = InspectionOrderStatus.Draft, AggregateResult = TestExecutionOutcome.Pending,
+                CreatedAtUtc = DateTime.UtcNow, CreatedByUserId = 1, Lines = Array.Empty<InspectionLineDto>()
+            }));
+
+        // Act
+        await _sut.Consume(BuildContext(BuildEvent()));
+
+        // Assert
+        capturedLines.Should().NotBeNull();
+        capturedLines!.Count.Should().Be(3);
+    }
+
+    [Test]
+    [Category("CHG-FEAT-010")]
+    public async Task ProductionOutputEventConsumer_BuildInitialLines_BothScopeMatches_ProductionOutputTrigger()
+    {
+        // Arrange — Covers CHG-FEAT-010 B23 (RequiredOn = Both matches ProductionOutput trigger).
+        ConfigureProductInspection(100, requiresInspection: true);
+        await SeedTestRequirementForProductAsync(100, code: "QT-PO-BOTH", requiredOn: QualityTestRequirementScope.Both);
+
+        IReadOnlyList<AddInspectionLineRequest>? capturedLines = null;
+        _mockOrderService
+            .Setup(s => s.CreateFromConsumerAsync(
+                It.IsAny<CreateInspectionOrderRequest>(), It.IsAny<string>(),
+                It.IsAny<IReadOnlyList<AddInspectionLineRequest>>(), It.IsAny<bool>(),
+                It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .Callback<CreateInspectionOrderRequest, string, IReadOnlyList<AddInspectionLineRequest>, bool, int, CancellationToken>(
+                (_, _, lines, _, _, _) => capturedLines = lines)
+            .ReturnsAsync(Result<InspectionOrderDetailDto>.Success(new InspectionOrderDetailDto
+            {
+                Id = 1, InspectionOrderNumber = "QI-X", TriggerSource = InspectionTriggerSource.ProductionOutput,
+                WarehouseId = 1, Status = InspectionOrderStatus.Draft, AggregateResult = TestExecutionOutcome.Pending,
+                CreatedAtUtc = DateTime.UtcNow, CreatedByUserId = 1, Lines = Array.Empty<InspectionLineDto>()
+            }));
+
+        // Act
+        await _sut.Consume(BuildContext(BuildEvent()));
+
+        // Assert
+        capturedLines.Should().NotBeNull();
+        capturedLines!.Count.Should().Be(1);
+    }
+
+    [Test]
+    [Category("CHG-FEAT-010")]
+    public async Task ProductionOutputEventConsumer_BuildInitialLines_GoodsReceiptScopeExcluded()
+    {
+        // Arrange — Covers CHG-FEAT-010 B23 (GoodsReceipt scope excluded from ProductionOutput consumer).
+        ConfigureProductInspection(100, requiresInspection: true);
+        await SeedTestRequirementForProductAsync(100, code: "QT-GR-ONLY", requiredOn: QualityTestRequirementScope.GoodsReceipt);
+
+        // Act
+        await _sut.Consume(BuildContext(BuildEvent()));
+
+        // Assert
+        _mockOrderService.Verify(s => s.CreateFromConsumerAsync(
+            It.IsAny<CreateInspectionOrderRequest>(), It.IsAny<string>(),
+            It.IsAny<IReadOnlyList<AddInspectionLineRequest>>(), It.IsAny<bool>(),
+            It.IsAny<int>(), It.IsAny<CancellationToken>()),
+            Times.Never);
     }
 
     [Test]

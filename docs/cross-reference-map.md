@@ -2,7 +2,7 @@
 
 > Last updated: 2026-05-26
 >
-> Note: Added CHG-FEAT-009 (Quality Hold Enforcement in Fulfillment Pick-List Generation — Draft) cross-references; previously added CHG-ENH-008 (Consumer-Side Correlation Propagation and Negative On-Hand Warning — Draft), CHG-FEAT-008 (Inventory Consumers for Production Events — Draft), SDD-PROD-001 (Production Operations — Draft) and CHG-ENH-007 (Cross-Service Validation via Typed HttpClients) cross-references
+> Note: Added CHG-FEAT-010 (Per-Product Quality Test Requirement Mapping — Draft) cross-references; previously added CHG-FEAT-009 (Quality Hold Enforcement in Fulfillment Pick-List Generation — Draft), CHG-ENH-008 (Consumer-Side Correlation Propagation and Negative On-Hand Warning — Draft), CHG-FEAT-008 (Inventory Consumers for Production Events — Draft), SDD-PROD-001 (Production Operations — Draft) and CHG-ENH-007 (Cross-Service Validation via Typed HttpClients) cross-references
 
 This document provides a bidirectional mapping between SDD specifications and source files.
 
@@ -832,3 +832,42 @@ This document provides a bidirectional mapping between SDD specifications and so
 | `src/Interfaces/Fulfillment/Warehouse.Fulfillment.API/appsettings.json.template` | Config (MODIFIED) | New `Services:Quality:BaseAddress` key |
 | `frontend/src/shared/i18n/locales/en.ts` | i18n | `errors.PRODUCT_ON_QUALITY_HOLD` |
 | `frontend/src/shared/i18n/locales/bg.ts` | i18n | `errors.PRODUCT_ON_QUALITY_HOLD` (Bulgarian translation) |
+
+### CHG-FEAT-010 — Per-Product Quality Test Requirement Mapping (Draft)
+
+| Reference | Spec / File | Role |
+|---|---|---|
+| `SDD-QUAL-001` §2.2.4 | System spec | Authoritative rewrite — replace the "all currently-Active QualityTest" Cartesian default in the consumer flow with the per-product requirement query; add MUST rule that consumers MUST NOT create an `InspectionOrder` when no matching requirements exist |
+| `SDD-QUAL-001` §7.1 | System spec | Authoritative addition — three new endpoints under `/api/v1/products/{productId}/quality-tests` (POST, DELETE, GET) with `quality-tests:update` / `quality-tests:read` permissions |
+| `SDD-QUAL-001` §7.2 | System spec | Authoritative addition — new `quality.ProductQualityTestRequirements` table documented in the schema sketch (columns, types, unique index on `(ProductId, QualityTestId)`, non-unique indexes on `ProductId` and `QualityTestId`) |
+| `SDD-QUAL-001` §8 | System spec | Reflective — new `Quality:SeedRequirementsFromExistingTests` configuration key |
+| `SDD-QUAL-001` §2.6 | System spec | Reflective — two new event types (`ProductQualityTestRequirementLinked`, `ProductQualityTestRequirementUnlinked`) on `QualityEvent.EventType` |
+| `SDD-QUAL-001` OQ-3 | System spec | Reflective — OQ-3 marked RESOLVED by CHG-FEAT-010; per-product mapping replaces Cartesian default |
+| `SDD-INV-001` | System spec | Cross-reference — `ProductId` is a cross-context foreign reference; no physical FK; validated via `IInventoryClient.GetProductByIdAsync` |
+| `CHG-ENH-005` | Sibling change spec | Error code / localization contract — four new error codes (`PRODUCT_TEST_REQUIREMENT_NOT_FOUND`, `DUPLICATE_PRODUCT_TEST_REQUIREMENT`, `QT_NOT_ACTIVE_FOR_REQUIREMENT`, `INVALID_QT_REQUIREMENT_SCOPE`) with matching i18n entries in both locales |
+| `CHG-ENH-007` | Sibling change spec | Typed-HttpClient pattern — `IInventoryClient.GetProductByIdAsync` reused for product validation at link time |
+| `CHG-FEAT-008` | Sibling change spec | Consumer idempotency pattern (`SourceEventId`) — unchanged; CHG-FEAT-010 only changes the line-population logic |
+| `SDD-AUTH-001` | System spec | Existing `quality-tests:update` and `quality-tests:read` permissions reused; no new RBAC scope introduced |
+| `src/Databases/Warehouse.Quality.DBModel/Models/ProductQualityTestRequirement.cs` | Entity (NEW) | New EF entity mapping `(ProductId, QualityTestId)` with `RequiredOn` (string column: `GoodsReceipt` \| `ProductionOutput` \| `Both`), `IsActive`, link/unlink audit columns, and `QualityTest` navigation |
+| `src/Databases/Warehouse.Quality.DBModel/QualityDbContext.cs` | DbContext (MODIFIED) | New `DbSet<ProductQualityTestRequirement>` and `ConfigureProductQualityTestRequirement` Fluent API method |
+| `src/Databases/Warehouse.Quality.DBModel/QualityDbContext.cs` `ConfigureProductQualityTestRequirement` | EF config (MODIFIED) | Fluent API mapping — table `quality.ProductQualityTestRequirements`, unique filtered index `UQ_ProductQualityTestRequirements_Product_Test_Active WHERE IsActive = 1`, non-unique indexes on `ProductId` and `QualityTestId`, FK to `QualityTests(Id)` with `ON DELETE NO ACTION` |
+| `src/Databases/Warehouse.Quality.DBModel/Migrations/20260526130308_AddProductQualityTestRequirements.cs` | Migration (NEW) | Creates table and indexes. No automatic seed — operators backfill via the admin bulk endpoint (`POST /api/v1/admin/quality-test-requirements/bulk`) |
+| `src/Interfaces/Quality/Warehouse.Quality.API/Interfaces/IProductQualityTestRequirementService.cs` | Service interface (NEW) | `LinkAsync` / `UnlinkAsync` / `ListAsync` contracts |
+| `src/Interfaces/Quality/Warehouse.Quality.API/Services/ProductQualityTestRequirementService.cs` | Service (NEW) | Link (validate product via `IInventoryClient`, validate test status Active, insert or re-activate row, publish `QualityEvent`), Unlink (soft delete + publish event), List (filtered query) |
+| `src/Interfaces/Quality/Warehouse.Quality.API/Controllers/ProductQualityTestsController.cs` | Controller (NEW) | `POST` / `DELETE` / `GET` actions under `api/v1/products/{productId}/quality-tests` |
+| `src/Interfaces/Quality/Warehouse.Quality.API/Controllers/QualityTestRequirementsAdminController.cs` | Controller (NEW) | Admin bulk endpoint `POST /api/v1/admin/quality-test-requirements/bulk` (idempotent Cartesian backfill) |
+| `src/Interfaces/Quality/Warehouse.Quality.API/Validators/LinkProductQualityTestRequestValidator.cs` | Validator (NEW) | FluentValidation for `qualityTestId > 0` and `requiredOn` membership |
+| `src/Interfaces/Quality/Warehouse.Quality.API/Validators/BulkLinkProductQualityTestsRequestValidator.cs` | Validator (NEW) | FluentValidation for non-empty `productIds` / `qualityTestIds` and `requiredOn` membership |
+| `src/Interfaces/Quality/Warehouse.Quality.API/Constants/QualityTestRequirementScope.cs` | Constants (NEW) | Trigger-scope string constants (`GoodsReceipt`, `ProductionOutput`, `Both`) plus `IsValid(string?)` helper |
+| `src/Interfaces/Quality/Warehouse.Quality.API/Constants/QualityEventTypes.cs` | Constants (MODIFIED) | New: `RequirementLinked = "ProductQualityTestRequirementLinked"`, `RequirementUnlinked = "ProductQualityTestRequirementUnlinked"` |
+| `src/Interfaces/Quality/Warehouse.Quality.API/Constants/QualityEntityTypes.cs` | Constants (MODIFIED) | New: `ProductQualityTestRequirement = "ProductQualityTestRequirement"` |
+| `src/Interfaces/Quality/Warehouse.Quality.API/Consumers/GoodsReceiptCompletedEventConsumer.cs` | Consumer (MODIFIED) | `BuildInitialLinesAsync` replaces the unfiltered `QualityTests WHERE Status=Active` query with a join against `ProductQualityTestRequirements`; removes `// TODO(OQ-3)` comment; short-circuits when zero requirements match across all inspectable lines (no InspectionOrder created) |
+| `src/Interfaces/Quality/Warehouse.Quality.API/Consumers/ProductionOutputEventConsumer.cs` | Consumer (MODIFIED) | Same predicate change as above for `ProductionOutput` scope; short-circuits when zero requirements match for the produced product (no InspectionOrder created); removes `// TODO(OQ-3)` comment |
+| `src/Warehouse.ServiceModel/DTOs/Quality/ProductQualityTestRequirementDto.cs` | DTO (NEW) | Response shape: `{ id, productId, qualityTestId, qualityTestCode, qualityTestName, qualityTestStatus, requiredOn, isActive, createdAtUtc, deactivatedAtUtc }` |
+| `src/Warehouse.ServiceModel/Requests/Quality/LinkProductQualityTestRequest.cs` | Request (NEW) | `{ qualityTestId: int, requiredOn: "GoodsReceipt" \| "ProductionOutput" \| "Both" }` |
+| `src/Warehouse.ServiceModel/Requests/Quality/BulkLinkProductQualityTestsRequest.cs` | Request (NEW) | `{ productIds: int[], qualityTestIds: int[], requiredOn: ... }` for the admin bulk endpoint |
+| `src/Warehouse.Mapping/Profiles/Quality/QualityMappingProfile.cs` | Mapping (MODIFIED) | `CreateMap<ProductQualityTestRequirement, ProductQualityTestRequirementDto>()` with member resolution for `QualityTestCode` and `QualityTestName` from the navigation property |
+| `src/Warehouse.Common/ErrorCodes/QualityErrorCodes.cs` | Constants (MODIFIED) | New: `QtNotActiveForRequirement`, `DuplicateProductTestRequirement`, `ProductTestRequirementNotFound`, `InvalidQtRequirementScope` |
+| `src/Warehouse.Common/Models/ResultT.cs` | Models (MODIFIED) | New overload `Result<T>.Success(value, statusCode)` enabling controllers to disambiguate 201-Created from 200-OK on the re-activation path |
+| `frontend/src/shared/i18n/locales/en.ts` | i18n | New entries `errors.PRODUCT_QT_REQUIREMENT_NOT_FOUND`, `errors.DUPLICATE_PRODUCT_QT_REQUIREMENT`, `errors.QT_NOT_ACTIVE_FOR_REQUIREMENT`, `errors.INVALID_REQUIRED_ON_SCOPE` |
+| `frontend/src/shared/i18n/locales/bg.ts` | i18n | Bulgarian translations of the same four error keys |

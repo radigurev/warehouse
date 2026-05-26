@@ -204,6 +204,32 @@ public abstract class QualityTestBase
     }
 
     /// <summary>
+    /// Seeds an active <see cref="ProductQualityTestRequirement"/> mapping linking the
+    /// supplied product to the supplied quality test (CHG-FEAT-010). Used by consumer
+    /// tests to make the per-product requirements join return at least one row so the
+    /// new short-circuit (B26 / B27) does not suppress the inspection order.
+    /// </summary>
+    protected async Task<ProductQualityTestRequirement> SeedProductTestRequirementAsync(
+        int productId,
+        int qualityTestId,
+        string requiredOn = QualityTestRequirementScope.Both,
+        bool isActive = true)
+    {
+        ProductQualityTestRequirement row = new()
+        {
+            ProductId = productId,
+            QualityTestId = qualityTestId,
+            RequiredOn = requiredOn,
+            IsActive = isActive,
+            CreatedAtUtc = DateTime.UtcNow,
+            CreatedByUserId = 1
+        };
+        Context.ProductQualityTestRequirements.Add(row);
+        await Context.SaveChangesAsync(CancellationToken.None).ConfigureAwait(false);
+        return row;
+    }
+
+    /// <summary>
     /// Returns a syntactically valid acceptance-criteria payload for the supplied kind.
     /// </summary>
     protected static string DefaultCriteriaFor(string measurementKind)

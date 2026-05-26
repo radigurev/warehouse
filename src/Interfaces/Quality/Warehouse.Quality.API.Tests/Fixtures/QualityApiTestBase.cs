@@ -220,6 +220,34 @@ public abstract class QualityApiTestBase
     }
 
     /// <summary>
+    /// Seeds an active <see cref="ProductQualityTestRequirement"/> row linking the supplied
+    /// product to the supplied quality test (CHG-FEAT-010). Used by integration tests to
+    /// satisfy the consumer's per-product requirements join.
+    /// </summary>
+    protected async Task<ProductQualityTestRequirement> SeedProductTestRequirementAsync(
+        int productId,
+        int qualityTestId,
+        string requiredOn = QualityTestRequirementScope.Both,
+        bool isActive = true)
+    {
+        return await ReadDbContextAsync(async ctx =>
+        {
+            ProductQualityTestRequirement row = new()
+            {
+                ProductId = productId,
+                QualityTestId = qualityTestId,
+                RequiredOn = requiredOn,
+                IsActive = isActive,
+                CreatedAtUtc = DateTime.UtcNow,
+                CreatedByUserId = 1
+            };
+            ctx.ProductQualityTestRequirements.Add(row);
+            await ctx.SaveChangesAsync(CancellationToken.None).ConfigureAwait(false);
+            return row;
+        });
+    }
+
+    /// <summary>
     /// Creates a Draft inspection order via the API and returns the deserialized DTO.
     /// </summary>
     protected async Task<InspectionOrderDetailDto> CreateDraftInspectionOrderAsync(HttpClient client, int warehouseId = 1)

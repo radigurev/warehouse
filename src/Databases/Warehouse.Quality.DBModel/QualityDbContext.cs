@@ -33,6 +33,9 @@ public sealed class QualityDbContext : DbContext
     /// <summary>Gets or sets the QualityEvents DbSet.</summary>
     public DbSet<QualityEvent> QualityEvents { get; set; } = null!;
 
+    /// <summary>Gets or sets the ProductQualityTestRequirements DbSet (CHG-FEAT-010).</summary>
+    public DbSet<ProductQualityTestRequirement> ProductQualityTestRequirements { get; set; } = null!;
+
     /// <summary>
     /// Configures entity defaults, indexes, and relationships via Fluent API.
     /// </summary>
@@ -46,6 +49,7 @@ public sealed class QualityDbContext : DbContext
         ConfigureTestExecution(modelBuilder);
         ConfigureQualityHold(modelBuilder);
         ConfigureQualityEvent(modelBuilder);
+        ConfigureProductQualityTestRequirement(modelBuilder);
     }
 
     /// <summary>
@@ -267,6 +271,43 @@ public sealed class QualityDbContext : DbContext
             e.HasIndex(p => p.CorrelationId)
                 .HasDatabaseName("IX_QualityEvents_CorrelationId")
                 .HasFilter("[CorrelationId] IS NOT NULL");
+        });
+    }
+
+    /// <summary>
+    /// Configures the <see cref="ProductQualityTestRequirement"/> entity mapping,
+    /// constraints, and indexes per CHG-FEAT-010.
+    /// </summary>
+    private static void ConfigureProductQualityTestRequirement(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<ProductQualityTestRequirement>(e =>
+        {
+            e.ToTable("ProductQualityTestRequirements", "quality");
+            e.HasKey(p => p.Id).HasName("PK_ProductQualityTestRequirements");
+            e.Property(p => p.Id).UseIdentityColumn();
+
+            e.Property(p => p.ProductId).IsRequired();
+            e.Property(p => p.QualityTestId).IsRequired();
+            e.Property(p => p.RequiredOn).IsRequired().HasMaxLength(20).HasColumnType("nvarchar(20)");
+            e.Property(p => p.IsActive).IsRequired().HasDefaultValue(true);
+            e.Property(p => p.CreatedAtUtc).IsRequired().HasColumnType("datetime2(7)").HasDefaultValueSql("SYSUTCDATETIME()");
+            e.Property(p => p.CreatedByUserId).IsRequired();
+            e.Property(p => p.DeactivatedAtUtc).HasColumnType("datetime2(7)");
+            e.Property(p => p.DeactivatedByUserId);
+
+            e.HasOne(p => p.QualityTest)
+                .WithMany()
+                .HasForeignKey(p => p.QualityTestId)
+                .OnDelete(DeleteBehavior.NoAction);
+
+            e.HasIndex(p => new { p.ProductId, p.QualityTestId })
+                .IsUnique()
+                .HasDatabaseName("UQ_ProductQualityTestRequirements_Product_Test_Active")
+                .HasFilter("[IsActive] = 1");
+            e.HasIndex(p => p.ProductId)
+                .HasDatabaseName("IX_ProductQualityTestRequirements_ProductId");
+            e.HasIndex(p => p.QualityTestId)
+                .HasDatabaseName("IX_ProductQualityTestRequirements_QualityTestId");
         });
     }
 }

@@ -57,6 +57,13 @@ public sealed class Result<T>
     public static Result<T> Success(T value) => new(true, value, null, null, null, null);
 
     /// <summary>
+    /// Creates a successful result with the specified value and an explicit suggested
+    /// HTTP status code (e.g. 200 vs 201). Callers MAY rely on
+    /// <see cref="StatusCode"/> to disambiguate success codes when 201/200 routing matters.
+    /// </summary>
+    public static Result<T> Success(T value, int statusCode) => new(true, value, null, null, statusCode, null);
+
+    /// <summary>
     /// Creates a failed result with the specified error details.
     /// </summary>
     public static Result<T> Failure(string errorCode, string errorMessage, int statusCode)

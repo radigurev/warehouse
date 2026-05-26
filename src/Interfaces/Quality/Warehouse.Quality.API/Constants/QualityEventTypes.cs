@@ -52,4 +52,10 @@ public static class QualityEventTypes
 
     /// <summary>A quality hold was released.</summary>
     public const string QualityHoldReleased = "QualityHoldReleased";
+
+    /// <summary>A product-to-quality-test requirement was linked (CHG-FEAT-010).</summary>
+    public const string RequirementLinked = "ProductQualityTestRequirementLinked";
+
+    /// <summary>A product-to-quality-test requirement was unlinked (soft-deleted) (CHG-FEAT-010).</summary>
+    public const string RequirementUnlinked = "ProductQualityTestRequirementUnlinked";
 }

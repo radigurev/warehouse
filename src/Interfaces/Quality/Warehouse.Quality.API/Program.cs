@@ -112,6 +112,7 @@ static void ConfigureApplicationServices(IServiceCollection services)
     services.AddScoped<IInspectionOrderService, InspectionOrderService>();
     services.AddScoped<ITestExecutionService, TestExecutionService>();
     services.AddScoped<IQualityHoldService, QualityHoldService>();
+    services.AddScoped<IProductQualityTestRequirementService, ProductQualityTestRequirementService>();
 }
 
 static async Task EnsureQualitySchemaAsync(WebApplication app)

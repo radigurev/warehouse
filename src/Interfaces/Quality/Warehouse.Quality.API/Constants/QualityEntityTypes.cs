@@ -19,4 +19,7 @@ public static class QualityEntityTypes
 
     /// <summary>QualityHold entity.</summary>
     public const string QualityHold = "QualityHold";
+
+    /// <summary>ProductQualityTestRequirement entity (CHG-FEAT-010).</summary>
+    public const string ProductQualityTestRequirement = "ProductQualityTestRequirement";
 }

@@ -228,6 +228,61 @@ namespace Warehouse.Quality.DBModel.Migrations
                     b.ToTable("InspectionOrders", "quality");
                 });
 
+            modelBuilder.Entity("Warehouse.Quality.DBModel.Models.ProductQualityTestRequirement", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime2(7)")
+                        .HasDefaultValueSql("SYSUTCDATETIME()");
+
+                    b.Property<int>("CreatedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("DeactivatedAtUtc")
+                        .HasColumnType("datetime2(7)");
+
+                    b.Property<int?>("DeactivatedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsActive")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true);
+
+                    b.Property<int>("ProductId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("QualityTestId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("RequiredOn")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.HasKey("Id")
+                        .HasName("PK_ProductQualityTestRequirements");
+
+                    b.HasIndex("ProductId")
+                        .HasDatabaseName("IX_ProductQualityTestRequirements_ProductId");
+
+                    b.HasIndex("QualityTestId")
+                        .HasDatabaseName("IX_ProductQualityTestRequirements_QualityTestId");
+
+                    b.HasIndex("ProductId", "QualityTestId")
+                        .IsUnique()
+                        .HasDatabaseName("UQ_ProductQualityTestRequirements_Product_Test_Active")
+                        .HasFilter("[IsActive] = 1");
+
+                    b.ToTable("ProductQualityTestRequirements", "quality");
+                });
+
             modelBuilder.Entity("Warehouse.Quality.DBModel.Models.QualityEvent", b =>
                 {
                     b.Property<int>("Id")
@@ -527,6 +582,17 @@ namespace Warehouse.Quality.DBModel.Migrations
                         .IsRequired();
 
                     b.Navigation("InspectionOrder");
+                });
+
+            modelBuilder.Entity("Warehouse.Quality.DBModel.Models.ProductQualityTestRequirement", b =>
+                {
+                    b.HasOne("Warehouse.Quality.DBModel.Models.QualityTest", "QualityTest")
+                        .WithMany()
+                        .HasForeignKey("QualityTestId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.Navigation("QualityTest");
                 });
 
             modelBuilder.Entity("Warehouse.Quality.DBModel.Models.TestExecution", b =>

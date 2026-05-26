@@ -73,6 +73,14 @@ public sealed class GoodsReceiptCompletedEventConsumer : IConsumer<GoodsReceiptC
         IReadOnlyList<AddInspectionLineRequest> initialLines = await BuildInitialLinesAsync(
             inspectableLines, evt.LocationId, context.CancellationToken).ConfigureAwait(false);
 
+        if (initialLines.Count == 0)
+        {
+            _logger.LogInformation(
+                "No active quality-test requirements for any inspectable line on GoodsReceipt {GoodsReceiptNumber}; skipping inspection order.",
+                evt.GoodsReceiptNumber);
+            return;
+        }
+
         bool autoStart = _configuration.GetValue("Quality:AutoStartConsumerOrders", true);
         Result<InspectionOrderDetailDto> result = await _orderService.CreateFromConsumerAsync(
             orderRequest, sourceEventId, initialLines, autoStart, userId: evt.ReceivedByUserId, context.CancellationToken).ConfigureAwait(false);
@@ -126,30 +134,31 @@ public sealed class GoodsReceiptCompletedEventConsumer : IConsumer<GoodsReceiptC
     }
 
     /// <summary>
-    /// Builds the initial inspection-line payload by associating each inspectable receipt line with
-    /// the set of currently-active quality tests (per OQ-3 — v1 uses an unfiltered association;
-    /// a TODO is logged when the active-test set is empty).
+    /// Builds the initial inspection-line payload by joining each inspectable receipt
+    /// line against <c>ProductQualityTestRequirements</c> (active + scope matches
+    /// <c>GoodsReceipt</c> or <c>Both</c>) to <c>QualityTests</c> (<c>Status == Active</c>).
+    /// Lines whose product has zero matching requirements are skipped silently; the
+    /// caller decides whether to short-circuit the whole order when the result is empty.
+    /// Per CHG-FEAT-010 B22/B24/B25/B27.
     /// </summary>
     private async Task<IReadOnlyList<AddInspectionLineRequest>> BuildInitialLinesAsync(
         IReadOnlyList<GoodsReceiptCompletedLine> inspectableLines,
         int? locationId,
         CancellationToken cancellationToken)
     {
-        // TODO(OQ-3): replace blanket active-test association with a per-product mapping once defined.
-        IReadOnlyList<int> activeTestIds = await _db.QualityTests
-            .Where(t => t.Status == QualityTestStatus.Active)
-            .Select(t => t.Id)
-            .ToListAsync(cancellationToken).ConfigureAwait(false);
-
-        if (activeTestIds.Count == 0)
-        {
-            _logger.LogWarning("No Active QualityTest definitions exist; goods-receipt-driven inspection order will have no lines.");
-        }
-
         List<AddInspectionLineRequest> initial = new();
         foreach (GoodsReceiptCompletedLine line in inspectableLines)
         {
-            foreach (int testId in activeTestIds)
+            List<int> matchedTestIds = await _db.ProductQualityTestRequirements
+                .Where(r => r.ProductId == line.ProductId
+                    && r.IsActive
+                    && (r.RequiredOn == QualityTestRequirementScope.GoodsReceipt
+                        || r.RequiredOn == QualityTestRequirementScope.Both)
+                    && r.QualityTest.Status == QualityTestStatus.Active)
+                .Select(r => r.QualityTestId)
+                .ToListAsync(cancellationToken).ConfigureAwait(false);
+
+            foreach (int testId in matchedTestIds)
             {
                 initial.Add(new AddInspectionLineRequest
                 {

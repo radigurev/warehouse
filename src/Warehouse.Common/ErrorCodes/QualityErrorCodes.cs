@@ -135,4 +135,31 @@ public static class QualityErrorCodes
 
     /// <summary>Quantity must be greater than or equal to 0.</summary>
     public const string InvalidQuantity = "INVALID_QUANTITY";
+
+    // ===== Per-Product Quality Test Requirement (CHG-FEAT-010) =====
+
+    /// <summary>
+    /// The supplied quality test is not in <c>Active</c> status and cannot be linked
+    /// as a product requirement (only Active tests may be required). Per CHG-FEAT-010 B4/B29/B30.
+    /// </summary>
+    public const string QtNotActiveForRequirement = "QT_NOT_ACTIVE_FOR_REQUIREMENT";
+
+    /// <summary>
+    /// A requirement linking the supplied product and quality test already exists with
+    /// <c>IsActive = true</c>; operators MUST unlink first to change the scope.
+    /// Per CHG-FEAT-010 B6.
+    /// </summary>
+    public const string DuplicateProductTestRequirement = "DUPLICATE_PRODUCT_TEST_REQUIREMENT";
+
+    /// <summary>
+    /// No active requirement was found for the supplied (product, quality test) pair on
+    /// an unlink request. Per CHG-FEAT-010 B11/B35.
+    /// </summary>
+    public const string ProductTestRequirementNotFound = "PRODUCT_TEST_REQUIREMENT_NOT_FOUND";
+
+    /// <summary>
+    /// The supplied <c>requiredOn</c> scope is not one of the permitted values
+    /// (<c>GoodsReceipt</c>, <c>ProductionOutput</c>, <c>Both</c>). Per CHG-FEAT-010 V3/V10.
+    /// </summary>
+    public const string InvalidQtRequirementScope = "INVALID_QT_REQUIREMENT_SCOPE";
 }

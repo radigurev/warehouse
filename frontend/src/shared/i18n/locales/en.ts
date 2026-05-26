@@ -949,6 +949,10 @@ export default {
     INVALID_QUANTITY: 'Quantity must be 0 or greater.',
     INVALID_NOTES: 'Notes must be 2000 characters or fewer.',
     INVALID_BATCH: 'The selected batch does not exist or does not belong to the chosen product.',
+    QT_NOT_ACTIVE_FOR_REQUIREMENT: 'The selected quality test is not active. Only active tests can be required for a product.',
+    DUPLICATE_PRODUCT_TEST_REQUIREMENT: 'This quality test is already required for the selected product. Unlink first to change the scope.',
+    PRODUCT_TEST_REQUIREMENT_NOT_FOUND: 'No active quality test requirement was found for this product and test.',
+    INVALID_QT_REQUIREMENT_SCOPE: 'The scope must be one of: Goods Receipt, Production Output, Both.',
   },
   purchaseOrders: {
     create: 'Create Purchase Order',
