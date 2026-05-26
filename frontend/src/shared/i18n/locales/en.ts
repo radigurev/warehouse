@@ -948,6 +948,7 @@ export default {
     INVALID_RELEASE_REASON: 'Release reason must be 500 characters or fewer.',
     INVALID_QUANTITY: 'Quantity must be 0 or greater.',
     INVALID_NOTES: 'Notes must be 2000 characters or fewer.',
+    INVALID_BATCH: 'The selected batch does not exist or does not belong to the chosen product.',
   },
   purchaseOrders: {
     create: 'Create Purchase Order',

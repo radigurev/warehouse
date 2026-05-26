@@ -66,6 +66,14 @@ public sealed class QualityHoldServiceTests : QualityTestBase
                     Id = id, Code = $"L-{id}", Name = "L", WarehouseId = 1, WarehouseName = "WH",
                     LocationType = "Bin", CreatedAtUtc = DateTime.UtcNow
                 }));
+        _mockInventoryClient
+            .Setup(c => c.GetBatchByIdAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((int id, CancellationToken _) =>
+                Result<BatchDto>.Success(new BatchDto
+                {
+                    Id = id, BatchNumber = $"B-{id}", ProductId = 101, ProductName = "P",
+                    IsActive = true, CreatedAtUtc = DateTime.UtcNow
+                }));
     }
 
     private static PlaceQualityHoldRequest BuildPlaceRequest(
@@ -131,11 +139,47 @@ public sealed class QualityHoldServiceTests : QualityTestBase
     }
 
     [Test]
-    [Ignore("Reason: QualityHoldService does NOT validate the batch via IInventoryClient (no GetBatchByIdAsync method exists; OQ-1 deferred). Drift from SDD-QUAL-001 §2.4.1 / V34; flagged for Phase 4 validator.")]
     public async Task Place_InvalidBatch_ReturnsInvalidBatch()
     {
-        // Arrange — Covers SDD-QUAL-001 §2.4.1 / V34.
-        await Task.CompletedTask;
+        // Arrange — Covers SDD-QUAL-001 §2.4.1 / V34 (resolved via IInventoryClient.GetBatchByIdAsync OQ-1 follow-up).
+        _mockInventoryClient
+            .Setup(c => c.GetBatchByIdAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Result<BatchDto>.Failure(QualityErrorCodes.InvalidBatch, "Batch not found", 400));
+
+        // Act
+        Result<QualityHoldDto> result = await _sut.PlaceAsync(BuildPlaceRequest(), userId: 1, CancellationToken.None);
+
+        // Assert
+        using (new FluentAssertions.Execution.AssertionScope())
+        {
+            result.IsSuccess.Should().BeFalse();
+            result.ErrorCode.Should().Be(QualityErrorCodes.InvalidBatch);
+            result.StatusCode.Should().Be(400);
+        }
+    }
+
+    [Test]
+    public async Task Place_BatchBelongsToDifferentProduct_ReturnsInvalidBatch()
+    {
+        // Arrange — Covers SDD-QUAL-001 §2.4.1 / V34 (batch must belong to product).
+        _mockInventoryClient
+            .Setup(c => c.GetBatchByIdAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((int id, CancellationToken _) =>
+                Result<BatchDto>.Success(new BatchDto
+                {
+                    Id = id, BatchNumber = $"B-{id}", ProductId = 999, ProductName = "Different",
+                    IsActive = true, CreatedAtUtc = DateTime.UtcNow
+                }));
+
+        // Act
+        Result<QualityHoldDto> result = await _sut.PlaceAsync(BuildPlaceRequest(productId: 101), userId: 1, CancellationToken.None);
+
+        // Assert
+        using (new FluentAssertions.Execution.AssertionScope())
+        {
+            result.IsSuccess.Should().BeFalse();
+            result.ErrorCode.Should().Be(QualityErrorCodes.InvalidBatch);
+        }
     }
 
     [Test]

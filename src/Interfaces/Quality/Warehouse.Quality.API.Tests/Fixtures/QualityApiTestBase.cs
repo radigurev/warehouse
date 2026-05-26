@@ -264,6 +264,21 @@ public abstract class QualityApiTestBase
                     LocationType = "Bin",
                     CreatedAtUtc = DateTime.UtcNow
                 }));
+
+        _inventoryMock
+            .Setup(c => c.GetBatchByIdAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((int id, CancellationToken _) =>
+                Result<BatchDto>.Success(new BatchDto
+                {
+                    Id = id,
+                    BatchNumber = $"BATCH-{id}",
+                    ProductId = 101,
+                    ProductName = "Stub Product",
+                    ExpiryDate = null,
+                    Notes = null,
+                    IsActive = true,
+                    CreatedAtUtc = DateTime.UtcNow
+                }));
     }
 
     /// <summary>

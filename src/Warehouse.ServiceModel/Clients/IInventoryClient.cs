@@ -49,4 +49,11 @@ public interface IInventoryClient
     /// <c>SERVICE_UNAVAILABLE</c> on transient/auth/Polly-exhausted failures.
     /// </summary>
     Task<Result<StorageLocationDto>> GetLocationByIdAsync(int id, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Resolves a batch by identifier via <c>GET /api/v1/batches/{id}</c> on Inventory.API.
+    /// Returns <see cref="Result{T}.Failure"/> with <c>BATCH_NOT_FOUND</c> on 404 and
+    /// <c>SERVICE_UNAVAILABLE</c> on transient/auth/Polly-exhausted failures.
+    /// </summary>
+    Task<Result<BatchDto>> GetBatchByIdAsync(int id, CancellationToken cancellationToken);
 }

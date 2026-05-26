@@ -52,6 +52,12 @@ public sealed class QualityHoldService : BaseQualityEntityService, IQualityHoldS
         if (!productResult.IsSuccess)
             return Result<QualityHoldDto>.Failure(productResult.ErrorCode!, productResult.ErrorMessage!, productResult.StatusCode!.Value);
 
+        Result<BatchDto> batchResult = await _inventoryClient.GetBatchByIdAsync(request.BatchId, cancellationToken).ConfigureAwait(false);
+        if (!batchResult.IsSuccess)
+            return Result<QualityHoldDto>.Failure(QualityErrorCodes.InvalidBatch, $"Batch {request.BatchId} does not exist.", 400);
+        if (batchResult.Value!.ProductId != request.ProductId)
+            return Result<QualityHoldDto>.Failure(QualityErrorCodes.InvalidBatch, $"Batch {request.BatchId} does not belong to product {request.ProductId}.", 400);
+
         if (request.LocationId.HasValue)
         {
             Result<StorageLocationDto> locationResult = await _inventoryClient.GetLocationByIdAsync(request.LocationId.Value, cancellationToken).ConfigureAwait(false);

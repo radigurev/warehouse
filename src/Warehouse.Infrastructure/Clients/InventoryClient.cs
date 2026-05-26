@@ -71,6 +71,15 @@ public sealed class InventoryClient : IInventoryClient
             cancellationToken);
 
     /// <inheritdoc />
+    public Task<Result<BatchDto>> GetBatchByIdAsync(int id, CancellationToken cancellationToken)
+        => GetEntityAsync<BatchDto>(
+            $"api/v1/batches/{id}",
+            notFoundErrorCode: InventoryErrorCodes.BatchNotFound,
+            notFoundStatusCode: (int)HttpStatusCode.NotFound,
+            notFoundMessage: $"Batch {id} does not exist.",
+            cancellationToken);
+
+    /// <inheritdoc />
     public async Task<Result<StockAvailabilityResponse>> GetAvailableStockAsync(
         int warehouseId,
         int productId,

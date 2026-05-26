@@ -90,6 +90,14 @@ public sealed class InspectionOrderServiceTests : QualityTestBase
                     LocationType = "Bin",
                     CreatedAtUtc = DateTime.UtcNow
                 }));
+        _mockInventoryClient
+            .Setup(c => c.GetBatchByIdAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((int id, CancellationToken _) =>
+                Result<BatchDto>.Success(new BatchDto
+                {
+                    Id = id, BatchNumber = $"B-{id}", ProductId = 1, ProductName = "Stub Product",
+                    IsActive = true, CreatedAtUtc = DateTime.UtcNow
+                }));
     }
 
     [Test]

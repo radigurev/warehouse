@@ -212,6 +212,15 @@ public sealed class InspectionOrderService : BaseQualityEntityService, IInspecti
         if (productResult.Value!.RequiresBatchTracking && !request.BatchId.HasValue)
             return Result<InspectionLineDto>.Failure(QualityErrorCodes.BatchRequired, "A batch ID is required for products with batch tracking enabled.", 400);
 
+        if (request.BatchId.HasValue)
+        {
+            Result<BatchDto> batchResult = await _inventoryClient.GetBatchByIdAsync(request.BatchId.Value, cancellationToken).ConfigureAwait(false);
+            if (!batchResult.IsSuccess)
+                return Result<InspectionLineDto>.Failure(QualityErrorCodes.InvalidBatch, $"Batch {request.BatchId.Value} does not exist.", 400);
+            if (batchResult.Value!.ProductId != request.ProductId)
+                return Result<InspectionLineDto>.Failure(QualityErrorCodes.InvalidBatch, $"Batch {request.BatchId.Value} does not belong to product {request.ProductId}.", 400);
+        }
+
         if (request.LocationId.HasValue)
         {
             Result<StorageLocationDto> locationResult = await _inventoryClient.GetLocationByIdAsync(request.LocationId.Value, cancellationToken).ConfigureAwait(false);
