@@ -1,12 +1,12 @@
 # Warehouse Microservices Plan — ISA-95 Aligned
 
 > Created: 2026-04-02
-> Updated: 2026-05-22
+> Updated: 2026-05-26
 > Type: Greenfield — .NET 8 Microservices + Vue.js Frontend (Monorepo)
 > Database: Single source of truth (SQL Server)
 > Standard: ISA-95 / IEC 62264
-> External integrations: ERP (planned, ISA-95 Part 4)
-> Status: Phase 1 Complete, Phase 1.5 Complete, Phase 2 Complete, Phase 2.5 Complete
+> External integrations: Finance (separate project, ISA-95 Level 4 — see §Phase 4 / §10); ERP (planned, ISA-95 Part 4)
+> Status: Phase 1 Complete, Phase 1.5 Complete, Phase 2 Complete, Phase 2.5 Complete, Phase 3 Complete (Production + Quality shipped)
 
 ---
 
@@ -18,7 +18,7 @@ This plan structures the WMS according to **ISA-95 (IEC 62264)**, the internatio
 
 | Level | Description | WMS Services |
 |---|---|---|
-| **Level 4** | Business Planning & Logistics | Finance, Planning |
+| **Level 4** | Business Planning & Logistics | Planning (in scope of this plan); **Finance — external separate project, not part of this Warehouse solution (see §10 Phase 4)** |
 | **Level 3** | Manufacturing Operations Management | Auth, Customers, Inventory, Purchasing, Fulfillment, Production, Quality |
 | Level 2 | Monitoring & Supervisory Control | Barcode/IoT integration (future, within Fulfillment/Purchasing) |
 | Level 1–0 | Physical Process | Out of scope |
@@ -32,11 +32,11 @@ The original 9-service plan (2026-04-02) was restructured to comply with ISA-95 
 | Orders | Mixed 3 domains: Fulfillment + Procurement + Planning | Split into **Purchasing**, **Fulfillment**, and **Planning** |
 | Manufacturing | Mixed 2 domains: Production + Quality | Split into **Production** and **Quality** |
 | Shipping | Subset of Fulfillment Operations | Absorbed into **Fulfillment** |
-| Finance | Correctly scoped but reclassified | Reclassified as **Level 4** |
+| Finance | Correctly scoped but reclassified | Reclassified as **Level 4**, then (2026-05-26) extracted to a **separate external project** — not implemented inside this solution |
 | Auth, Customers, Inventory | Clean single-domain mapping | **Unchanged** |
 | Reporting, Admin | Cross-cutting, not ISA-95 domains | **Unchanged** |
 
-**Result: 9 services → 11 services**, each with a clean single-domain boundary.
+**Result: 9 services → 10 services in scope** (each with a clean single-domain boundary), **plus Finance as an external integrated system**.
 
 ---
 
@@ -486,27 +486,45 @@ Extension method: `AddWarehouseHttpClient<TClient, TImpl>(baseAddress)` in `Ware
 
 ### Phase 4 — Business Planning (Level 4)
 
-#### 10. Warehouse.Finance.API — Financial Management
-**ISA-95 Level:** Level 4 — Business Planning & Logistics
-**Schema:** `finance`
-**Port:** 5010
-**Depends on:** Auth, Customers, Purchasing, Fulfillment
-**Priority:** P2
+#### 10. Finance — External system (NOT part of the Warehouse solution)
 
-| Feature | Description |
+**Architecture decision (2026-05-26):** Finance is implemented as a **separate project** in its own repository, not as a microservice inside this Warehouse solution. Warehouse is a Level-2/3 operations platform (Inventory, Purchasing, Fulfillment, Production, Quality, supporting infrastructure). Finance is Level-4 Business Planning & Logistics and has fundamentally different concerns — double-entry bookkeeping, multi-currency, period-end close, tax/regulatory reporting, audit trails — that should not be co-located with operations code.
+
+**Rationale:**
+- ISA-95 Part 1 explicitly separates Level 4 from Level 3; the standard's Part 4 information-exchange patterns describe the boundary between operations and business planning.
+- Different stakeholders (accounting/audit/tax) and different release cadence than operations.
+- Finance may be replaced with a commercial system (SAP Finance, NetSuite, QuickBooks integration) or kept as a custom product — keeping it out of this solution preserves that optionality.
+- Avoids polluting operational microservices with Level-4 vocabulary (chart of accounts, journals, posting periods, currency revaluation, etc.) and dependencies (accounting-grade decimal arithmetic libraries, tax engines).
+
+**Integration boundary (to be specified in a future SDD):**
+
+Finance consumes Warehouse via the existing MassTransit event mesh and the Gateway REST surface (read-only):
+
+| Warehouse outbound (Finance consumes) | Used for |
 |---|---|
-| **Invoicing** | Generate invoices from fulfilled orders and received POs |
-| Invoice types | Sales, purchase, proforma, credit notes, customs |
-| Invoice email & export | Send by email; export to accounting (CSV/XML) |
-| **Payments** | Record and manage payments; match to invoices |
-| Payment import | Import from bank files (XML/CSV) |
-| Outstanding debts | Debtors/creditors tracking and aging |
-| **Billing** | Rule definitions, price lists, discount rules |
-| Monthly fees | Recurring fee calculation |
-| Billing procedures | Sequential billing generation |
-| **Prepayments & vouchers** | Prepaid balances, voucher creation and redemption |
+| `GoodsReceiptCompletedEvent` (Purchasing) | Generate purchase invoice from received goods |
+| `ShipmentCompletedEvent` / `SalesOrderShippedEvent` (Fulfillment) | Generate sales invoice / customs documents |
+| `CustomerReturnCompletedEvent` (Fulfillment) | Generate credit notes |
+| `SupplierReturnShippedEvent` (Purchasing) | Generate debit notes / supplier credit notes |
+| `ProductionOrderCompletedEvent` (Production) | COGS calculation feed |
+| `StockMovementRecordedEvent` (Inventory) | Inventory valuation snapshots |
+| `GET /api/v1/customers/{id}` | Resolve billing address, payment terms |
+| `GET /api/v1/products/{id}` | Resolve catalog price, tax category |
+| `GET /api/v1/sales-orders/{id}` / `GET /api/v1/purchase-orders/{id}` | Pull line-level detail at invoice generation |
 
-**ISA-95 note:** Finance is a Level 4 concern. It consumes data from Level 3 operations (fulfilled orders, received goods) but does not directly participate in operations execution. ISA-95 Part 4 information exchange patterns apply when integrating with external ERP/accounting systems.
+| Warehouse inbound (Warehouse consumes from Finance — if needed) | Used for |
+|---|---|
+| `CustomerCreditLimitChangedEvent` (Finance) | Optional gating on SO confirmation (deferred to a future Fulfillment CHG; v1 has no Finance-side dependency) |
+| `InvoicePaidEvent` (Finance) | Optional — release deposit-held shipments. Deferred. |
+
+**Versioning:** the integration contract MUST be published as a versioned JSON-schema / NuGet package (TBD in the integration SDD) so Finance can target a stable surface. Warehouse-side changes that would break the contract MUST go through a CHG with explicit version bump.
+
+**No Warehouse-side code changes required by this decision.** The events listed above already exist or will be added when Finance defines a need. Read-only REST endpoints already exist on the gateway with JWT-protected RBAC permissions Finance will register for.
+
+**Future Warehouse-side work tied to Finance integration** (each its own CHG when scheduled):
+- Publish a stable, versioned `Warehouse.Integration.Contracts` NuGet package (event records + DTO contracts only — no implementation).
+- Document the JWT/permission model Finance uses to call read APIs.
+- Add a Finance-specific health-check / heartbeat consumer to EventLog so operators can see Finance up/down state.
 
 ---
 
@@ -583,7 +601,7 @@ Extension method: `AddWarehouseHttpClient<TClient, TImpl>(baseAddress)` in `Ware
 | 7 | **Nomenclature** | Cross-cutting (reference data) | — | 5007 | P1 | Auth | **Done** |
 | 8 | **Production** | Production Operations | L3 | 5008 | P2 | Auth, Inventory | Not started |
 | 9 | **Quality** | Quality Operations | L3 | 5009 | P2 | Auth, Inventory | Implemented |
-| 10 | **Finance** | Financial Management | L4 | 5010 | P2 | Auth, Customers, Purchasing, Fulfillment | Not started |
+| 10 | **Finance** | Financial Management | L4 | — | — | (Warehouse outbound events + read APIs only) | **External — separate project, see §10** |
 | 11 | **Planning** | Business Planning | L4 | 5011 | P3 | Auth, Inventory, Purchasing, Fulfillment, Production | Not started |
 | 12 | **Reporting** | Cross-cutting | — | 5012 | P3 | Auth, all (read) | Not started |
 | 13 | **Admin** | Cross-cutting | — | 5013 | P3 | Auth | Not started |
@@ -673,17 +691,19 @@ Warehouse/
 
 ```
     ├── Databases/
-    │   ├── Warehouse.Production.DBModel/    ← production schema (planned)
-    │   ├── Warehouse.Quality.DBModel/       ← quality schema (planned)
-    │   ├── Warehouse.Finance.DBModel/       ← finance schema (planned)
+    │   ├── Warehouse.Production.DBModel/    ← production schema (implemented)
+    │   ├── Warehouse.Quality.DBModel/       ← quality schema (implemented)
     │   └── Warehouse.Planning.DBModel/      ← planning schema (planned)
     ├── Interfaces/
-    │   ├── Production/                      ← port 5008 (planned)
-    │   ├── Quality/                         ← port 5009 (planned)
-    │   ├── Finance/                         ← port 5010 (planned)
+    │   ├── Production/                      ← port 5008 (implemented)
+    │   ├── Quality/                         ← port 5009 (implemented)
     │   ├── Planning/                        ← port 5011 (planned)
     │   ├── Reporting/                       ← port 5012 (planned)
     │   └── Admin/                           ← port 5013 (planned)
+
+    Finance is intentionally NOT in this tree — it is a separate project in its
+    own repository that integrates with Warehouse via the outbound MassTransit
+    event mesh and the Gateway REST surface. See §10 above.
 ```
 
 ---
@@ -794,7 +814,7 @@ These items should be addressed before or during Phase 2 to ensure the foundatio
 | — | Batch on Receipt | — | SDD-INV-005 | Done | Done | Validated | **Implemented** |
 | 8 | Production | Production Operations | — | — | — | — | Not started |
 | 9 | Quality | Quality Operations | — | — | — | — | Not started |
-| 10 | Finance | Financial Management | — | — | — | — | Not started |
+| 10 | Finance | Financial Management | — | — | — | — | **External — separate project (out of scope here)** |
 | 11 | Planning | Business Planning | — | — | — | — | Not started |
 | 12 | Reporting | Cross-cutting | — | — | — | — | Not started |
 | 13 | Admin | Cross-cutting | — | — | — | — | Not started |
