@@ -2,7 +2,7 @@
 
 > Last updated: 2026-05-26
 >
-> Note: Added CHG-FEAT-010 (Per-Product Quality Test Requirement Mapping — Draft) cross-references; previously added CHG-FEAT-009 (Quality Hold Enforcement in Fulfillment Pick-List Generation — Draft), CHG-ENH-008 (Consumer-Side Correlation Propagation and Negative On-Hand Warning — Draft), CHG-FEAT-008 (Inventory Consumers for Production Events — Draft), SDD-PROD-001 (Production Operations — Draft) and CHG-ENH-007 (Cross-Service Validation via Typed HttpClients) cross-references
+> Note: Phase 3 (Production + Quality) complete and all SDD-QUAL-001 open questions resolved via CHG-FEAT-008/009/010 + CHG-ENH-007/008. Finance is an external separate project (see `source/MICROSERVICES-PLAN.md` §Phase 4 §10).
 
 This document provides a bidirectional mapping between SDD specifications and source files.
 

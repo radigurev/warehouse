@@ -1,10 +1,12 @@
 # Warehouse — Spec-Driven Development (SDD) Documentation
 
-> Last updated: 2026-05-22
+> Last updated: 2026-05-26
 
 ## Documentation Structure
 
 This project uses a **two-tier documentation model** and conforms to **ISA-95 (IEC 62264)** for enterprise–operations integration. The full ISA-95 reference lives in `.claude/context/isa95.md`; the always-active cross-cutting rules summary lives in `CLAUDE.md` §0.3.
+
+**Scope:** This solution covers ISA-95 Level 3 (Manufacturing Operations Management) — Auth, Customers, Inventory, Purchasing, Fulfillment, Production, Quality + cross-cutting infrastructure. Level 4 systems (Finance, Planning) live outside this solution; Finance specifically is a separate project that integrates with Warehouse via the published MassTransit event mesh and Gateway read APIs — see `source/MICROSERVICES-PLAN.md` §Phase 4 §10 for the integration boundary.
 
 ### Tier 1 — System Specs (`SDD-*`)
 
@@ -97,6 +99,9 @@ Test classes reference spec IDs: `{TestClassName}_SDD_{DOMAIN}_{NNN}_{Descriptio
 | SDD-INV-005 | Core | Batch Creation on Goods Receipt | Part 2 Section 7 — Material Lot | Implemented |
 | SDD-PURCH-001 | Core | Procurement Operations | Part 3 — Material Receipt | Implemented |
 | SDD-FULF-001 | Core | Fulfillment Operations | Part 3 — Material Shipment | Implemented |
+| SDD-PROD-001 | Core | Production Operations | Part 3 §6.5 — Production Execution Management; Part 2 §5 — Equipment Model (Work Center) | Implemented |
+| SDD-QUAL-001 | Core | Quality Operations | Part 3 §6.6 — Quality Test Execution Management; Part 2 §7 — Material Status (Quality Hold) | Implemented |
+| SDD-UI-007 | Core | Quality Operations SPA | — | Implemented |
 | SDD-INFRA-001 | Infrastructure | Shared Infrastructure & Middleware | Cross-cutting (all parts) | Implemented |
 | SDD-INFRA-002 | Infrastructure | API Gateway | Cross-cutting | Implemented |
 | SDD-INFRA-003 | Infrastructure | Sequence Generation | Cross-cutting | Implemented |
@@ -129,7 +134,14 @@ Test classes reference spec IDs: `{TestClassName}_SDD_{DOMAIN}_{NNN}_{Descriptio
 | CHG-REFAC-012 | Frontend Navigation Strategy and Utilities | SDD-UI-001 | Implemented |
 | CHG-REFAC-013 | SOLID Principle Violation Fixes | Cross-cutting | Implemented |
 | CHG-FEAT-007 | Fulfillment Product Price Catalog | SDD-FULF-001, SDD-AUTH-001 | Implemented |
+| CHG-FEAT-008 | Inventory Consumers for Production Events (`MaterialConsumedEvent`/`ProductionOutputEvent`) — closes the SDD-PROD-001 ISA-95 Part 2 §7 Material Movement loop; introduces `SourceEventId` idempotency on `StockMovement` | SDD-INV-002, SDD-PROD-001 | Active |
+| CHG-FEAT-009 | Quality Hold Enforcement in Fulfillment Pick-List Generation — new `IQualityClient` typed HttpClient + `GET /quality-holds/active-check`; `PickListService.GenerateAsync` fails with 409 `PRODUCT_ON_QUALITY_HOLD` when any requested product has an active hold | SDD-QUAL-001, SDD-FULF-001 | Active |
+| CHG-FEAT-010 | Per-Product Quality Test Requirement Mapping — new `ProductQualityTestRequirement` entity + admin endpoints; consumers create inspections only for products with matching active requirements (replaces v1 all-Active Cartesian) | SDD-QUAL-001 | Active |
+| CHG-ENH-007 | Cross-Service Validation via Typed HttpClients — `IInventoryClient` + `ICustomerClient` + `IQualityClient` registered via `AddWarehouseHttpClient` with Polly retry/circuit/timeout and JWT forwarding | SDD-INFRA-001, SDD-FULF-001, SDD-PURCH-001, SDD-QUAL-001 | Active |
+| CHG-ENH-008 | Consumer-Side Correlation ID Propagation + Negative On-Hand Warning — scoped `IMutableCorrelationIdAccessor` + open-generic `InboundCorrelationFilter<T>` wired in `AddWarehouseMessageBus`; downstream events from consumer scopes now carry the inbound CorrelationId | SDD-INFRA-001, SDD-OBS-001, SDD-INV-002 | Active |
 | CHG-FIX-001 | Bearer token forwarding in IUserPermissionService HttpClient | SDD-AUTH-001 | Implemented |
+| CHG-FIX-002 | Sales Order Create Frontend Alignment — fixed Customer + Product dropdown pagination bugs; SO Create form aligned to backend contract | SDD-UI-005, SDD-FULF-001 | Implemented |
+| CHG-REFAC-014 | Adopt SequenceGenerator across services | SDD-INFRA-003 | Implemented |
 
 ## Status Legend
 
@@ -152,14 +164,16 @@ Test classes reference spec IDs: `{TestClassName}_SDD_{DOMAIN}_{NNN}_{Descriptio
 | `SDD-INV` | 006 |
 | `SDD-PURCH` | 002 |
 | `SDD-FULF` | 002 |
-| `SDD-UI` | 006 |
+| `SDD-PROD` | 002 |
+| `SDD-QUAL` | 002 |
+| `SDD-UI` | 008 |
 | `SDD-COMP` | 002 |
 | `SDD-INFRA` | 004 |
 | `SDD-EVTLOG` | 002 |
 | `SDD-OBS` | 002 |
 | `SDD-FILT` | 001 |
-| `CHG-FEAT` | 008 |
-| `CHG-ENH` | 007 |
-| `CHG-FIX` | 002 |
-| `CHG-REFAC` | 014 |
+| `CHG-FEAT` | 011 |
+| `CHG-ENH` | 009 |
+| `CHG-FIX` | 003 |
+| `CHG-REFAC` | 015 |
 | `CHG-DEBT` | 001 |
