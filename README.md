@@ -7,19 +7,19 @@ A WMS built with .NET 8 microservices and a Vue.js 3 SPA frontend, designed to c
 - **Backend:** .NET 8 REST API microservices (schema-per-service on shared SQL Server)
 - **Frontend:** Vue.js 3 SPA with Vuetify, TypeScript, Pinia, Vue Router, vue-i18n (EN/BG)
 - **Auth:** JWT (HMAC-SHA256) with refresh token rotation, RBAC via permissions
-- **Database:** SQL Server / LocalDB, single database, schema-per-service isolation (`auth`, `customers`, `inventory`, `purchasing`, `fulfillment`, `eventlog`, `nomenclature`)
+- **Database:** SQL Server / LocalDB, single database, schema-per-service isolation (`auth`, `customers`, `inventory`, `purchasing`, `fulfillment`, `production`, `quality`, `eventlog`, `nomenclature`)
 - **ORM:** EF Core 8 with separate DbContext per domain
 - **Validation:** FluentValidation
 - **Mapping:** AutoMapper
 - **Logging:** NLog with structured message templates
 - **API Versioning:** URL-based (`/api/v1/`)
-- **Standard:** ISA-95 / IEC 62264 (Level 3 — Inventory Operations Management)
+- **Standard:** ISA-95 / IEC 62264 (Level 3 — Manufacturing Operations Management). Level 4 (Finance, Planning) is integrated via separate projects; see `source/MICROSERVICES-PLAN.md` §Phase 4.
 
 ## Services
 
 | Service | Port | Schema | Domain (ISA-95) | Status |
 |---|---|---|---|---|
-| Gateway (YARP) | 5000 | — | Cross-cutting (47 routes) | Implemented |
+| Gateway (YARP) | 5000 | — | Cross-cutting (51+ routes) | Implemented |
 | Auth API | 5001 | `auth` | Personnel & Authorization | Implemented |
 | Customers API | 5002 | `customers` | Business Partner Management | Implemented |
 | Inventory API | 5003 | `inventory` | Inventory Operations | Implemented |
@@ -27,21 +27,25 @@ A WMS built with .NET 8 microservices and a Vue.js 3 SPA frontend, designed to c
 | Fulfillment API | 5005 | `fulfillment` | Fulfillment Operations | Implemented |
 | EventLog API | 5006 | `eventlog` | Cross-cutting (event aggregation) | Implemented |
 | Nomenclature API | 5007 | `nomenclature` | Cross-cutting (reference data) | Implemented |
+| Production API | 5008 | `production` | Production Operations | Implemented |
+| Quality API | 5009 | `quality` | Quality Operations | Implemented |
 | Frontend SPA | 3000 | — | — | Implemented |
-| Production API | 5008 | — | Production Operations | Planned |
-| Quality API | 5009 | — | Quality Operations | Planned |
+| Planning API | 5011 | `planning` | Business Planning (Level 4) | Planned |
+| Reporting API | 5012 | — | Cross-cutting (read-only dashboards) | Planned |
+| Admin API | 5013 | `admin` | Cross-cutting (system administration) | Planned |
+| **Finance** (external) | — | — | Business Planning (Level 4) | **External — separate project, not part of this solution** |
 
 ## Solution Structure
 
 ```
 Warehouse/
-├── docker-compose.infrastructure.yml        Docker Compose (15 containers)
+├── docker-compose.infrastructure.yml        Docker Compose (17 containers)
 ├── docker/                                  Docker configs (loki, grafana, nginx)
 ├── docs/                                    SDD specifications & change specs
-│   ├── core/                                Core business pipeline specs (10 specs)
+│   ├── core/                                Core business pipeline specs (12 specs incl. SDD-PROD-001, SDD-QUAL-001, SDD-UI-007)
 │   ├── domain/                              Domain capability specs (4 specs)
 │   ├── infrastructure/                      Cross-cutting concern specs (7 specs)
-│   └── changes/                             Change specs (20 specs)
+│   └── changes/                             Change specs (24+ specs through CHG-FEAT-010)
 ├── frontend/                                Vue.js 3 SPA
 │   └── src/
 │       ├── app/                             App shell (main.ts, router)
@@ -55,13 +59,15 @@ Warehouse/
     │   ├── Warehouse.Inventory.DBModel/     Inventory EF Core entities & migrations
     │   ├── Warehouse.Purchasing.DBModel/    Purchasing EF Core entities & migrations
     │   ├── Warehouse.Fulfillment.DBModel/   Fulfillment EF Core entities & migrations
+    │   ├── Warehouse.Production.DBModel/    Production EF Core entities & migrations
+    │   ├── Warehouse.Quality.DBModel/       Quality EF Core entities & migrations
     │   ├── Warehouse.EventLog.DBModel/      EventLog EF Core entities & migrations
     │   └── Warehouse.Nomenclature.DBModel/  Nomenclature EF Core entities & migrations
     ├── Infrastructure/
     │   ├── Gateway/
     │   │   └── Warehouse.Gateway/           YARP reverse proxy (port 5000, 47 routes)
     │   └── EventLog/
-    │       ├── Warehouse.EventLog.API/      MassTransit consumers, event queries (port 5006)
+    │       ├── Warehouse.EventLog.API/      MassTransit consumers (Auth/Customers/Inventory/Purchasing/Fulfillment/Production/Quality), event queries (port 5006)
     │       └── Warehouse.EventLog.API.Tests/
     ├── Interfaces/
     │   ├── Auth/
@@ -79,6 +85,12 @@ Warehouse/
     │   ├── Fulfillment/
     │   │   ├── Warehouse.Fulfillment.API/   Fulfillment controllers & services (port 5005)
     │   │   └── Warehouse.Fulfillment.API.Tests/
+    │   ├── Production/
+    │   │   ├── Warehouse.Production.API/    Production controllers, services, MassTransit consumers (port 5008)
+    │   │   └── Warehouse.Production.API.Tests/
+    │   ├── Quality/
+    │   │   ├── Warehouse.Quality.API/       Quality controllers, services, MassTransit consumers (port 5009)
+    │   │   └── Warehouse.Quality.API.Tests/
     │   └── Nomenclature/
     │       ├── Warehouse.Nomenclature.API/  Nomenclature controllers & services (port 5007)
     │       └── Warehouse.Nomenclature.API.Tests/
@@ -102,7 +114,7 @@ Warehouse/
 docker compose -f docker-compose.infrastructure.yml up -d
 ```
 
-This starts all 15 containers (7 APIs + gateway + frontend + 6 infrastructure services).
+This starts all 17 containers (9 APIs + gateway + frontend + 6 infrastructure services).
 
 | Service | URL |
 |---|---|
@@ -115,6 +127,8 @@ This starts all 15 containers (7 APIs + gateway + frontend + 6 infrastructure se
 | Fulfillment API | http://localhost:5005 |
 | EventLog API | http://localhost:5006 |
 | Nomenclature API | http://localhost:5007 |
+| Production API | http://localhost:5008 |
+| Quality API | http://localhost:5009 |
 | Grafana | http://localhost:3001 (admin/admin) |
 | Jaeger | http://localhost:16686 |
 | RabbitMQ | http://localhost:15672 (warehouse/warehouse) |
@@ -157,8 +171,23 @@ Customers with categories, multi-currency accounts, addresses, phones, emails.
 - **Customer Returns:** Return header + lines with state machine (Draft → Confirmed → Received → Closed)
 - **Audit:** Immutable fulfillment event log
 
-### EventLog (1 entity)
-Centralized immutable operations event log. Consumes domain events from all services via MassTransit.
+### Production (6 entities)
+- **Production Orders (Manufacturing Orders, MO):** Order header + Input/Output lines, status machine (Draft → Released → InProgress → Completed → Closed → Cancelled), BOM-driven line auto-population, MO sequence (`MO-{yyyyMMdd}-{nnnn}`).
+- **Material Consumption:** Immutable consumption records, publishes `MaterialConsumedEvent` (Inventory consumer at CHG-FEAT-008).
+- **Production Output:** Immutable finished-goods records, publishes `ProductionOutputEvent` (Inventory consumer at CHG-FEAT-008).
+- **Work Centers:** Equipment hierarchy (Site → Work Center), CRUD with reference-integrity guard.
+- **Production Events:** Immutable audit log + `ProductionEventOccurredEvent` for EventLog.
+
+### Quality (7 entities)
+- **Quality Test Definitions:** Versioned tests with kind-aware acceptance criteria (Numeric / Boolean / Visual), Draft → Active → Retired lifecycle, sequence keys `QI` + `QT`.
+- **Inspection Orders:** Manual + consumer-driven from `GoodsReceiptCompletedEvent` / `ProductionOutputEvent`, status machine (Draft → InProgress → Completed → Closed → Cancelled), aggregate Passed/Failed/Inconclusive.
+- **Inspection Lines + Test Executions:** Immutable execution records, auto-evaluation against acceptance criteria.
+- **Quality Holds:** Place / release holds on `(ProductId, BatchId, WarehouseId, LocationId?)` tuple; pick-list generation blocks held products via CHG-FEAT-009.
+- **Per-Product Test Requirements:** Explicit `ProductId × QualityTestId` applicability mapping (CHG-FEAT-010) — consumers create inspections only for products with matching requirements.
+- **Quality Events:** Immutable audit log + `QualityEventOccurredEvent` for EventLog.
+
+### EventLog (8 entities — TPT)
+Centralized immutable operations event log. Consumes domain events from all services via MassTransit (Auth, Customers, Inventory, Purchasing, Fulfillment, Production, Quality) with one TPT child table per source domain.
 
 ### Nomenclature (4 entities)
 Reference data: Countries, State/Provinces, Cities, Currencies. Seeded on startup. Provides cascading dropdowns for address forms.
@@ -176,13 +205,13 @@ All `appsettings.json` files are gitignored. Only `.template` files are tracked.
 | 3 | **Correlation IDs** | Custom middleware — X-Correlation-ID generation, propagation, NLog enrichment | Done |
 | 4 | **Centralized Logging** | NLog → Loki 3.4.2 + Grafana 11.5.2 | Done |
 | 5 | **Distributed Tracing** | OpenTelemetry → Jaeger (ASP.NET Core, HttpClient, SQL auto-instrumentation) | Done |
-| 6 | **Resilience** | Microsoft.Extensions.Http.Resilience 9.x (extension method ready for inter-service calls) | Ready |
+| 6 | **Resilience** | Microsoft.Extensions.Http.Resilience 9.x — `IInventoryClient` (Polly-wrapped, cross-domain — Inventory↔Purchasing/Fulfillment/Production/Quality), `ICustomerClient`, `IQualityClient` (CHG-ENH-007 / CHG-FEAT-009) | Done |
 | 7 | **API Documentation** | Swashbuckle.AspNetCore (Swagger per service with JWT Bearer) | Done |
 | 8 | **Distributed Cache** | Redis 7.4 (caching permissions, categories, UoM across services) | Done |
-| 9 | **Message Broker** | RabbitMQ 4.1 + MassTransit 8.x (10 domain events, 5 consumers) | Done |
+| 9 | **Message Broker** | RabbitMQ 4.1 + MassTransit 8.x (20+ domain events across 7 services, EventLog TPT consumers, `InboundCorrelationFilter<T>` propagates inbound correlation IDs to downstream publishes — CHG-ENH-008) | Done |
 | 10 | **Rate Limiting** | ASP.NET Core RateLimiting at gateway (200 req/min per IP) | Done |
 | 11 | **Feature Flags** | Microsoft.FeatureManagement 4.x (gates DB seeding in Auth + Nomenclature) | Done |
-| 12 | **Sequence Generation** | Centralized number generation (12 sequence definitions) | Done |
+| 12 | **Sequence Generation** | Centralized number generation (15 sequence definitions including `MO`, `QI`, `QT`) | Done |
 | 13 | **Centralized Event Log** | EventLog.API — MassTransit consumers for all domain events | Done |
 
 ## Development Workflow

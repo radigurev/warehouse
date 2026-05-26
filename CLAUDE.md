@@ -1,6 +1,6 @@
 # Warehouse — Project Instructions
 
-> Last updated: 2026-05-22
+> Last updated: 2026-05-26
 >
 > This file is the always-loaded entry point. It contains only the rules that apply to EVERY task.
 > Bulky reference material lives in `.claude/context/*.md` and is read on demand — see §0.4 below for the index.
@@ -141,9 +141,11 @@ If the answer to "do I need this?" is not obvious from the table, prefer NOT loa
 
 ## 1. Project Purpose
 
-Warehouse Management System (WMS) — a monorepo containing .NET 8 backend microservices and a Vue.js Single Page Application (SPA) frontend. The system manages warehouse operations including inventory, storage locations, inbound/outbound shipments, and related workflows. **The system is designed to conform to the ISA-95 (IEC 62264) standard** for enterprise–operations integration (see `.claude/context/isa95.md`).
+Warehouse Management System (WMS) — a monorepo containing .NET 8 backend microservices and a Vue.js Single Page Application (SPA) frontend. The system manages warehouse operations including inventory, storage locations, inbound/outbound shipments, production execution, and quality inspections. **The system is designed to conform to the ISA-95 (IEC 62264) standard** for enterprise–operations integration (see `.claude/context/isa95.md`).
 
-**Architecture:** Monorepo with multiple backend microservices sharing common libraries, and a single Vue.js SPA frontend that consumes the backend REST APIs through the YARP Gateway.
+**Scope:** This solution covers ISA-95 Level 3 (Manufacturing Operations Management). Level 4 systems (Finance, Planning) live outside this solution — **Finance is implemented as a separate project in its own repository** and integrates with Warehouse via the published MassTransit event mesh and Gateway read APIs. See `source/MICROSERVICES-PLAN.md` §Phase 4 §10 for the integration boundary.
+
+**Architecture:** Monorepo with multiple backend microservices sharing common libraries, and a single Vue.js SPA frontend that consumes the backend REST APIs through the YARP Gateway. Current in-scope services: Auth, Customers, Inventory, Purchasing, Fulfillment, Production, Quality, Nomenclature, EventLog, Gateway, Frontend.
 
 ---
 
