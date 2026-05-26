@@ -31,44 +31,40 @@ Warehouse/
 │   ├── Warehouse.slnx                             ← .NET 8 solution
 │   ├── Databases/
 │   │   ├── Warehouse.Auth.DBModel/                ← Auth EF Core entities, AuthDbContext, migrations
-│   │   │   └── Models/                            ← Auth entity models (User, Role, Permission, etc.)
 │   │   ├── Warehouse.Customers.DBModel/           ← Customers EF Core entities, CustomersDbContext, migrations
-│   │   │   └── Models/                            ← Customer entity models (Customer, Account, etc.)
 │   │   ├── Warehouse.Inventory.DBModel/           ← Inventory EF Core entities, InventoryDbContext, migrations
-│   │   │   └── Models/                            ← Inventory entity models (Product, StockLevel, Warehouse, etc.)
+│   │   ├── Warehouse.Purchasing.DBModel/          ← Purchasing EF Core entities, PurchasingDbContext, migrations
 │   │   ├── Warehouse.Fulfillment.DBModel/         ← Fulfillment EF Core entities, FulfillmentDbContext, migrations
-│   │   └── Warehouse.EventLog.DBModel/            ← EventLog EF Core entities, EventLogDbContext, migrations
-│   │       └── Models/                            ← Event log entity models (OperationsEvent hierarchy)
+│   │   ├── Warehouse.Production.DBModel/          ← Production EF Core entities, ProductionDbContext, migrations
+│   │   ├── Warehouse.Quality.DBModel/             ← Quality EF Core entities, QualityDbContext, migrations
+│   │   ├── Warehouse.EventLog.DBModel/            ← EventLog EF Core entities (TPT inheritance), EventLogDbContext, migrations
+│   │   └── Warehouse.Nomenclature.DBModel/        ← Nomenclature EF Core entities, NomenclatureDbContext, migrations
 │   ├── Interfaces/
-│   │   ├── Auth/
-│   │   │   ├── Warehouse.Auth.API/                ← Controllers, middleware, DI root
-│   │   │   └── Warehouse.Auth.API.Tests/          ← NUnit tests
-│   │   ├── Customers/
-│   │   │   ├── Warehouse.Customers.API/
-│   │   │   └── Warehouse.Customers.API.Tests/
-│   │   ├── Inventory/
-│   │   │   ├── Warehouse.Inventory.API/
-│   │   │   └── Warehouse.Inventory.API.Tests/
-│   │   ├── Fulfillment/
-│   │   │   ├── Warehouse.Fulfillment.API/
-│   │   │   └── Warehouse.Fulfillment.API.Tests/
-│   │   └── Purchasing/
-│   │       ├── Warehouse.Purchasing.API/
-│   │       └── Warehouse.Purchasing.API.Tests/
+│   │   ├── Auth/                                  ← port 5001
+│   │   ├── Customers/                             ← port 5002
+│   │   ├── Inventory/                             ← port 5003
+│   │   ├── Purchasing/                            ← port 5004
+│   │   ├── Fulfillment/                           ← port 5005
+│   │   ├── Production/                            ← port 5008
+│   │   ├── Quality/                               ← port 5009
+│   │   └── Nomenclature/                          ← port 5007
 │   ├── Infrastructure/
 │   │   ├── EventLog/
 │   │   │   ├── Warehouse.EventLog.API/            ← MassTransit consumers, query endpoints (port 5006)
 │   │   │   └── Warehouse.EventLog.API.Tests/
 │   │   └── Gateway/
 │   │       └── Warehouse.Gateway/                 ← YARP API Gateway (port 5000)
-│   ├── Warehouse.Common/                          ← Shared enums, helpers, extensions, ErrorCodes
+│   ├── Warehouse.Common/                          ← Shared enums, helpers, extensions, ErrorCodes (per domain)
+│   ├── Warehouse.Infrastructure/                  ← Cross-cutting middleware, auth, health, MassTransit, sequences, correlation
+│   ├── Warehouse.Infrastructure.Tests/
 │   ├── Warehouse.GenericFiltering/                ← Reusable IQueryable dynamic filter library
-│   ├── Warehouse.Mapping/                         ← AutoMapper profiles
+│   ├── Warehouse.Mapping/                         ← AutoMapper profiles (per domain)
 │   └── Warehouse.ServiceModel/                    ← DTOs, request/response contracts, event contracts
-│       ├── DTOs/
-│       ├── Events/                                ← MassTransit domain event records
-│       ├── Requests/
-│       └── Responses/
+│       ├── Clients/                               ← Typed HttpClient contracts (IInventoryClient, ICustomerClient, IQualityClient)
+│       ├── DTOs/                                  ← per domain
+│       ├── Events/                                ← MassTransit domain event records (all implement ICorrelatedEvent)
+│       ├── Requests/                              ← per domain
+│       └── Responses/                             ← per domain
 └── reporting/                                     ← Monthly task reports
 ```
 
@@ -113,6 +109,30 @@ Warehouse.EventLog.API
   ├── Warehouse.Infrastructure
   ├── Warehouse.Mapping
   └── Warehouse.ServiceModel
+
+Warehouse.Production.API
+  ├── Warehouse.Production.DBModel
+  ├── Warehouse.Common
+  ├── Warehouse.Infrastructure
+  ├── Warehouse.Mapping
+  ├── Warehouse.ServiceModel             ← uses IInventoryClient (Polly typed HttpClient) for product/BOM/warehouse validation
+  └── Warehouse.GenericFiltering
+
+Warehouse.Quality.API
+  ├── Warehouse.Quality.DBModel
+  ├── Warehouse.Common
+  ├── Warehouse.Infrastructure
+  ├── Warehouse.Mapping
+  ├── Warehouse.ServiceModel             ← uses IInventoryClient for product/warehouse/location/batch validation
+  └── Warehouse.GenericFiltering
+
+Warehouse.Fulfillment.API
+  └── (... existing references ...)
+       └── uses IInventoryClient + ICustomerClient + IQualityClient (CHG-FEAT-009)
+
+Warehouse.Purchasing.API
+  └── (... existing references ...)
+       └── uses IInventoryClient
 
 Warehouse.Gateway (standalone — no project references)
 ```

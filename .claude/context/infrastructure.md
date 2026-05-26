@@ -12,11 +12,11 @@ All Phase 1.5 infrastructure is implemented and active. Docker Compose manages a
 | 3 | **Correlation IDs** | Custom middleware (`Warehouse.Infrastructure`) | Done | Auto-generated `X-Correlation-ID` on every request |
 | 4 | **Centralized Logging** | NLog → Loki + Grafana | Done | All services push to Loki; Grafana at `localhost:3001` |
 | 5 | **Distributed Tracing** | OpenTelemetry → Jaeger | Done | Auto-instrumentation on ASP.NET Core, HttpClient, SQL; Jaeger at `localhost:16686` |
-| 6 | **Resilience (Polly)** | Microsoft.Extensions.Http.Resilience 9.x | Ready | `AddWarehouseHttpClient<T,TImpl>()` — use for ALL inter-service HTTP calls (Phase 2+) |
-| 7 | **Distributed Cache** | Redis 7.4 (StackExchange.Redis) | Active | `IDistributedCache` registered in Auth, Customers, Inventory. Cache lookup data. |
-| 8 | **Message Broker** | RabbitMQ 4.1 (MassTransit 8.x) | Active | `IPublishEndpoint` registered in Customers, Inventory. Events published on state changes. |
+| 6 | **Resilience (Polly)** | Microsoft.Extensions.Http.Resilience 9.x | Done | `AddWarehouseHttpClient<T,TImpl>()` — `IInventoryClient` / `ICustomerClient` / `IQualityClient` registered across Purchasing/Fulfillment/Production/Quality per CHG-ENH-007 + CHG-FEAT-009 |
+| 7 | **Distributed Cache** | Redis 7.4 (StackExchange.Redis) | Active | `IDistributedCache` registered in Auth, Customers, Inventory, Purchasing, Fulfillment, Production, Quality. Cache lookup data only. |
+| 8 | **Message Broker** | RabbitMQ 4.1 (MassTransit 8.x) | Active | `IPublishEndpoint` registered in all domain services. 20+ events. `InboundCorrelationFilter<T>` (CHG-ENH-008) propagates inbound CorrelationId to downstream publishes from consumer scopes. |
 | 9 | **Rate Limiting** | ASP.NET Core RateLimiting | Done | Global per-IP limiter on Gateway (200 req/min) |
-| 10 | **Feature Flags** | Microsoft.FeatureManagement 4.x | Active | `IFeatureManager` registered in Auth. Gates database seeding. |
+| 10 | **Feature Flags** | Microsoft.FeatureManagement 4.x | Active | `IFeatureManager` registered in Auth + Nomenclature. Gates database seeding. |
 | 11 | **API Documentation** | Swashbuckle.AspNetCore | Done | Swagger UI per service in Development |
 
 ## Docker Compose (`docker-compose.infrastructure.yml`)
@@ -36,8 +36,16 @@ docker compose -f docker-compose.infrastructure.yml up -d
 | `warehouse-auth-api` | 5001 | — |
 | `warehouse-customers-api` | 5002 | — |
 | `warehouse-inventory-api` | 5003 | — |
+| `warehouse-purchasing-api` | 5004 | — |
+| `warehouse-fulfillment-api` | 5005 | — |
+| `warehouse-eventlog-api` | 5006 | — |
+| `warehouse-nomenclature-api` | 5007 | — |
+| `warehouse-production-api` | 5008 | — |
+| `warehouse-quality-api` | 5009 | — |
 | `warehouse-gateway` | 5000 | — |
 | `warehouse-frontend` | 3000 | http://localhost:3000 |
+
+**Total: 17 containers** (9 backend APIs + Gateway + Frontend + 6 infrastructure services).
 
 ## Mandatory Infrastructure Rules for New Development
 
@@ -76,11 +84,15 @@ docker compose -f docker-compose.infrastructure.yml up -d
 | `WarehouseTransferCompletedEvent` | `WarehouseTransferService.CompleteAsync` | CommitAsync |
 | `CustomerCreatedEvent` | `CustomerService.CreateAsync` | SaveChangesAsync |
 
-### Polly Resilience (Phase 2 — when inter-service HTTP calls are introduced)
+### Polly Resilience (Active — typed HttpClients)
 
-- **When to use:** Every typed `HttpClient` that calls another microservice MUST use `AddWarehouseHttpClient<TClient, TImplementation>(baseAddress)`.
-- **What it includes:** Retry (3 attempts, exponential backoff + jitter), circuit breaker (5 min throughput, 15s break), 10s attempt timeout, 30s total timeout, correlation ID propagation.
-- **Current state:** No inter-service HTTP calls exist yet. Authentication uses JWT claims (no HTTP call to Auth.API). First use case: Phase 2 when Purchasing/Fulfillment call Inventory.
+- **When to use:** Every typed `HttpClient` that calls another microservice MUST use `AddWarehouseHttpClient<TClient, TImplementation>(baseAddress, forwardBearerToken: true)`.
+- **What it includes:** Retry (3 attempts, exponential backoff + jitter), circuit breaker (5 min throughput, 15s break), 10s attempt timeout, 30s total timeout, correlation ID propagation, JWT forwarding.
+- **Current typed clients** (per CHG-ENH-007 + CHG-FEAT-009):
+  - `IInventoryClient` — used by Purchasing (`SupplierReturnService`), Fulfillment (`PickListService`, `SalesOrderService`, `CustomerReturnService`), Production (`ProductionOrderService`, `MaterialConsumptionService`), Quality (`QualityHoldService`, `InspectionOrderService`)
+  - `ICustomerClient` — used by Fulfillment
+  - `IQualityClient` — used by Fulfillment `PickListService` (active-hold check)
+- **Cross-service authentication via `IUserPermissionService`** is the only inter-service HTTP call that does NOT go through `AddWarehouseHttpClient` (CHG-FIX-001 fixed bearer-token forwarding there).
 - **Extension method:** `services.AddWarehouseHttpClient<TClient, TImpl>(baseAddress)` in `Warehouse.Infrastructure`.
 
 ### Feature Flags

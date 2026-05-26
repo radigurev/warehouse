@@ -78,3 +78,72 @@
 - `ProductId` → `inventory.Products`
 - `WarehouseId` → `inventory.Warehouses`
 - `CustomerId` → `customers.Customers`
+
+## Purchasing Domain (`Warehouse.Purchasing.DBModel` — `PurchasingDbContext`)
+
+| Entity | Schema | Table | Description |
+|---|---|---|---|
+| Supplier | purchasing | Suppliers | External vendor providing goods |
+| SupplierCategory | purchasing | SupplierCategories | Supplier grouping |
+| SupplierAddress / Phone / Email | purchasing | SupplierAddresses / Phones / Emails | Supplier contact records |
+| PurchaseOrder | purchasing | PurchaseOrders | PO header with status machine (Draft → Confirmed → PartiallyReceived → Received → Closed) |
+| PurchaseOrderLine | purchasing | PurchaseOrderLines | Line item (product/quantity/price) within a PO |
+| GoodsReceipt | purchasing | GoodsReceipts | Receipt header against a PO with multi-step inspection workflow |
+| GoodsReceiptLine | purchasing | GoodsReceiptLines | Received line with InspectionStatus (Pending/Accepted/Rejected) |
+| SupplierReturn | purchasing | SupplierReturns | Return header (Draft → Confirmed → Shipped → Completed → Cancelled) |
+| SupplierReturnLine | purchasing | SupplierReturnLines | Line item within a supplier return |
+| PurchaseEvent | purchasing | PurchaseEvents | Immutable audit trail; consumed by EventLog |
+
+**Cross-context FKs (plain INT):**
+- `CreatedByUserId` etc. → `auth.Users`
+- `ProductId` → `inventory.Products`
+- `WarehouseId` → `inventory.Warehouses`
+- Receiving inspection feeds `Inventory.StockMovement` via `GoodsReceiptCompletedEvent` (auto batch creation per SDD-INV-005)
+
+## Production Domain (`Warehouse.Production.DBModel` — `ProductionDbContext`)
+
+| Entity | Schema | Table | Description |
+|---|---|---|---|
+| ProductionOrder | production | ProductionOrders | Manufacturing order header (MO) with status machine (Draft → Released → InProgress → Completed → Closed → Cancelled) |
+| ProductionOrderLine | production | ProductionOrderLines | Input (material) or Output (product) line within an MO; auto-populated from BOM |
+| MaterialConsumption | production | MaterialConsumptions | Immutable record of raw material consumed; publishes `MaterialConsumedEvent` (Inventory consumer at CHG-FEAT-008 records the negative StockMovement) |
+| ProductionOutput | production | ProductionOutputs | Immutable record of finished goods produced; publishes `ProductionOutputEvent` |
+| WorkCenter | production | WorkCenters | Equipment hierarchy node (Site → WorkCenter); CRUD with reference-integrity guard |
+| ProductionEvent | production | ProductionEvents | Immutable audit trail; consumed by EventLog |
+
+**Cross-context FKs (plain INT, no EF navigation):**
+- `CreatedByUserId` etc. → `auth.Users`
+- `ParentProductId`, `WarehouseId`, `BatchId?`, `LocationId?` → `inventory.*`
+- `BomId` → `inventory.BillOfMaterials` (consumer of the catalog per SDD-INV-001 §2.4)
+
+## Quality Domain (`Warehouse.Quality.DBModel` — `QualityDbContext`)
+
+| Entity | Schema | Table | Description |
+|---|---|---|---|
+| QualityTest | quality | QualityTests | Versioned test definition (Numeric/Boolean/Visual), Draft → Active → Retired |
+| InspectionOrder | quality | InspectionOrders | Inspection order with status machine (Draft → InProgress → Completed → Closed → Cancelled); manual or consumer-driven via SourceEventId idempotency |
+| InspectionLine | quality | InspectionLines | One inspection of a QualityTest against (ProductId, BatchId?, LocationId?) |
+| TestExecution | quality | TestExecutions | Immutable execution record; auto-evaluates Passed/Failed/Inconclusive |
+| QualityHold | quality | QualityHolds | Material status hold on (ProductId, BatchId, WarehouseId, LocationId?); filtered unique index on active tuple; PickListService blocks held products per CHG-FEAT-009 |
+| ProductQualityTestRequirement | quality | ProductQualityTestRequirements | Per-product applicability binding linking a Product to a QualityTest with `RequiredOn` trigger scope (CHG-FEAT-010); filtered unique index on `(ProductId, QualityTestId) WHERE IsActive = 1` |
+| QualityEvent | quality | QualityEvents | Immutable audit trail; consumed by EventLog |
+
+**Cross-context FKs (plain INT, no EF navigation):**
+- `CreatedByUserId` etc. → `auth.Users`
+- `ProductId`, `BatchId?`, `WarehouseId`, `LocationId?` → `inventory.*`
+- Cross-service reads via `IInventoryClient` (`GetProductByIdAsync` / `GetWarehouseByIdAsync` / `GetLocationByIdAsync` / `GetBatchByIdAsync`)
+
+## EventLog Domain (`Warehouse.EventLog.DBModel` — `EventLogDbContext`, TPT inheritance)
+
+| Entity | Schema | Table | Description |
+|---|---|---|---|
+| OperationsEvent (base) | eventlog | OperationsEvents | Base record with CorrelationId, EventType, OccurredAtUtc, JSON payload |
+| AuthEvent | eventlog | AuthEvents | Auth-domain TPT child |
+| CustomerEvent | eventlog | CustomerEvents | Customers-domain TPT child |
+| InventoryEvent | eventlog | InventoryEvents | Inventory-domain TPT child |
+| PurchaseEvent | eventlog | PurchaseEvents | Purchasing-domain TPT child |
+| FulfillmentEvent | eventlog | FulfillmentEvents | Fulfillment-domain TPT child |
+| ProductionEvent | eventlog | ProductionEvents | Production-domain TPT child |
+| QualityEvent | eventlog | QualityEvents | Quality-domain TPT child |
+
+Each domain publishes a `*EventOccurredEvent` over MassTransit; EventLog has one consumer per domain that persists into the matching TPT child. CHG-ENH-008's `InboundCorrelationFilter<T>` ensures downstream events from consumer scopes carry the inbound `CorrelationId`.
