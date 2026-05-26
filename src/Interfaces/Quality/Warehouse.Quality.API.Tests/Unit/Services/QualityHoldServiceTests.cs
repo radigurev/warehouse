@@ -12,6 +12,7 @@ using Warehouse.ServiceModel.DTOs.Inventory;
 using Warehouse.ServiceModel.DTOs.Quality;
 using Warehouse.ServiceModel.Requests.Quality;
 using Warehouse.ServiceModel.Responses;
+using Warehouse.ServiceModel.Responses.Quality;
 
 namespace Warehouse.Quality.API.Tests.Unit.Services;
 
@@ -314,5 +315,132 @@ public sealed class QualityHoldServiceTests : QualityTestBase
         // Assert
         result.IsSuccess.Should().BeTrue();
         result.Value!.Items.Select(i => i.Id).Should().ContainInOrder(newer.Id, older.Id);
+    }
+
+    [Test]
+    [Category("CHG-FEAT-009")]
+    public async Task QualityHoldService_GetActiveHoldsAsync_NoActiveHolds_ReturnsEmpty200()
+    {
+        // Arrange — Covers CHG-FEAT-009 §2.1 / B3.
+        // No QualityHold rows seeded for (warehouseId=1, productId=101).
+
+        // Act
+        Result<ActiveHoldsResponse> result = await _sut.GetActiveHoldsAsync(
+            warehouseId: 1, productId: 101, CancellationToken.None);
+
+        // Assert
+        using (new FluentAssertions.Execution.AssertionScope())
+        {
+            result.IsSuccess.Should().BeTrue();
+            result.Value!.WarehouseId.Should().Be(1);
+            result.Value.ProductId.Should().Be(101);
+            result.Value.HasActiveHold.Should().BeFalse();
+            result.Value.ActiveHoldCount.Should().Be(0);
+            result.Value.Holds.Should().BeEmpty();
+        }
+    }
+
+    [Test]
+    [Category("CHG-FEAT-009")]
+    public async Task QualityHoldService_GetActiveHoldsAsync_OneActiveHold_ReturnsTrueWithSummary()
+    {
+        // Arrange — Covers CHG-FEAT-009 §2.1 / B4 / B5.
+        QualityHold seeded = await SeedQualityHoldAsync(
+            productId: 101, batchId: 201, warehouseId: 1, status: QualityHoldStatus.Active);
+
+        // Act
+        Result<ActiveHoldsResponse> result = await _sut.GetActiveHoldsAsync(
+            warehouseId: 1, productId: 101, CancellationToken.None);
+
+        // Assert
+        using (new FluentAssertions.Execution.AssertionScope())
+        {
+            result.IsSuccess.Should().BeTrue();
+            result.Value!.HasActiveHold.Should().BeTrue();
+            result.Value.ActiveHoldCount.Should().Be(1);
+            result.Value.Holds.Should().HaveCount(1);
+            ActiveHoldSummary summary = result.Value.Holds[0];
+            summary.HoldId.Should().Be(seeded.Id);
+            summary.BatchId.Should().Be(201);
+            summary.ReasonCode.Should().Be(seeded.Reason);
+            summary.PlacedAtUtc.Should().Be(seeded.PlacedAtUtc);
+        }
+    }
+
+    [Test]
+    [Category("CHG-FEAT-009")]
+    public async Task QualityHoldService_GetActiveHoldsAsync_ReleasedHold_NotReturned()
+    {
+        // Arrange — Covers CHG-FEAT-009 §2.1 / B4 (Status='Active' only).
+        await SeedQualityHoldAsync(
+            productId: 101, batchId: 201, warehouseId: 1, status: QualityHoldStatus.Released);
+
+        // Act
+        Result<ActiveHoldsResponse> result = await _sut.GetActiveHoldsAsync(
+            warehouseId: 1, productId: 101, CancellationToken.None);
+
+        // Assert
+        using (new FluentAssertions.Execution.AssertionScope())
+        {
+            result.IsSuccess.Should().BeTrue();
+            result.Value!.HasActiveHold.Should().BeFalse();
+            result.Value.ActiveHoldCount.Should().Be(0);
+            result.Value.Holds.Should().BeEmpty();
+        }
+    }
+
+    [Test]
+    [Category("CHG-FEAT-009")]
+    public async Task QualityHoldService_GetActiveHoldsAsync_DifferentWarehouse_NotReturned()
+    {
+        // Arrange — Covers CHG-FEAT-009 §2.1 / B4 (warehouse-scoped match).
+        await SeedQualityHoldAsync(
+            productId: 101, batchId: 201, warehouseId: 2, status: QualityHoldStatus.Active);
+
+        // Act
+        Result<ActiveHoldsResponse> result = await _sut.GetActiveHoldsAsync(
+            warehouseId: 1, productId: 101, CancellationToken.None);
+
+        // Assert
+        using (new FluentAssertions.Execution.AssertionScope())
+        {
+            result.IsSuccess.Should().BeTrue();
+            result.Value!.HasActiveHold.Should().BeFalse();
+            result.Value.ActiveHoldCount.Should().Be(0);
+        }
+    }
+
+    [Test]
+    [Category("CHG-FEAT-009")]
+    [Ignore("Reason: QualityHold.WarehouseId is currently non-nullable; global holds cannot be expressed in v1 of the data model. Re-enable when the column becomes nullable in a follow-up CHG.")]
+    public async Task QualityHoldService_GetActiveHoldsAsync_GlobalHold_ReturnedForAnyWarehouse()
+    {
+        // Arrange — Covers CHG-FEAT-009 §2.1 / B4 / B32 (global hold semantics).
+        await Task.CompletedTask;
+    }
+
+    [Test]
+    [Category("CHG-FEAT-009")]
+    public async Task QualityHoldService_GetActiveHoldsAsync_IgnoresBatchAndLocationFilters()
+    {
+        // Arrange — Covers CHG-FEAT-009 §2.1 / B4 (BatchId and LocationId ignored for v1 match).
+        await SeedQualityHoldAsync(
+            productId: 101, batchId: 201, warehouseId: 1, locationId: null, status: QualityHoldStatus.Active);
+        await SeedQualityHoldAsync(
+            productId: 101, batchId: 202, warehouseId: 1, locationId: 5, status: QualityHoldStatus.Active);
+
+        // Act
+        Result<ActiveHoldsResponse> result = await _sut.GetActiveHoldsAsync(
+            warehouseId: 1, productId: 101, CancellationToken.None);
+
+        // Assert
+        using (new FluentAssertions.Execution.AssertionScope())
+        {
+            result.IsSuccess.Should().BeTrue();
+            result.Value!.HasActiveHold.Should().BeTrue();
+            result.Value.ActiveHoldCount.Should().Be(2);
+            result.Value.Holds.Should().HaveCount(2);
+            result.Value.Holds.Select(h => h.BatchId).Should().Contain(new int?[] { 201, 202 });
+        }
     }
 }

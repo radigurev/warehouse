@@ -1,8 +1,8 @@
 # Cross-Reference Map
 
-> Last updated: 2026-05-23
+> Last updated: 2026-05-26
 >
-> Note: Added CHG-ENH-008 (Consumer-Side Correlation Propagation and Negative On-Hand Warning — Draft) cross-references; previously added CHG-FEAT-008 (Inventory Consumers for Production Events — Draft), SDD-PROD-001 (Production Operations — Draft) and CHG-ENH-007 (Cross-Service Validation via Typed HttpClients) cross-references
+> Note: Added CHG-FEAT-009 (Quality Hold Enforcement in Fulfillment Pick-List Generation — Draft) cross-references; previously added CHG-ENH-008 (Consumer-Side Correlation Propagation and Negative On-Hand Warning — Draft), CHG-FEAT-008 (Inventory Consumers for Production Events — Draft), SDD-PROD-001 (Production Operations — Draft) and CHG-ENH-007 (Cross-Service Validation via Typed HttpClients) cross-references
 
 This document provides a bidirectional mapping between SDD specifications and source files.
 
@@ -805,3 +805,30 @@ This document provides a bidirectional mapping between SDD specifications and so
 | `src/Infrastructure/Gateway/Warehouse.Gateway/appsettings.json` | Gateway config (MODIFIED) | Routes `/api/v1/quality-tests`, `/inspection-orders`, `/quality-holds`, `/quality-events` to `quality-cluster` |
 | `frontend/src/shared/i18n/locales/en.ts` | i18n | 33 new `errors.QUAL_*` entries |
 | `frontend/src/shared/i18n/locales/bg.ts` | i18n | 33 new `errors.QUAL_*` entries (Bulgarian translations) |
+
+### CHG-FEAT-009 — Quality Hold Enforcement in Fulfillment Pick-List Generation (Draft)
+
+| Reference | Spec / File | Role |
+|---|---|---|
+| `SDD-QUAL-001` §2.4.4 / OQ-4 | System spec | Reflective — consumer-side enforcement landed for outbound pick-list flow; OQ-4 marked resolved (other downstream consumers — Shipments, Inventory reservations — remain out of scope) |
+| `SDD-QUAL-001` §7.1 | System spec | Authoritative addition — new `GET /api/v1/quality-holds/active-check` endpoint documented with `quality-holds:read` permission |
+| `SDD-FULF-001` §2.2.1 | System spec | Authoritative addition — new MUST rule: pick-list generation MUST refuse when any product line references a product on an active quality hold in the SO's warehouse (HTTP 409 `PRODUCT_ON_QUALITY_HOLD`). Hold check runs AFTER stock-availability gate and BEFORE `SaveChangesAsync`. |
+| `SDD-INFRA-001` §2.12 | System spec | Reflective — `IQualityClient` added to the roster of `forwardBearerToken: true` typed-client consumers alongside `IInventoryClient` / `ICustomerClient` |
+| `CHG-ENH-007` | Sibling change spec | Typed-HttpClient pattern reused (`AddWarehouseHttpClient<TClient,TImpl>` + `forwardBearerToken: true` + Polly resilience). CHG-FEAT-009 is the third consumer of the pattern. |
+| `CHG-ENH-006` | Sibling change spec | Correlation ID propagation contract — outbound `IQualityClient` requests inherit `CorrelationIdDelegatingHandler` automatically |
+| `CHG-ENH-005` | Sibling change spec | Error code / localization contract — CHG-FEAT-009 adds `PRODUCT_ON_QUALITY_HOLD` following the pattern with matching i18n entries in both locales |
+| `SDD-AUTH-001` | System spec | Existing `quality-holds:read` permission reused; no new RBAC scope introduced |
+| `src/Warehouse.ServiceModel/Clients/IQualityClient.cs` | Interface (NEW) | Typed-client contract for active-hold lookup (lives in `ServiceModel` per CHG-ENH-007 §7.1 placement rule) |
+| `src/Warehouse.ServiceModel/Responses/Quality/ActiveHoldsResponse.cs` | Response (NEW) | Response shape: `{ warehouseId, productId, hasActiveHold, activeHoldCount, holds[] }` |
+| `src/Warehouse.ServiceModel/Responses/Quality/ActiveHoldSummary.cs` | Response (NEW) | Per-hold summary: `{ holdId, batchId?, locationId?, reasonCode, placedAtUtc }` |
+| `src/Warehouse.Infrastructure/Clients/QualityClient.cs` | Implementation (NEW) | HTTP adapter — maps 200/401/5xx/circuit-open per spec to `Result.Success` / `SERVICE_UNAVAILABLE` |
+| `src/Interfaces/Quality/Warehouse.Quality.API/Controllers/QualityHoldsController.cs` | Controller (MODIFIED) | New `GetActiveCheckAsync` action exposing `GET /api/v1/quality-holds/active-check` |
+| `src/Interfaces/Quality/Warehouse.Quality.API/Services/QualityHoldService.cs` | Service (MODIFIED) | New `GetActiveHoldsAsync(warehouseId, productId, ct)` method querying live `QualityHold` table (no caching) |
+| `src/Warehouse.Common/ErrorCodes/QualityErrorCodes.cs` | Constants (MODIFIED) | New `InvalidProduct = "INVALID_PRODUCT"` constant for the active-check query validation |
+| `src/Warehouse.Mapping/Profiles/Quality/QualityMappingProfile.cs` | Mapping (MODIFIED) | New `CreateMap<QualityHold, ActiveHoldSummary>()` with `HoldId <- Id`, `ReasonCode <- Reason` |
+| `src/Interfaces/Fulfillment/Warehouse.Fulfillment.API/Services/PickListService.cs` | Service (MODIFIED) | `GenerateAsync` adds per-distinct-product hold check after stock-availability gate, before `SaveChangesAsync`; short-circuits on first held product |
+| `src/Interfaces/Fulfillment/Warehouse.Fulfillment.API/Program.cs` | Composition root (MODIFIED) | New `AddWarehouseHttpClient<IQualityClient, QualityClient>(baseAddress, forwardBearerToken: true)` registration |
+| `src/Warehouse.Common/ErrorCodes/FulfillmentErrorCodes.cs` | Constants (MODIFIED) | New `ProductOnQualityHold = "PRODUCT_ON_QUALITY_HOLD"` |
+| `src/Interfaces/Fulfillment/Warehouse.Fulfillment.API/appsettings.json.template` | Config (MODIFIED) | New `Services:Quality:BaseAddress` key |
+| `frontend/src/shared/i18n/locales/en.ts` | i18n | `errors.PRODUCT_ON_QUALITY_HOLD` |
+| `frontend/src/shared/i18n/locales/bg.ts` | i18n | `errors.PRODUCT_ON_QUALITY_HOLD` (Bulgarian translation) |

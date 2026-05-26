@@ -100,7 +100,7 @@ All entity naming and domain concepts follow the ISA-95 object model. This mappi
 | Quality Test Request | `InspectionOrder` | `quality.InspectionOrders` | Inspection order — request to verify a material lot against one or more quality tests (Part 3 §6.6) |
 | Quality Test Request Line | `InspectionLine` | `quality.InspectionLines` | One inspection of a single quality test against a `(ProductId, BatchId?, LocationId?)` sample within the order |
 | Quality Test Result | `TestExecution` | `quality.TestExecutions` | Immutable append-only execution record; auto-evaluates Passed/Failed/Inconclusive against the test's acceptance criteria (Rule 10) |
-| Material Status (Quality Hold) | `QualityHold` | `quality.QualityHolds` | Material disposition record — places a `(ProductId, BatchId, WarehouseId, LocationId?)` tuple on hold (Part 2 §7); v1 is publish-only, consumer-side enforcement deferred |
+| Material Status (Quality Hold) | `QualityHold` | `quality.QualityHolds` | Material disposition record — places a `(ProductId, BatchId, WarehouseId, LocationId?)` tuple on hold (Part 2 §7); Fulfillment pick-list generation respects active holds via CHG-FEAT-009 |
 | Quality Event | `QualityEvent` | `quality.QualityEvents` | Immutable audit record of quality operations (also published as `QualityEventOccurredEvent` to EventLog) |
 
 ## ISA-95 Operations Activity Model (Part 3)
@@ -137,7 +137,7 @@ This maps ISA-95 activity model functions to WMS implementation.
 | **Quality Test Request Management** (Part 3 §6.6) | Inspection order lifecycle (Draft → InProgress → Completed → Closed → Cancelled); manual + consumer-driven from `GoodsReceiptCompletedEvent` / `ProductionOutputEvent` | `InspectionOrdersController`, `GoodsReceiptCompletedEventConsumer`, `ProductionOutputEventConsumer` | Implemented |
 | **Quality Test Execution** (Part 3 §6.6) | Immutable append-only test result with auto-evaluation against acceptance criteria | `TestExecutionsController` | Implemented |
 | **Quality Disposition** (Part 3 §6.6) | Aggregate Passed / Failed / Inconclusive computed on `InspectionOrder.AggregateResult`; publishes `QualityInspectionCompletedEvent` + conditional `QualityInspectionFailedEvent` | `InspectionOrderService.CompleteAsync` | Implemented |
-| **Material Status Management — Quality Hold** (Part 2 §7) | Place / release holds on `(ProductId, BatchId, WarehouseId, LocationId?)` tuple; publishes `QualityHoldPlacedEvent` / `QualityHoldReleasedEvent` | `QualityHoldsController` | Implemented (publish-only v1; consumer-side enforcement deferred) |
+| **Material Status Management — Quality Hold** (Part 2 §7) | Place / release holds on `(ProductId, BatchId, WarehouseId, LocationId?)` tuple; publishes `QualityHoldPlacedEvent` / `QualityHoldReleasedEvent`; Fulfillment.PickListService blocks pick-list generation when product has active hold (CHG-FEAT-009) | `QualityHoldsController`, `PickListService` | Implemented |
 | **Quality Event Recording** | Immutable event log for quality operations (publishes to EventLog) | `QualityEventsController` | Implemented |
 
 ## ISA-95 Information Exchange (Part 4 — Future)

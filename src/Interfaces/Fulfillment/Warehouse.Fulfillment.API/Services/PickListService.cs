@@ -16,6 +16,7 @@ using Warehouse.ServiceModel.DTOs.Inventory;
 using Warehouse.ServiceModel.Events;
 using Warehouse.ServiceModel.Requests.Fulfillment;
 using Warehouse.ServiceModel.Responses;
+using Warehouse.ServiceModel.Responses.Quality;
 
 namespace Warehouse.Fulfillment.API.Services;
 
@@ -31,6 +32,7 @@ public sealed class PickListService : BaseFulfillmentEntityService, IPickListSer
     private readonly IFulfillmentEventService _eventService;
     private readonly IFulfillmentLookupResolver _lookupResolver;
     private readonly IInventoryClient _inventoryClient;
+    private readonly IQualityClient _qualityClient;
 
     /// <summary>
     /// Initializes a new instance with the specified dependencies.
@@ -42,7 +44,8 @@ public sealed class PickListService : BaseFulfillmentEntityService, IPickListSer
         ICorrelationIdAccessor correlationIdAccessor,
         IFulfillmentEventService eventService,
         IFulfillmentLookupResolver lookupResolver,
-        IInventoryClient inventoryClient)
+        IInventoryClient inventoryClient,
+        IQualityClient qualityClient)
         : base(context, mapper)
     {
         _publishEndpoint = publishEndpoint;
@@ -50,6 +53,7 @@ public sealed class PickListService : BaseFulfillmentEntityService, IPickListSer
         _eventService = eventService;
         _lookupResolver = lookupResolver;
         _inventoryClient = inventoryClient;
+        _qualityClient = qualityClient;
     }
 
     /// <inheritdoc />
@@ -64,6 +68,10 @@ public sealed class PickListService : BaseFulfillmentEntityService, IPickListSer
         Result<PickListDetailDto> stockCheck = await ValidateWarehouseWideStockAsync(so, cancellationToken).ConfigureAwait(false);
         if (!stockCheck.IsSuccess)
             return stockCheck;
+
+        Result<PickListDetailDto> holdCheck = await EnsureNoQualityHoldAsync(so, cancellationToken).ConfigureAwait(false);
+        if (!holdCheck.IsSuccess)
+            return holdCheck;
 
         List<SalesOrderLine> unallocatedLines = GetUnallocatedLines(so);
         if (unallocatedLines.Count == 0) return Result<PickListDetailDto>.Failure("SO_FULLY_ALLOCATED", "All sales order lines are already allocated to pick lists.", 409);
@@ -299,6 +307,70 @@ public sealed class PickListService : BaseFulfillmentEntityService, IPickListSer
         }
 
         return Result<PickListDetailDto>.Success(null!);
+    }
+
+    /// <summary>
+    /// Verifies that no product on the sales order is currently on an active quality hold in the
+    /// SO's warehouse. Iterates the distinct product IDs and short-circuits on the first product
+    /// that returns <see cref="ActiveHoldsResponse.HasActiveHold"/> = true. A failure from
+    /// <see cref="IQualityClient"/> (e.g., <c>SERVICE_UNAVAILABLE</c> when Polly is exhausted or
+    /// the circuit is open) is propagated unchanged so the caller surfaces a 503 — fail-closed
+    /// per CHG-FEAT-009 §2.3 B18. Runs AFTER the stock-availability gate and BEFORE
+    /// <c>SaveChangesAsync</c>; no persistence occurs on failure.
+    /// </summary>
+    private async Task<Result<PickListDetailDto>> EnsureNoQualityHoldAsync(
+        SalesOrder so,
+        CancellationToken cancellationToken)
+    {
+        IReadOnlyCollection<int> distinctProductIds = so.Lines
+            .Select(l => l.ProductId)
+            .Distinct()
+            .ToArray();
+
+        foreach (int productId in distinctProductIds)
+        {
+            Result<ActiveHoldsResponse> holdResult = await _qualityClient
+                .GetActiveHoldsAsync(so.WarehouseId, productId, cancellationToken)
+                .ConfigureAwait(false);
+
+            if (!holdResult.IsSuccess)
+                return Result<PickListDetailDto>.Failure(
+                    holdResult.ErrorCode!,
+                    holdResult.ErrorMessage!,
+                    holdResult.StatusCode!.Value);
+
+            if (holdResult.Value!.HasActiveHold)
+                return BuildHoldFailure(so.WarehouseId, productId, holdResult.Value);
+        }
+
+        return Result<PickListDetailDto>.Success(null!);
+    }
+
+    /// <summary>
+    /// Builds the 409 <c>PRODUCT_ON_QUALITY_HOLD</c> failure with ProblemDetails extensions
+    /// populated (<c>productId</c>, <c>warehouseId</c>, <c>activeHoldCount</c>, <c>holdIds</c>
+    /// capped at 10). Per CHG-FEAT-009 §2.3 B19.
+    /// </summary>
+    private static Result<PickListDetailDto> BuildHoldFailure(
+        int warehouseId,
+        int productId,
+        ActiveHoldsResponse holds)
+    {
+        int[] holdIds = holds.Holds.Take(10).Select(h => h.HoldId).ToArray();
+
+        Dictionary<string, object?> extensions = new()
+        {
+            ["productId"] = productId,
+            ["warehouseId"] = warehouseId,
+            ["activeHoldCount"] = holds.ActiveHoldCount,
+            ["holdIds"] = holdIds
+        };
+
+        return Result<PickListDetailDto>.Failure(
+            FulfillmentErrorCodes.ProductOnQualityHold,
+            $"Product {productId} has {holds.ActiveHoldCount} active quality hold(s) in warehouse {warehouseId} and cannot be picked.",
+            409,
+            extensions);
     }
 
     /// <summary>

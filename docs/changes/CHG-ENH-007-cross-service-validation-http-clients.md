@@ -44,7 +44,7 @@ This change spec does **not** introduce new business rules. The source-of-truth 
 
 ### 2.1 Typed HttpClient Registration
 
-- **B1.** Fulfillment.API MUST register two typed HttpClients during composition root setup: `IInventoryClient` (implementation `InventoryClient`) and `ICustomerClient` (implementation `CustomerClient`). Both MUST be registered via `services.AddWarehouseHttpClient<TClient, TImpl>(baseAddress)` from `Warehouse.Infrastructure` (`SDD-INFRA-001` §2.12).
+- **B1.** Fulfillment.API MUST register two typed HttpClients during composition root setup: `IInventoryClient` (implementation `InventoryClient`) and `ICustomerClient` (implementation `CustomerClient`). Both MUST be registered via `services.AddWarehouseHttpClient<TClient, TImpl>(baseAddress)` from `Warehouse.Infrastructure` (`SDD-INFRA-001` §2.12). **Reflective update (CHG-FEAT-009):** Fulfillment.API also registers a third typed HttpClient `IQualityClient` (implementation `QualityClient`) using the same extension. The roster of typed clients in Fulfillment.API is therefore: `IInventoryClient`, `ICustomerClient`, `IQualityClient`.
 - **B2.** Purchasing.API MUST register one typed HttpClient: `IInventoryClient` (implementation `InventoryClient`), via the same `AddWarehouseHttpClient<TClient, TImpl>` extension.
 - **B3.** The base address for each client MUST be read from configuration:
   - `Services:Inventory:BaseAddress` — used by `IInventoryClient` in both Fulfillment.API and Purchasing.API.

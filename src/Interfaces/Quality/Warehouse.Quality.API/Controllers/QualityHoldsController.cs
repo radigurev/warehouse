@@ -1,6 +1,7 @@
 using Asp.Versioning;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Warehouse.Common.ErrorCodes;
 using Warehouse.Common.Models;
 using Warehouse.Infrastructure.Authorization;
 using Warehouse.Infrastructure.Controllers;
@@ -8,6 +9,7 @@ using Warehouse.Quality.API.Interfaces;
 using Warehouse.ServiceModel.DTOs.Quality;
 using Warehouse.ServiceModel.Requests.Quality;
 using Warehouse.ServiceModel.Responses;
+using Warehouse.ServiceModel.Responses.Quality;
 
 namespace Warehouse.Quality.API.Controllers;
 
@@ -58,6 +60,27 @@ public sealed class QualityHoldsController : BaseApiController
     public async Task<IActionResult> GetByIdAsync(int id, CancellationToken cancellationToken)
     {
         Result<QualityHoldDto> result = await _service.GetByIdAsync(id, cancellationToken);
+        return ToActionResult(result);
+    }
+
+    /// <summary>
+    /// Returns whether the supplied (warehouseId, productId) pair has any active quality holds.
+    /// Used by the Fulfillment pick-list generation gate per CHG-FEAT-009 §2.1.
+    /// </summary>
+    [HttpGet("active-check")]
+    [RequirePermission("quality-holds:read")]
+    [ProducesResponseType(typeof(ActiveHoldsResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    public async Task<IActionResult> GetActiveCheckAsync([FromQuery] int warehouseId, [FromQuery] int productId, CancellationToken cancellationToken)
+    {
+        if (warehouseId <= 0)
+            return ToProblemResult(QualityErrorCodes.InvalidWarehouse, "Warehouse ID must be a positive integer.", StatusCodes.Status400BadRequest);
+
+        if (productId <= 0)
+            return ToProblemResult(QualityErrorCodes.InvalidProduct, "Product ID must be a positive integer.", StatusCodes.Status400BadRequest);
+
+        Result<ActiveHoldsResponse> result = await _service.GetActiveHoldsAsync(warehouseId, productId, cancellationToken);
         return ToActionResult(result);
     }
 

@@ -127,6 +127,9 @@ public static class QualityErrorCodes
     /// <summary>The specified warehouse does not exist or is inactive.</summary>
     public const string InvalidWarehouse = "INVALID_WAREHOUSE";
 
+    /// <summary>The specified product reference is invalid (e.g., non-positive ID on the active-check query). Per CHG-FEAT-009 V2.</summary>
+    public const string InvalidProduct = "INVALID_PRODUCT";
+
     /// <summary>The specified location does not exist or does not belong to the warehouse.</summary>
     public const string InvalidLocation = "INVALID_LOCATION";
 

@@ -95,6 +95,8 @@ static void ConfigureCrossServiceClients(IServiceCollection services, IConfigura
         ?? throw new InvalidOperationException("Services:Inventory:BaseAddress is not configured.");
     string customersBaseAddress = configuration["Services:Customers:BaseAddress"]
         ?? throw new InvalidOperationException("Services:Customers:BaseAddress is not configured.");
+    string qualityBaseAddress = configuration["Services:Quality:BaseAddress"]
+        ?? throw new InvalidOperationException("Services:Quality:BaseAddress is not configured.");
 
     services.AddWarehouseHttpClient<IInventoryClient, InventoryClient>(
         inventoryBaseAddress,
@@ -102,6 +104,10 @@ static void ConfigureCrossServiceClients(IServiceCollection services, IConfigura
 
     services.AddWarehouseHttpClient<ICustomerClient, CustomerClient>(
         customersBaseAddress,
+        forwardBearerToken: true);
+
+    services.AddWarehouseHttpClient<IQualityClient, QualityClient>(
+        qualityBaseAddress,
         forwardBearerToken: true);
 }
 

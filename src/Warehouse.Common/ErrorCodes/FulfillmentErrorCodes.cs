@@ -115,4 +115,7 @@ public static class FulfillmentErrorCodes
 
     /// <summary>Return must have at least one line.</summary>
     public const string ReturnMustHaveLines = "RETURN_MUST_HAVE_LINES";
+
+    /// <summary>Pick-list generation refused because at least one product on the SO is currently on an active quality hold. Per CHG-FEAT-009 E1.</summary>
+    public const string ProductOnQualityHold = "PRODUCT_ON_QUALITY_HOLD";
 }

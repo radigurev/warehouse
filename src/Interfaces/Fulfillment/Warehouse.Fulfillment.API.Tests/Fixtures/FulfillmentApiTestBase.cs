@@ -25,6 +25,7 @@ using Warehouse.ServiceModel.DTOs.Fulfillment;
 using Warehouse.ServiceModel.DTOs.Inventory;
 using Warehouse.ServiceModel.Requests.Fulfillment;
 using Warehouse.ServiceModel.Responses;
+using Warehouse.ServiceModel.Responses.Quality;
 
 namespace Warehouse.Fulfillment.API.Tests.Fixtures;
 
@@ -73,6 +74,7 @@ public abstract class FulfillmentApiTestBase
                 // replaced with permissive mocks below.
                 builder.UseSetting("Services:Inventory:BaseAddress", "http://localhost:1");
                 builder.UseSetting("Services:Customers:BaseAddress", "http://localhost:1");
+                builder.UseSetting("Services:Quality:BaseAddress", "http://localhost:1");
 
                 builder.ConfigureTestServices(services =>
                 {
@@ -316,6 +318,7 @@ public abstract class FulfillmentApiTestBase
     {
         services.RemoveAll<IInventoryClient>();
         services.RemoveAll<ICustomerClient>();
+        services.RemoveAll<IQualityClient>();
 
         Mock<IInventoryClient> inventoryMock = new(MockBehavior.Loose);
         inventoryMock
@@ -342,8 +345,22 @@ public abstract class FulfillmentApiTestBase
             .ReturnsAsync((int id, CancellationToken _) =>
                 Result<CustomerDetailDto>.Success(BuildStubCustomer(id)));
 
+        Mock<IQualityClient> qualityMock = new(MockBehavior.Loose);
+        qualityMock
+            .Setup(c => c.GetActiveHoldsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((int warehouseId, int productId, CancellationToken _) =>
+                Result<ActiveHoldsResponse>.Success(new ActiveHoldsResponse
+                {
+                    WarehouseId = warehouseId,
+                    ProductId = productId,
+                    HasActiveHold = false,
+                    ActiveHoldCount = 0,
+                    Holds = Array.Empty<ActiveHoldSummary>()
+                }));
+
         services.AddSingleton(inventoryMock.Object);
         services.AddSingleton(customerMock.Object);
+        services.AddSingleton(qualityMock.Object);
     }
 
     private static CustomerDetailDto BuildStubCustomer(int id)

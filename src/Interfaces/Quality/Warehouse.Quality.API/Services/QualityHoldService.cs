@@ -12,6 +12,7 @@ using Warehouse.ServiceModel.DTOs.Inventory;
 using Warehouse.ServiceModel.DTOs.Quality;
 using Warehouse.ServiceModel.Requests.Quality;
 using Warehouse.ServiceModel.Responses;
+using Warehouse.ServiceModel.Responses.Quality;
 
 namespace Warehouse.Quality.API.Services;
 
@@ -147,6 +148,33 @@ public sealed class QualityHoldService : BaseQualityEntityService, IQualityHoldS
             Items = dtos, Page = request.Page, PageSize = request.PageSize, TotalCount = totalCount
         };
         return Result<PaginatedResponse<QualityHoldDto>>.Success(response);
+    }
+
+    /// <inheritdoc />
+    public async Task<Result<ActiveHoldsResponse>> GetActiveHoldsAsync(int warehouseId, int productId, CancellationToken cancellationToken)
+    {
+        List<QualityHold> rows = await Context.QualityHolds
+            .AsNoTracking()
+            .Where(h => h.ProductId == productId
+                && h.Status == QualityHoldStatus.Active
+                && h.WarehouseId == warehouseId)
+            .OrderByDescending(h => h.PlacedAtUtc)
+            .Take(50)
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        IReadOnlyList<ActiveHoldSummary> summaries = Mapper.Map<IReadOnlyList<ActiveHoldSummary>>(rows);
+
+        ActiveHoldsResponse response = new()
+        {
+            WarehouseId = warehouseId,
+            ProductId = productId,
+            HasActiveHold = summaries.Count > 0,
+            ActiveHoldCount = summaries.Count,
+            Holds = summaries
+        };
+
+        return Result<ActiveHoldsResponse>.Success(response);
     }
 
     /// <summary>

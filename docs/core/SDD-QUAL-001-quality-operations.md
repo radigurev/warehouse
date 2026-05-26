@@ -252,8 +252,9 @@ The `Outcome` enum MUST take exactly one of: `Passed`, `Failed`, `Inconclusive`.
 
 #### 2.4.4 Hold Semantics — v1 Behavior (publish only)
 
-- The Quality service v1 ONLY publishes the hold events; it does **not** read or update Inventory's stock-level / available-quantity tables. Inventory and Fulfillment v1 do **not** consume `QualityHoldPlacedEvent` yet. Therefore, in v1, a placed hold IS visible via the `quality-holds` endpoints but does NOT physically block picking, shipping, or stock movements. The consumer-side wiring is a planned follow-up CHG (see Out of Scope #1).
-- This v1 behavior MUST be clearly documented in the API response (e.g., a `note` field on the hold DTO) and in the SPA so users understand "advisory until further notice". See OQ-4.
+- The Quality service v1 ONLY publishes the hold events; it does **not** read or update Inventory's stock-level / available-quantity tables. Inventory v1 does **not** consume `QualityHoldPlacedEvent`.
+- **Consumer-side enforcement (resolved by CHG-FEAT-009).** Fulfillment's `PickListService.GenerateAsync` now pulls active-hold state from Quality.API via the new `GET /api/v1/quality-holds/active-check` endpoint and refuses pick-list generation with HTTP 409 / `PRODUCT_ON_QUALITY_HOLD` when any product line references a product on active hold in the SO's warehouse. The Quality service itself remains publish-only — Quality.API does not push state into other services. The pull pattern (`IQualityClient` typed HttpClient) was chosen over a push read-model per the architectural decision recorded in CHG-FEAT-009 §1. Other downstream consumers (Shipment release, Customer Return inbound flow, Inventory reservation pipeline) remain out of scope for v1.
+- The `AdvisoryOnly` flag on `QualityHoldDto` is retained for backwards compatibility but no longer reflects reality for the pick-list path; it stays `true` in v1 of Quality.API. A future CHG may invert the flag once additional downstream consumers are wired.
 
 **Edge cases:**
 - Placing a hold on a non-existent batch MUST return HTTP 400 with code `INVALID_BATCH`.
@@ -807,6 +808,7 @@ Every MUST and SHOULD rule above maps to at least one test below. Tests MUST ref
 | GET | `/api/v1/quality-holds` | List/search holds | Yes | `quality-holds:read` | 200 |
 | GET | `/api/v1/quality-holds/{id:int}` | Get hold by ID | Yes | `quality-holds:read` | 200 / 404 |
 | POST | `/api/v1/quality-holds/{id:int}/release` | Active → Released | Yes | `quality-holds:release` | 200 / 409 |
+| GET | `/api/v1/quality-holds/active-check?warehouseId=&productId=` | Consumer-side active-hold check (CHG-FEAT-009) | Yes | `quality-holds:read` | 200 / 400 |
 | **Quality Events** | | | | | |
 | GET | `/api/v1/quality-events` | List/search quality events (paginated) | Yes | `quality-events:read` | 200 |
 | **Health** | | | | | |
@@ -893,7 +895,7 @@ All outbound calls go through Polly resilience pipelines (retry + circuit breake
 1. **OQ-1 — Batch validation. RESOLVED (2026-05-23).** `IInventoryClient.GetBatchByIdAsync` is NOT implemented in v1. `QualityHoldService.PlaceAsync` and `InspectionOrderService.AddLineAsync` accept any supplied `BatchId` without cross-service validation. The UI batch dropdowns filter to product-valid batches, providing defense-in-depth. A future CHG will add `GetBatchByIdAsync` to `IInventoryClient` and wire it into both validation paths.
 2. **OQ-2 — `Product.RequiresInspection` flag. RESOLVED (2026-05-23).** Added to `Inventory.DBModel.Models.Product` with EF Core migration `AddRequiresInspectionToProduct`; default `false`; exposed via `ProductDetailDto.RequiresInspection`. Reflective update to `SDD-INV-001` §3.1 V10b shipped in Phase 2.
 3. **OQ-3 — Acceptance-criteria storage shape. RESOLVED (2026-05-23).** v1 stores acceptance criteria as a single JSON column (`QualityTest.AcceptanceCriteriaJson`). `AcceptanceCriteriaEvaluator` parses and validates per measurement kind at activate/record time. A future CHG may introduce discriminated child entities if reporting needs index-friendly query shapes. Consumer-driven inspection-line auto-population currently associates every currently-Active `QualityTest` with each inspectable line (Cartesian product); per-product `RequiredTests` mapping is deferred to a future CHG.
-4. **OQ-4 — Hold semantics in v1.** `QualityHoldPlacedEvent` / `QualityHoldReleasedEvent` are published to the bus; downstream Inventory/Fulfillment consumers that act on them (block picking, deduct from available stock) are deferred to a separate CHG. The `QualityHoldDto.AdvisoryOnly` flag was deferred to that follow-up CHG — adding it now would create dead UI state. Operators are informed via release notes that v1 holds are publish-only.
+4. **OQ-4 — Hold semantics in v1. RESOLVED (2026-05-26) for the pick-list flow by CHG-FEAT-009.** `QualityHoldPlacedEvent` / `QualityHoldReleasedEvent` continue to be published to the bus. Fulfillment's `PickListService.GenerateAsync` now consults the new `GET /api/v1/quality-holds/active-check` endpoint via `IQualityClient` and refuses pick-list generation with HTTP 409 / `PRODUCT_ON_QUALITY_HOLD` when an active hold is detected for the SO's `(WarehouseId, ProductId)` pair. Other downstream consumers (Shipment release, Customer Return inbound, Inventory reservation pipeline) remain out of scope; further CHGs may extend the pattern. The `QualityHoldDto.AdvisoryOnly` flag is retained for backwards compatibility but no longer accurately reflects pick-list enforcement.
 5. **OQ-5 — Idempotency on `TestExecution`. RESOLVED (2026-05-23).** NOT in v1. The immutable append-only model permits duplicates; the UI surfaces "latest". Revisit if customers report duplicate-submit bugs.
 
 ### Validation surface decisions (kind-aware criteria, V21/V36)

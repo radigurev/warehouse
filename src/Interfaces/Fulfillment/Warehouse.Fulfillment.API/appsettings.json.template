@@ -29,6 +29,9 @@
     },
     "Customers": {
       "BaseAddress": "http://localhost:5002"
+    },
+    "Quality": {
+      "BaseAddress": "http://localhost:5009"
     }
   },
   "RabbitMQ": {

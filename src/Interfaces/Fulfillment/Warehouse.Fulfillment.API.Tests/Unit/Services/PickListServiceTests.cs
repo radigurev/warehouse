@@ -15,6 +15,7 @@ using Warehouse.ServiceModel.DTOs.Inventory;
 using Warehouse.ServiceModel.Events;
 using Warehouse.ServiceModel.Requests.Fulfillment;
 using Warehouse.ServiceModel.Responses;
+using Warehouse.ServiceModel.Responses.Quality;
 
 namespace Warehouse.Fulfillment.API.Tests.Unit.Services;
 
@@ -31,6 +32,7 @@ public sealed class PickListServiceTests : FulfillmentTestBase
     private Mock<IFulfillmentEventService> _mockEventService = null!;
     private Mock<IFulfillmentLookupResolver> _mockLookupResolver = null!;
     private Mock<IInventoryClient> _mockInventoryClient = null!;
+    private Mock<IQualityClient> _mockQualityClient = null!;
     private PickListService _sut = null!;
 
     [SetUp]
@@ -42,12 +44,24 @@ public sealed class PickListServiceTests : FulfillmentTestBase
         _mockEventService = new Mock<IFulfillmentEventService>();
         _mockLookupResolver = new Mock<IFulfillmentLookupResolver>();
         _mockInventoryClient = new Mock<IInventoryClient>();
+        _mockQualityClient = new Mock<IQualityClient>();
 
         _mockInventoryClient
             .Setup(c => c.GetAvailableStockAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((int whId, int pid, CancellationToken _) => Result<StockAvailabilityResponse>.Success(new StockAvailabilityResponse
             {
                 WarehouseId = whId, ProductId = pid, TotalAvailableQuantity = decimal.MaxValue
+            }));
+
+        _mockQualityClient
+            .Setup(c => c.GetActiveHoldsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((int whId, int pid, CancellationToken _) => Result<ActiveHoldsResponse>.Success(new ActiveHoldsResponse
+            {
+                WarehouseId = whId,
+                ProductId = pid,
+                HasActiveHold = false,
+                ActiveHoldCount = 0,
+                Holds = Array.Empty<ActiveHoldSummary>()
             }));
 
         _mockLookupResolver
@@ -63,7 +77,7 @@ public sealed class PickListServiceTests : FulfillmentTestBase
             .Setup(r => r.ResolveStorageLocationCodesAsync(It.IsAny<IReadOnlyCollection<int>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new Dictionary<int, string>());
 
-        _sut = new PickListService(Context, Mapper, _mockPublishEndpoint.Object, _mockCorrelationIdAccessor.Object, _mockEventService.Object, _mockLookupResolver.Object, _mockInventoryClient.Object);
+        _sut = new PickListService(Context, Mapper, _mockPublishEndpoint.Object, _mockCorrelationIdAccessor.Object, _mockEventService.Object, _mockLookupResolver.Object, _mockInventoryClient.Object, _mockQualityClient.Object);
     }
 
     [Test]
@@ -561,5 +575,354 @@ public sealed class PickListServiceTests : FulfillmentTestBase
             c => c.GetAvailableStockAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()),
             Times.Exactly(2),
             "Availability MUST be queried once per distinct product, not per line.");
+    }
+
+    private static ActiveHoldsResponse BuildActiveHold(
+        int warehouseId,
+        int productId,
+        int activeHoldCount,
+        IReadOnlyList<ActiveHoldSummary>? holds = null)
+    {
+        return new ActiveHoldsResponse
+        {
+            WarehouseId = warehouseId,
+            ProductId = productId,
+            HasActiveHold = activeHoldCount > 0,
+            ActiveHoldCount = activeHoldCount,
+            Holds = holds ?? Array.Empty<ActiveHoldSummary>()
+        };
+    }
+
+    /// <summary>CHG-FEAT-009 B15 happy path — when no product is on hold the pick list is persisted and the reservation event is published.</summary>
+    [Test]
+    [Category("CHG-FEAT-009")]
+    public async Task PickListService_GenerateAsync_NoProductsOnHold_GeneratesSuccessfully()
+    {
+        // Arrange — Covers CHG-FEAT-009 §2.3 B15 (per-distinct-product call) / happy path.
+        SalesOrder so = await SeedSalesOrderAsync(status: nameof(SalesOrderStatus.Confirmed), productId: 100, orderedQuantity: 10m);
+        GeneratePickListRequest request = new() { SalesOrderId = so.Id };
+
+        // Act
+        Result<PickListDetailDto> result = await _sut.GenerateAsync(request, 1, CancellationToken.None);
+
+        // Assert
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.IsSuccess, Is.True);
+            Assert.That(result.Value!.Lines, Has.Count.EqualTo(1));
+        });
+        _mockQualityClient.Verify(
+            c => c.GetActiveHoldsAsync(so.WarehouseId, 100, It.IsAny<CancellationToken>()),
+            Times.Once,
+            "Hold check MUST be invoked exactly once per distinct product on the happy path.");
+        _mockPublishEndpoint.Verify(
+            x => x.Publish(It.IsAny<StockReservationRequestedEvent>(), It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    /// <summary>CHG-FEAT-009 B19 / E1 — a held product surfaces 409 PRODUCT_ON_QUALITY_HOLD with ProblemDetails extensions populated and NO persistence side effects.</summary>
+    [Test]
+    [Category("CHG-FEAT-009")]
+    public async Task PickListService_GenerateAsync_OneProductOnHold_Returns409WithProductOnQualityHold()
+    {
+        // Arrange — Covers CHG-FEAT-009 §2.3 B19 / B20 / E1. SO has two distinct products (100, 200);
+        // the second one is on hold — the failure MUST surface that product's ID in extensions.
+        SalesOrder so = await SeedSalesOrderAsync(status: nameof(SalesOrderStatus.Confirmed), productId: 100, orderedQuantity: 6m);
+        SalesOrderLine secondLine = new()
+        {
+            SalesOrderId = so.Id, ProductId = 200, OrderedQuantity = 4m, UnitPrice = 30m, LineTotal = 120m,
+            PickedQuantity = 0, PackedQuantity = 0, ShippedQuantity = 0
+        };
+        Context.SalesOrderLines.Add(secondLine);
+        await Context.SaveChangesAsync(CancellationToken.None);
+
+        ActiveHoldSummary summary = new()
+        {
+            HoldId = 77,
+            BatchId = 201,
+            LocationId = null,
+            ReasonCode = "Failed inspection",
+            PlacedAtUtc = DateTime.UtcNow
+        };
+        _mockQualityClient
+            .Setup(c => c.GetActiveHoldsAsync(so.WarehouseId, 200, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Result<ActiveHoldsResponse>.Success(
+                BuildActiveHold(so.WarehouseId, 200, activeHoldCount: 1, holds: new[] { summary })));
+        GeneratePickListRequest request = new() { SalesOrderId = so.Id };
+        int pickListCountBefore = await Context.PickLists.CountAsync(CancellationToken.None);
+
+        // Act
+        Result<PickListDetailDto> result = await _sut.GenerateAsync(request, 1, CancellationToken.None);
+
+        // Assert
+        int pickListCountAfter = await Context.PickLists.CountAsync(CancellationToken.None);
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.IsSuccess, Is.False);
+            Assert.That(result.ErrorCode, Is.EqualTo(FulfillmentErrorCodes.ProductOnQualityHold));
+            Assert.That(result.StatusCode, Is.EqualTo(409));
+            Assert.That(pickListCountAfter, Is.EqualTo(pickListCountBefore), "No PickList MUST be persisted on hold failure (B20).");
+            Assert.That(result.Extensions, Is.Not.Null);
+            Assert.That(result.Extensions!["productId"], Is.EqualTo(200));
+            Assert.That(result.Extensions["warehouseId"], Is.EqualTo(so.WarehouseId));
+            Assert.That(result.Extensions["activeHoldCount"], Is.EqualTo(1));
+            Assert.That(result.Extensions["holdIds"], Is.EqualTo(new[] { 77 }));
+        });
+        _mockPublishEndpoint.Verify(
+            x => x.Publish(It.IsAny<StockReservationRequestedEvent>(), It.IsAny<CancellationToken>()),
+            Times.Never,
+            "No StockReservationRequestedEvent MUST be published when the hold check fails (B20).");
+    }
+
+    /// <summary>CHG-FEAT-009 B17 — first product hit short-circuits the loop; subsequent products MUST NOT be queried.</summary>
+    [Test]
+    [Category("CHG-FEAT-009")]
+    public async Task PickListService_GenerateAsync_FirstProductOnHold_ShortCircuits()
+    {
+        // Arrange — Covers CHG-FEAT-009 §2.3 B17 / B27 (short-circuit on first hit).
+        SalesOrder so = await SeedSalesOrderAsync(status: nameof(SalesOrderStatus.Confirmed), productId: 100, orderedQuantity: 6m);
+        SalesOrderLine secondLine = new()
+        {
+            SalesOrderId = so.Id, ProductId = 200, OrderedQuantity = 4m, UnitPrice = 30m, LineTotal = 120m,
+            PickedQuantity = 0, PackedQuantity = 0, ShippedQuantity = 0
+        };
+        Context.SalesOrderLines.Add(secondLine);
+        await Context.SaveChangesAsync(CancellationToken.None);
+
+        ActiveHoldSummary summary = new()
+        {
+            HoldId = 99, BatchId = null, LocationId = null,
+            ReasonCode = "Hold", PlacedAtUtc = DateTime.UtcNow
+        };
+        _mockQualityClient
+            .Setup(c => c.GetActiveHoldsAsync(so.WarehouseId, 100, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Result<ActiveHoldsResponse>.Success(
+                BuildActiveHold(so.WarehouseId, 100, activeHoldCount: 1, holds: new[] { summary })));
+        GeneratePickListRequest request = new() { SalesOrderId = so.Id };
+
+        // Act
+        Result<PickListDetailDto> result = await _sut.GenerateAsync(request, 1, CancellationToken.None);
+
+        // Assert
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.IsSuccess, Is.False);
+            Assert.That(result.ErrorCode, Is.EqualTo(FulfillmentErrorCodes.ProductOnQualityHold));
+        });
+        _mockQualityClient.Verify(
+            c => c.GetActiveHoldsAsync(so.WarehouseId, 100, It.IsAny<CancellationToken>()),
+            Times.Once,
+            "Hold check MUST be invoked for the first product.");
+        _mockQualityClient.Verify(
+            c => c.GetActiveHoldsAsync(so.WarehouseId, 200, It.IsAny<CancellationToken>()),
+            Times.Never,
+            "After first hit the loop MUST short-circuit — subsequent products MUST NOT be queried (B17).");
+    }
+
+    /// <summary>CHG-FEAT-009 B26 — duplicate product lines collapse to one hold-check call per distinct ProductId.</summary>
+    [Test]
+    [Category("CHG-FEAT-009")]
+    public async Task PickListService_GenerateAsync_DuplicateProductLines_DeduplicatesClientCalls()
+    {
+        // Arrange — Covers CHG-FEAT-009 §2.3 B26 (per-distinct-product de-duplication).
+        // SO with three lines all referencing product 100 → exactly one hold-check call expected.
+        SalesOrder so = await SeedSalesOrderAsync(status: nameof(SalesOrderStatus.Confirmed), productId: 100, orderedQuantity: 4m);
+        SalesOrderLine secondLine = new()
+        {
+            SalesOrderId = so.Id, ProductId = 100, OrderedQuantity = 3m, UnitPrice = 25m, LineTotal = 75m,
+            PickedQuantity = 0, PackedQuantity = 0, ShippedQuantity = 0
+        };
+        SalesOrderLine thirdLine = new()
+        {
+            SalesOrderId = so.Id, ProductId = 100, OrderedQuantity = 2m, UnitPrice = 25m, LineTotal = 50m,
+            PickedQuantity = 0, PackedQuantity = 0, ShippedQuantity = 0
+        };
+        Context.SalesOrderLines.Add(secondLine);
+        Context.SalesOrderLines.Add(thirdLine);
+        await Context.SaveChangesAsync(CancellationToken.None);
+        GeneratePickListRequest request = new() { SalesOrderId = so.Id };
+
+        // Act
+        Result<PickListDetailDto> result = await _sut.GenerateAsync(request, 1, CancellationToken.None);
+
+        // Assert
+        Assert.That(result.IsSuccess, Is.True);
+        _mockQualityClient.Verify(
+            c => c.GetActiveHoldsAsync(so.WarehouseId, 100, It.IsAny<CancellationToken>()),
+            Times.Once,
+            "Hold check MUST be invoked exactly once per distinct product, regardless of duplicate lines (B26).");
+        _mockQualityClient.Verify(
+            c => c.GetActiveHoldsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    /// <summary>CHG-FEAT-009 B16 — hold check runs AFTER stock check. If stock check already failed, the more specific PRODUCT_ON_QUALITY_HOLD MUST NOT mask the broader INSUFFICIENT_STOCK gate.</summary>
+    [Test]
+    [Category("CHG-FEAT-009")]
+    public async Task PickListService_GenerateAsync_HoldCheckAfterStockCheck()
+    {
+        // Arrange — Covers CHG-FEAT-009 §2.3 B16 (ordering rule).
+        // Insufficient stock AND a hold for the same product → caller MUST see INSUFFICIENT_STOCK.
+        SalesOrder so = await SeedSalesOrderAsync(status: nameof(SalesOrderStatus.Confirmed), productId: 100, orderedQuantity: 10m);
+        _mockInventoryClient
+            .Setup(c => c.GetAvailableStockAsync(so.WarehouseId, 100, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Result<StockAvailabilityResponse>.Success(new StockAvailabilityResponse
+            {
+                WarehouseId = so.WarehouseId, ProductId = 100, TotalAvailableQuantity = 5m
+            }));
+        ActiveHoldSummary summary = new()
+        {
+            HoldId = 1, BatchId = null, LocationId = null,
+            ReasonCode = "Hold", PlacedAtUtc = DateTime.UtcNow
+        };
+        _mockQualityClient
+            .Setup(c => c.GetActiveHoldsAsync(so.WarehouseId, 100, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Result<ActiveHoldsResponse>.Success(
+                BuildActiveHold(so.WarehouseId, 100, activeHoldCount: 1, holds: new[] { summary })));
+        GeneratePickListRequest request = new() { SalesOrderId = so.Id };
+
+        // Act
+        Result<PickListDetailDto> result = await _sut.GenerateAsync(request, 1, CancellationToken.None);
+
+        // Assert
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.IsSuccess, Is.False);
+            Assert.That(result.ErrorCode, Is.EqualTo(CommonErrorCodes.InsufficientStock),
+                "Stock gate runs first — INSUFFICIENT_STOCK MUST surface even when the same product also has a hold (B16).");
+            Assert.That(result.StatusCode, Is.EqualTo(409));
+        });
+        _mockQualityClient.Verify(
+            c => c.GetActiveHoldsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()),
+            Times.Never,
+            "Hold check MUST NOT run after the stock-availability gate has already failed (B16 / OQ-Q2).");
+    }
+
+    /// <summary>CHG-FEAT-009 B18 / E2 — IQualityClient SERVICE_UNAVAILABLE propagates unchanged; no pick list is persisted, no event is published (fail-closed).</summary>
+    [Test]
+    [Category("CHG-FEAT-009")]
+    public async Task PickListService_GenerateAsync_QualityClientReturnsServiceUnavailable_PropagatesFailure()
+    {
+        // Arrange — Covers CHG-FEAT-009 §2.3 B18 / B28 / E2 (fail-closed posture).
+        SalesOrder so = await SeedSalesOrderAsync(status: nameof(SalesOrderStatus.Confirmed), productId: 100, orderedQuantity: 10m);
+        _mockQualityClient
+            .Setup(c => c.GetActiveHoldsAsync(so.WarehouseId, 100, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Result<ActiveHoldsResponse>.Failure(
+                CommonErrorCodes.ServiceUnavailable,
+                "Downstream service Quality is unavailable. Please retry shortly.",
+                503));
+        GeneratePickListRequest request = new() { SalesOrderId = so.Id };
+        int pickListCountBefore = await Context.PickLists.CountAsync(CancellationToken.None);
+
+        // Act
+        Result<PickListDetailDto> result = await _sut.GenerateAsync(request, 1, CancellationToken.None);
+
+        // Assert
+        int pickListCountAfter = await Context.PickLists.CountAsync(CancellationToken.None);
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.IsSuccess, Is.False);
+            Assert.That(result.ErrorCode, Is.EqualTo(CommonErrorCodes.ServiceUnavailable));
+            Assert.That(result.StatusCode, Is.EqualTo(503));
+            Assert.That(pickListCountAfter, Is.EqualTo(pickListCountBefore), "No PickList MUST be persisted when hold check is undetermined (B18).");
+        });
+        _mockPublishEndpoint.Verify(
+            x => x.Publish(It.IsAny<StockReservationRequestedEvent>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    /// <summary>CHG-FEAT-009 B24 / B29 — circuit-open surfaces as SERVICE_UNAVAILABLE via Result.Failure and propagates with no side effects.</summary>
+    [Test]
+    [Category("CHG-FEAT-009")]
+    public async Task PickListService_GenerateAsync_QualityClientCircuitOpen_PropagatesFailure()
+    {
+        // Arrange — Covers CHG-FEAT-009 §2.3 B24 / B29. The client surfaces BrokenCircuit as
+        // SERVICE_UNAVAILABLE — the service-level behavior MUST be identical to B18.
+        SalesOrder so = await SeedSalesOrderAsync(status: nameof(SalesOrderStatus.Confirmed), productId: 100, orderedQuantity: 10m);
+        _mockQualityClient
+            .Setup(c => c.GetActiveHoldsAsync(so.WarehouseId, 100, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Result<ActiveHoldsResponse>.Failure(
+                CommonErrorCodes.ServiceUnavailable,
+                "Downstream service Quality is unavailable. Please retry shortly.",
+                503));
+        GeneratePickListRequest request = new() { SalesOrderId = so.Id };
+
+        // Act
+        Result<PickListDetailDto> result = await _sut.GenerateAsync(request, 1, CancellationToken.None);
+
+        // Assert
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.IsSuccess, Is.False);
+            Assert.That(result.ErrorCode, Is.EqualTo(CommonErrorCodes.ServiceUnavailable));
+            Assert.That(result.StatusCode, Is.EqualTo(503));
+        });
+        _mockPublishEndpoint.Verify(
+            x => x.Publish(It.IsAny<StockReservationRequestedEvent>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    /// <summary>CHG-FEAT-009 B20 — when the hold check fails, no PickList / PickListLine row is persisted (SaveChangesAsync never reaches the PickList insert).</summary>
+    [Test]
+    [Category("CHG-FEAT-009")]
+    public async Task PickListService_GenerateAsync_NoPersistenceOnHoldFailure()
+    {
+        // Arrange — Covers CHG-FEAT-009 §2.3 B20 (non-mutating failure path).
+        SalesOrder so = await SeedSalesOrderAsync(status: nameof(SalesOrderStatus.Confirmed), productId: 100, orderedQuantity: 10m);
+        ActiveHoldSummary summary = new()
+        {
+            HoldId = 5, BatchId = null, LocationId = null,
+            ReasonCode = "Hold", PlacedAtUtc = DateTime.UtcNow
+        };
+        _mockQualityClient
+            .Setup(c => c.GetActiveHoldsAsync(so.WarehouseId, 100, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Result<ActiveHoldsResponse>.Success(
+                BuildActiveHold(so.WarehouseId, 100, activeHoldCount: 1, holds: new[] { summary })));
+        GeneratePickListRequest request = new() { SalesOrderId = so.Id };
+
+        // Act
+        await _sut.GenerateAsync(request, 1, CancellationToken.None);
+
+        // Assert
+        int pickListCount = await Context.PickLists.CountAsync(CancellationToken.None);
+        int pickListLineCount = await Context.PickListLines.CountAsync(CancellationToken.None);
+        Assert.Multiple(() =>
+        {
+            Assert.That(pickListCount, Is.EqualTo(0), "No PickList row MUST be persisted on hold failure (B20).");
+            Assert.That(pickListLineCount, Is.EqualTo(0), "No PickListLine row MUST be persisted on hold failure (B20).");
+        });
+        // Also verify the SO status did NOT transition to Picking.
+        await Context.Entry(so).ReloadAsync(CancellationToken.None);
+        Assert.That(so.Status, Is.EqualTo(nameof(SalesOrderStatus.Confirmed)),
+            "SO status MUST NOT transition to Picking when the hold gate fails (B20).");
+    }
+
+    /// <summary>CHG-FEAT-009 B21 — hold check applies to both Confirmed AND Picking SO statuses.</summary>
+    [Test]
+    [Category("CHG-FEAT-009")]
+    public async Task PickListService_GenerateAsync_PicikingStatusSo_StillSubjectToHoldCheck()
+    {
+        // Arrange — Covers CHG-FEAT-009 §2.3 B21 (Picking-state SOs still subject to the gate).
+        SalesOrder so = await SeedSalesOrderAsync(status: nameof(SalesOrderStatus.Picking), productId: 100, orderedQuantity: 10m);
+        GeneratePickListRequest request = new() { SalesOrderId = so.Id };
+
+        // Act
+        await _sut.GenerateAsync(request, 1, CancellationToken.None);
+
+        // Assert
+        _mockQualityClient.Verify(
+            c => c.GetActiveHoldsAsync(so.WarehouseId, 100, It.IsAny<CancellationToken>()),
+            Times.Once,
+            "Hold check MUST run for Picking-status SOs as well as Confirmed (B21).");
+    }
+
+    /// <summary>CHG-FEAT-009 B32 — a hold returned by Quality.API with a null WarehouseId on the summary blocks any warehouse. Deferred: see Ignore reason.</summary>
+    [Test]
+    [Category("CHG-FEAT-009")]
+    [Ignore("Reason: QualityHold.WarehouseId is currently non-nullable; global holds cannot be expressed in v1 of the data model. Re-enable when the column becomes nullable in a follow-up CHG.")]
+    public async Task PickListService_GenerateAsync_GlobalHold_BlocksAnyWarehouse()
+    {
+        // Arrange — Covers CHG-FEAT-009 §2.3 B32 (global hold).
+        await Task.CompletedTask;
     }
 }

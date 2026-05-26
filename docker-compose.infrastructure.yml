@@ -226,6 +226,9 @@ services:
       - OpenTelemetry__OtlpEndpoint=http://jaeger:4317
       - RabbitMQ__Host=rabbitmq
       - PermissionValidation__AuthApiBaseAddress=http://auth-api:8080
+      - Services__Inventory__BaseAddress=http://inventory-api:8080
+      - Services__Customers__BaseAddress=http://customers-api:8080
+      - Services__Quality__BaseAddress=http://quality-api:8080
       - LOKI_ENDPOINT=http://loki:3100
       - FeatureManagement__EnableSeedFulfillmentReferenceData=true
       - FeatureManagement__EnableSeedFulfillmentDemoData=true

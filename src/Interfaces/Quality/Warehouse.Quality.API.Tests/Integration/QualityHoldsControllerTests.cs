@@ -9,6 +9,7 @@ using Warehouse.ServiceModel.DTOs.Inventory;
 using Warehouse.ServiceModel.DTOs.Quality;
 using Warehouse.ServiceModel.Requests.Quality;
 using Warehouse.ServiceModel.Responses;
+using Warehouse.ServiceModel.Responses.Quality;
 
 namespace Warehouse.Quality.API.Tests.Integration;
 
@@ -224,5 +225,103 @@ public sealed class QualityHoldsControllerTests : QualityApiTestBase
             body.PageSize.Should().Be(2);
             body.Items.Count.Should().Be(2);
         }
+    }
+
+    [Test]
+    [Category("CHG-FEAT-009")]
+    public async Task QualityHoldsController_GetActiveCheck_NoHolds_Returns200WithEmpty()
+    {
+        // Arrange — Covers CHG-FEAT-009 §6.3 / B3.
+        HttpClient client = CreateAuthenticatedClient(ReadPerm);
+
+        // Act
+        HttpResponseMessage response = await client.GetAsync(
+            "/api/v1/quality-holds/active-check?warehouseId=1&productId=101");
+
+        // Assert
+        using (new FluentAssertions.Execution.AssertionScope())
+        {
+            response.StatusCode.Should().Be(HttpStatusCode.OK);
+            ActiveHoldsResponse? body = await response.Content.ReadFromJsonAsync<ActiveHoldsResponse>();
+            body!.WarehouseId.Should().Be(1);
+            body.ProductId.Should().Be(101);
+            body.HasActiveHold.Should().BeFalse();
+            body.ActiveHoldCount.Should().Be(0);
+            body.Holds.Should().BeEmpty();
+        }
+    }
+
+    [Test]
+    [Category("CHG-FEAT-009")]
+    public async Task QualityHoldsController_GetActiveCheck_WithActiveHold_Returns200WithSummary()
+    {
+        // Arrange — Covers CHG-FEAT-009 §6.3 / B4 / B5.
+        HttpClient client = CreateAuthenticatedClient(CreatePerm, ReadPerm);
+        HttpResponseMessage place = await client.PostAsJsonAsync(
+            "/api/v1/quality-holds", BuildPlace(productId: 101, batchId: 201, warehouseId: 1));
+        QualityHoldDto created = (await place.Content.ReadFromJsonAsync<QualityHoldDto>())!;
+
+        // Act
+        HttpResponseMessage response = await client.GetAsync(
+            "/api/v1/quality-holds/active-check?warehouseId=1&productId=101");
+
+        // Assert
+        using (new FluentAssertions.Execution.AssertionScope())
+        {
+            response.StatusCode.Should().Be(HttpStatusCode.OK);
+            ActiveHoldsResponse? body = await response.Content.ReadFromJsonAsync<ActiveHoldsResponse>();
+            body!.HasActiveHold.Should().BeTrue();
+            body.ActiveHoldCount.Should().Be(1);
+            body.Holds.Should().HaveCount(1);
+            body.Holds[0].HoldId.Should().Be(created.Id);
+            body.Holds[0].ReasonCode.Should().Be(created.Reason);
+            body.Holds[0].PlacedAtUtc.Should().BeCloseTo(created.PlacedAtUtc, TimeSpan.FromSeconds(1));
+        }
+    }
+
+    [Test]
+    [Category("CHG-FEAT-009")]
+    public async Task QualityHoldsController_GetActiveCheck_WithoutPermission_Returns403()
+    {
+        // Arrange — Covers CHG-FEAT-009 §6.3 / B2 / V3.
+        // Caller has a valid JWT but NO permissions claim.
+        HttpClient client = CreateAuthenticatedClient();
+
+        // Act
+        HttpResponseMessage response = await client.GetAsync(
+            "/api/v1/quality-holds/active-check?warehouseId=1&productId=101");
+
+        // Assert
+        response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
+    [Test]
+    [Category("CHG-FEAT-009")]
+    public async Task QualityHoldsController_GetActiveCheck_InvalidWarehouseId_Returns400()
+    {
+        // Arrange — Covers CHG-FEAT-009 §6.3 / V1 (warehouseId MUST be > 0).
+        HttpClient client = CreateAuthenticatedClient(ReadPerm);
+
+        // Act
+        HttpResponseMessage response = await client.GetAsync(
+            "/api/v1/quality-holds/active-check?warehouseId=0&productId=101");
+
+        // Assert
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    [Test]
+    [Category("CHG-FEAT-009")]
+    public async Task QualityHoldsController_GetActiveCheck_InvalidProductId_Returns400()
+    {
+        // Arrange — Covers CHG-FEAT-009 §6.3 / V2 (productId MUST be > 0).
+        HttpClient client = CreateAuthenticatedClient(ReadPerm);
+
+        // Act
+        HttpResponseMessage response = await client.GetAsync(
+            "/api/v1/quality-holds/active-check?warehouseId=1&productId=-1");
+
+        // Assert
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
 }

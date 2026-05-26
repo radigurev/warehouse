@@ -1,6 +1,7 @@
 using AutoMapper;
 using Warehouse.Quality.DBModel.Models;
 using Warehouse.ServiceModel.DTOs.Quality;
+using Warehouse.ServiceModel.Responses.Quality;
 
 namespace Warehouse.Mapping.Profiles.Quality;
 
@@ -21,6 +22,9 @@ public sealed class QualityMappingProfile : Profile
         CreateMap<InspectionLine, InspectionLineDto>();
         CreateMap<TestExecution, TestExecutionDto>();
         CreateMap<QualityHold, QualityHoldDto>();
+        CreateMap<QualityHold, ActiveHoldSummary>()
+            .ForMember(dest => dest.HoldId, opt => opt.MapFrom(src => src.Id))
+            .ForMember(dest => dest.ReasonCode, opt => opt.MapFrom(src => src.Reason));
         CreateMap<QualityEvent, QualityEventDto>();
     }
 }
