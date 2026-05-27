@@ -2,9 +2,9 @@ using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.RateLimiting;
 using NLog;
 using NLog.Web;
+using Warehouse.Correlation;
 using Warehouse.Infrastructure.Extensions;
 using Warehouse.Gateway;
-using Warehouse.Infrastructure.Middleware;
 
 Logger logger = LogManager.Setup().LoadConfigurationFromAppSettings().GetCurrentClassLogger();
 

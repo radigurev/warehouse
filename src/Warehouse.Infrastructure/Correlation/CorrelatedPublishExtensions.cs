@@ -1,4 +1,5 @@
 using MassTransit;
+using Warehouse.Correlation;
 using Warehouse.ServiceModel.Events;
 
 namespace Warehouse.Infrastructure.Correlation;

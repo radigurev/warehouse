@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using NLog;
 using Warehouse.Common.Enums;
 using Warehouse.Common.Models;
+using Warehouse.Correlation;
 using Warehouse.Infrastructure.Correlation;
 using Warehouse.Infrastructure.Sequences;
 using Warehouse.Purchasing.API.Interfaces;

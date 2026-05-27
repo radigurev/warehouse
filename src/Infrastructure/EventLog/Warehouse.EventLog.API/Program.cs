@@ -8,6 +8,8 @@ using Warehouse.EventLog.API.Services;
 using Warehouse.EventLog.API.Services.Interfaces;
 using Warehouse.EventLog.API.Strategies;
 using Warehouse.EventLog.DBModel;
+using Warehouse.Auth.AspNetCore;
+using Warehouse.Correlation;
 using Warehouse.Infrastructure.Extensions;
 using Warehouse.Mapping.Profiles.EventLog;
 

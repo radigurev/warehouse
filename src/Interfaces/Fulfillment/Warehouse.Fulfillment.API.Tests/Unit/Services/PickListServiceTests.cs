@@ -8,7 +8,7 @@ using Warehouse.Fulfillment.API.Interfaces;
 using Warehouse.Fulfillment.API.Services;
 using Warehouse.Fulfillment.API.Tests.Fixtures;
 using Warehouse.Fulfillment.DBModel.Models;
-using Warehouse.Infrastructure.Correlation;
+using Warehouse.Correlation;
 using Warehouse.ServiceModel.Clients;
 using Warehouse.ServiceModel.DTOs.Fulfillment;
 using Warehouse.ServiceModel.DTOs.Inventory;

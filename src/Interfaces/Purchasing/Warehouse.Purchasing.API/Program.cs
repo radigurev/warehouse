@@ -5,6 +5,8 @@ using NLog;
 using NLog.Web;
 using Warehouse.Infrastructure.Caching;
 using Warehouse.Infrastructure.Clients;
+using Warehouse.Auth.AspNetCore;
+using Warehouse.Correlation;
 using Warehouse.Infrastructure.Extensions;
 using Warehouse.Purchasing.API.Interfaces;
 using Warehouse.Purchasing.API.Services;

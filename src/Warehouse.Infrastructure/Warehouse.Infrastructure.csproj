@@ -3,6 +3,7 @@
     <TargetFramework>net8.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <IsPackable>true</IsPackable>
   </PropertyGroup>
 
   <ItemGroup>
@@ -35,5 +36,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Warehouse.Common\Warehouse.Common.csproj" />
     <ProjectReference Include="..\Warehouse.ServiceModel\Warehouse.ServiceModel.csproj" />
+    <ProjectReference Include="..\Warehouse.Correlation\Warehouse.Correlation.csproj" />
+    <ProjectReference Include="..\Warehouse.Auth.AspNetCore\Warehouse.Auth.AspNetCore.csproj" />
   </ItemGroup>
 </Project>

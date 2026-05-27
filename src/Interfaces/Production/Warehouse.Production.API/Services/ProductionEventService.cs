@@ -2,6 +2,7 @@ using AutoMapper;
 using MassTransit;
 using Microsoft.EntityFrameworkCore;
 using Warehouse.Common.Models;
+using Warehouse.Correlation;
 using Warehouse.Infrastructure.Correlation;
 using Warehouse.Production.API.Interfaces;
 using Warehouse.Production.API.Services.Base;

@@ -1,5 +1,5 @@
 using Microsoft.AspNetCore.Http;
-using Warehouse.Infrastructure.Authorization;
+using Warehouse.Auth.AspNetCore.Authorization;
 
 namespace Warehouse.Production.API.Tests.Fixtures;
 

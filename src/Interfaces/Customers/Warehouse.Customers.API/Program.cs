@@ -7,6 +7,8 @@ using Warehouse.Customers.API.Interfaces;
 using Warehouse.Customers.API.Services;
 using Warehouse.Customers.DBModel;
 using Warehouse.Infrastructure.Caching;
+using Warehouse.Auth.AspNetCore;
+using Warehouse.Correlation;
 using Warehouse.Infrastructure.Extensions;
 using Warehouse.Mapping.Profiles.Customers;
 

@@ -573,18 +573,20 @@ All error responses produced by `BaseApiController` and `GlobalExceptionHandlerM
 |---|---|
 | `src/Warehouse.Infrastructure/Extensions/ServiceCollectionExtensions.cs` | All `Add*` DI registration extension methods |
 | `src/Warehouse.Infrastructure/Extensions/WebApplicationExtensions.cs` | `UseWarehousePipeline` middleware pipeline |
-| `src/Warehouse.Infrastructure/Middleware/CorrelationIdMiddleware.cs` | Inbound correlation ID handling |
+| `src/Warehouse.Correlation/Middleware/CorrelationIdMiddleware.cs` | Inbound correlation ID handling (extracted package, CHG-REFAC-015) |
 | `src/Warehouse.Infrastructure/Middleware/GlobalExceptionHandlerMiddleware.cs` | Global exception-to-ProblemDetails handler |
-| `src/Warehouse.Infrastructure/Http/CorrelationIdDelegatingHandler.cs` | Outbound correlation ID propagation |
-| `src/Warehouse.Infrastructure/Authorization/RequirePermissionAttribute.cs` | Permission attribute for controllers |
-| `src/Warehouse.Infrastructure/Authorization/PermissionRequirement.cs` | Authorization requirement value object |
-| `src/Warehouse.Infrastructure/Authorization/PermissionPolicyProvider.cs` | Dynamic policy provider for permissions |
-| `src/Warehouse.Infrastructure/Authorization/PermissionAuthorizationHandler.cs` | JWT permission claim evaluator |
+| `src/Warehouse.Correlation/Http/CorrelationIdDelegatingHandler.cs` | Outbound correlation ID propagation (extracted package, CHG-REFAC-015) |
+| `src/Warehouse.Correlation/Extensions/CorrelationServiceCollectionExtensions.cs` | `AddCorrelationId()` DI registration (extracted package, CHG-REFAC-015) |
+| `src/Warehouse.Auth.AspNetCore/Authorization/RequirePermissionAttribute.cs` | Permission attribute for controllers (extracted package, CHG-REFAC-015) |
+| `src/Warehouse.Auth.AspNetCore/Authorization/PermissionRequirement.cs` | Authorization requirement value object (extracted package, CHG-REFAC-015) |
+| `src/Warehouse.Auth.AspNetCore/Authorization/PermissionPolicyProvider.cs` | Dynamic policy provider for permissions (extracted package, CHG-REFAC-015) |
+| `src/Warehouse.Auth.AspNetCore/Authorization/PermissionAuthorizationHandler.cs` | JWT permission claim evaluator (extracted package, CHG-REFAC-015) |
+| `src/Warehouse.Auth.AspNetCore/Extensions/AuthServiceCollectionExtensions.cs` | `AddWarehouseAuthentication` / `AddWarehousePermissionValidation` DI (extracted package, CHG-REFAC-015) |
 | `src/Warehouse.Infrastructure/Controllers/BaseApiController.cs` | Abstract base controller with Result helpers |
 | `src/Warehouse.Infrastructure/Services/BaseEntityService.cs` | Abstract base service with EF Core helpers |
 | `src/Warehouse.Infrastructure/Services/PrimaryFlagHelper.cs` | Static utility for IsPrimary/IsDefault management |
 | `src/Warehouse.Infrastructure/Configuration/FeatureFlags.cs` | Feature flag name constants |
-| `src/Warehouse.Infrastructure/Configuration/JwtSettings.cs` | Strongly-typed JWT configuration model |
+| `src/Warehouse.Auth.AspNetCore/Configuration/JwtSettings.cs` | Strongly-typed JWT configuration model (extracted package, CHG-REFAC-015) |
 | `src/Warehouse.Common/Models/Result.cs` | Non-generic Result outcome type |
 | `src/Warehouse.Common/Models/ResultT.cs` | Generic Result<T> outcome type |
 | `src/Warehouse.Common/Interfaces/IEntity.cs` | Entity marker interface with int Id |

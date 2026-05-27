@@ -1,5 +1,5 @@
 using FluentValidation;
-using Warehouse.ServiceModel.Requests.Auth;
+using Warehouse.Auth.Contracts;
 
 namespace Warehouse.Auth.API.Validators;
 

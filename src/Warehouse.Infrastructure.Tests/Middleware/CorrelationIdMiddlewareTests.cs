@@ -1,6 +1,6 @@
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
-using Warehouse.Infrastructure.Middleware;
+using Warehouse.Correlation;
 
 namespace Warehouse.Infrastructure.Tests.Middleware;
 

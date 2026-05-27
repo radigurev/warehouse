@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Moq;
 using Warehouse.Common.Models;
-using Warehouse.Infrastructure.Correlation;
+using Warehouse.Correlation;
 using Warehouse.Quality.API.Constants;
 using Warehouse.Quality.API.Services;
 using Warehouse.Quality.API.Tests.Fixtures;

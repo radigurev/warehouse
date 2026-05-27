@@ -3,7 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Warehouse.Common.Models;
 using Warehouse.Customers.API.Interfaces;
-using Warehouse.Infrastructure.Authorization;
+using Warehouse.Auth.AspNetCore.Authorization;
 using Warehouse.Infrastructure.Controllers;
 using Warehouse.ServiceModel.DTOs.Customers;
 using Warehouse.ServiceModel.Requests.Customers;

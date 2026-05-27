@@ -3,7 +3,7 @@ using MassTransit;
 using Moq;
 using Warehouse.Common.Enums;
 using Warehouse.Common.ErrorCodes;
-using Warehouse.Infrastructure.Correlation;
+using Warehouse.Correlation;
 using Warehouse.Common.Models;
 using Warehouse.Purchasing.API.Interfaces;
 using Warehouse.Purchasing.API.Services;

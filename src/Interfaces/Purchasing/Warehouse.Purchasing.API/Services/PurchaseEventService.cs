@@ -7,6 +7,7 @@ using Warehouse.Purchasing.API.Services.Base;
 using Warehouse.Purchasing.DBModel;
 using Warehouse.Purchasing.DBModel.Models;
 using Warehouse.ServiceModel.DTOs.Purchasing;
+using Warehouse.Correlation;
 using Warehouse.Infrastructure.Correlation;
 using Warehouse.ServiceModel.Events;
 using Warehouse.ServiceModel.Requests.Purchasing;

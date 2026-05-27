@@ -1,4 +1,5 @@
 using MassTransit;
+using Warehouse.Correlation;
 using Warehouse.Infrastructure.Correlation;
 using Warehouse.Quality.API.Interfaces;
 using Warehouse.Quality.DBModel.Models;

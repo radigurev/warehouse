@@ -2,7 +2,7 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.Logging;
 using Moq;
-using Warehouse.Infrastructure.Authorization;
+using Warehouse.Auth.AspNetCore.Authorization;
 
 namespace Warehouse.Infrastructure.Tests.Authorization;
 

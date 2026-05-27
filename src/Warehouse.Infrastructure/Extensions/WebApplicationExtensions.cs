@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
+using Warehouse.Correlation;
 using Warehouse.Infrastructure.Middleware;
 
 namespace Warehouse.Infrastructure.Extensions;

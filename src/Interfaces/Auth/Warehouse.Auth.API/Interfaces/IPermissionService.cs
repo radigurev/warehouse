@@ -1,7 +1,6 @@
 using Warehouse.Common.Models;
-using Warehouse.ServiceModel.DTOs.Auth;
-using Warehouse.ServiceModel.Requests.Auth;
 using Warehouse.ServiceModel.Responses;
+using Warehouse.Auth.Contracts;
 
 namespace Warehouse.Auth.API.Interfaces;
 

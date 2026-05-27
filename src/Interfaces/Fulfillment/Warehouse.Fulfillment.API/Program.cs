@@ -8,6 +8,8 @@ using Warehouse.Fulfillment.API.Services;
 using Warehouse.Fulfillment.DBModel;
 using Warehouse.Infrastructure.Caching;
 using Warehouse.Infrastructure.Clients;
+using Warehouse.Auth.AspNetCore;
+using Warehouse.Correlation;
 using Warehouse.Infrastructure.Extensions;
 using Warehouse.Mapping.Profiles.Fulfillment;
 using Warehouse.ServiceModel.Clients;

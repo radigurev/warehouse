@@ -3,6 +3,8 @@ using FluentValidation.AspNetCore;
 using Microsoft.EntityFrameworkCore;
 using NLog;
 using NLog.Web;
+using Warehouse.Auth.AspNetCore;
+using Warehouse.Correlation;
 using Warehouse.Infrastructure.Extensions;
 using Warehouse.Inventory.API.Consumers;
 using Warehouse.Inventory.API.Interfaces;

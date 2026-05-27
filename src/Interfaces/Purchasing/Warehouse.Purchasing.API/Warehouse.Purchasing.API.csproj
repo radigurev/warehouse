@@ -30,6 +30,7 @@
     <ProjectReference Include="..\..\..\Databases\Warehouse.Purchasing.DBModel\Warehouse.Purchasing.DBModel.csproj" />
     <ProjectReference Include="..\..\..\Warehouse.Common\Warehouse.Common.csproj" />
     <ProjectReference Include="..\..\..\Warehouse.GenericFiltering\Warehouse.GenericFiltering.csproj" />
+    <ProjectReference Include="..\..\..\Warehouse.Auth.AspNetCore\Warehouse.Auth.AspNetCore.csproj" />
     <ProjectReference Include="..\..\..\Warehouse.Infrastructure\Warehouse.Infrastructure.csproj" />
     <ProjectReference Include="..\..\..\Warehouse.Mapping\Warehouse.Mapping.csproj" />
     <ProjectReference Include="..\..\..\Warehouse.ServiceModel\Warehouse.ServiceModel.csproj" />

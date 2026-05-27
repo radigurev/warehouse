@@ -3,7 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Warehouse.Common.Models;
 using Warehouse.EventLog.API.Services.Interfaces;
-using Warehouse.Infrastructure.Authorization;
+using Warehouse.Auth.AspNetCore.Authorization;
 using Warehouse.Infrastructure.Controllers;
 using Warehouse.ServiceModel.DTOs.EventLog;
 using Warehouse.ServiceModel.Requests.EventLog;

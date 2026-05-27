@@ -22,7 +22,10 @@
     <Project Path="Interfaces/Inventory/Warehouse.Inventory.API/Warehouse.Inventory.API.csproj" />
     <Project Path="Interfaces/Inventory/Warehouse.Inventory.API.Tests/Warehouse.Inventory.API.Tests.csproj" />
   </Folder>
+  <Project Path="Warehouse.Auth.AspNetCore/Warehouse.Auth.AspNetCore.csproj" />
+  <Project Path="Warehouse.Auth.Contracts/Warehouse.Auth.Contracts.csproj" />
   <Project Path="Warehouse.Common/Warehouse.Common.csproj" />
+  <Project Path="Warehouse.Correlation/Warehouse.Correlation.csproj" />
   <Project Path="Warehouse.GenericFiltering/Warehouse.GenericFiltering.csproj" />
   <Project Path="Warehouse.Infrastructure.Tests/Warehouse.Infrastructure.Tests.csproj" />
   <Project Path="Warehouse.Infrastructure/Warehouse.Infrastructure.csproj" />

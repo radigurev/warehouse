@@ -9,8 +9,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Warehouse.Auth.DBModel;
-using Warehouse.ServiceModel.Requests.Auth;
-using Warehouse.ServiceModel.Responses.Auth;
+using Warehouse.Auth.Contracts;
 
 namespace Warehouse.Auth.API.Tests.Fixtures;
 

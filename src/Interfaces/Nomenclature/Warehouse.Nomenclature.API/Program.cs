@@ -4,6 +4,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.FeatureManagement;
 using NLog;
 using NLog.Web;
+using Warehouse.Auth.AspNetCore;
+using Warehouse.Correlation;
 using Warehouse.Infrastructure.Extensions;
 using Warehouse.Mapping.Profiles.Nomenclature;
 using Warehouse.Nomenclature.API.Interfaces;

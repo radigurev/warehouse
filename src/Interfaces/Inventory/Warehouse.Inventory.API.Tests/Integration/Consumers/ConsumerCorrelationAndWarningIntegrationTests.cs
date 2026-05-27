@@ -7,6 +7,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Warehouse.Common.Enums;
 using Warehouse.Common.Validation;
+using Warehouse.Correlation;
 using Warehouse.Infrastructure.Correlation;
 using Warehouse.Inventory.API.Consumers;
 using Warehouse.Inventory.API.Services.Stock;

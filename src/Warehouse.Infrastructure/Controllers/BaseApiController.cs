@@ -3,8 +3,8 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
+using Warehouse.Auth.AspNetCore.Authorization;
 using Warehouse.Common.Models;
-using Warehouse.Infrastructure.Authorization;
 
 namespace Warehouse.Infrastructure.Controllers;
 

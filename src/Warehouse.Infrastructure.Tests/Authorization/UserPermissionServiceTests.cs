@@ -4,8 +4,8 @@ using System.Text.Json;
 using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Logging;
 using Moq;
-using Warehouse.Infrastructure.Authorization;
-using Warehouse.ServiceModel.Responses.Auth;
+using Warehouse.Auth.AspNetCore.Authorization;
+using Warehouse.Auth.Contracts;
 
 namespace Warehouse.Infrastructure.Tests.Authorization;
 

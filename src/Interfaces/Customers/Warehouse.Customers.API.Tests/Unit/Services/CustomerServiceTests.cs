@@ -1,7 +1,7 @@
 using FluentAssertions;
 using MassTransit;
 using Moq;
-using Warehouse.Infrastructure.Correlation;
+using Warehouse.Correlation;
 using Warehouse.Common.Models;
 using Warehouse.Customers.API.Services;
 using Warehouse.Customers.API.Tests.Fixtures;

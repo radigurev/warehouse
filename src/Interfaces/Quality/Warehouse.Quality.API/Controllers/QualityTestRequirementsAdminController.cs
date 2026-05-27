@@ -2,7 +2,7 @@ using Asp.Versioning;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Warehouse.Common.Models;
-using Warehouse.Infrastructure.Authorization;
+using Warehouse.Auth.AspNetCore.Authorization;
 using Warehouse.Infrastructure.Controllers;
 using Warehouse.Quality.API.Interfaces;
 using Warehouse.ServiceModel.Requests.Quality;

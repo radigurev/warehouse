@@ -6,7 +6,7 @@ using Moq;
 using Warehouse.Common.Enums;
 using Warehouse.Common.Models;
 using Warehouse.Common.Validation;
-using Warehouse.Infrastructure.Correlation;
+using Warehouse.Correlation;
 using Warehouse.Inventory.API.Consumers;
 using Warehouse.Inventory.API.Services.Stock;
 using Warehouse.Inventory.API.Tests.Fixtures;

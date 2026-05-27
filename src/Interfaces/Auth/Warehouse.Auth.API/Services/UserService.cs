@@ -6,13 +6,12 @@ using Warehouse.Auth.API.Interfaces;
 using Warehouse.Auth.DBModel;
 using Warehouse.Auth.DBModel.Models;
 using Warehouse.Common.Models;
-using Warehouse.Infrastructure.Authorization;
-using Warehouse.ServiceModel.DTOs.Auth;
+using Warehouse.Auth.AspNetCore.Authorization;
+using Warehouse.Correlation;
 using Warehouse.Infrastructure.Correlation;
 using Warehouse.ServiceModel.Events;
-using Warehouse.ServiceModel.Requests.Auth;
 using Warehouse.ServiceModel.Responses;
-using Warehouse.ServiceModel.Responses.Auth;
+using Warehouse.Auth.Contracts;
 
 namespace Warehouse.Auth.API.Services;
 

@@ -3,12 +3,10 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Warehouse.Auth.API.Interfaces;
 using Warehouse.Common.Models;
-using Warehouse.Infrastructure.Authorization;
+using Warehouse.Auth.AspNetCore.Authorization;
 using Warehouse.Infrastructure.Controllers;
-using Warehouse.ServiceModel.DTOs.Auth;
-using Warehouse.ServiceModel.Requests.Auth;
 using Warehouse.ServiceModel.Responses;
-using Warehouse.ServiceModel.Responses.Auth;
+using Warehouse.Auth.Contracts;
 
 namespace Warehouse.Auth.API.Controllers;
 

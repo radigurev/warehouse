@@ -6,7 +6,7 @@ using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using Warehouse.Auth.API.Interfaces;
 using Warehouse.Auth.DBModel.Models;
-using Warehouse.Infrastructure.Configuration;
+using Warehouse.Auth.AspNetCore.Configuration;
 
 namespace Warehouse.Auth.API.Services;
 

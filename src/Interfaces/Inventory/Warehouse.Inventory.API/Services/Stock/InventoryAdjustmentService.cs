@@ -6,6 +6,7 @@ using Warehouse.Common.Enums;
 using Warehouse.Common.Models;
 using Warehouse.Common.Workflow;
 using Warehouse.GenericFiltering;
+using Warehouse.Correlation;
 using Warehouse.Infrastructure.Correlation;
 using Warehouse.Inventory.API.Interfaces.Stock;
 using Warehouse.Inventory.API.Services.Base;

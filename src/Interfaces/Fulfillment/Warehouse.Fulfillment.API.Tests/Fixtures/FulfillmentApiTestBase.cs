@@ -18,7 +18,7 @@ using Microsoft.AspNetCore.Http;
 using Moq;
 using Warehouse.Common.Models;
 using Warehouse.Fulfillment.DBModel;
-using Warehouse.Infrastructure.Authorization;
+using Warehouse.Auth.AspNetCore.Authorization;
 using Warehouse.ServiceModel.Clients;
 using Warehouse.ServiceModel.DTOs.Customers;
 using Warehouse.ServiceModel.DTOs.Fulfillment;

@@ -440,5 +440,7 @@ All error responses MUST use ProblemDetails (RFC 7807) format:
 - `src/Databases/Warehouse.DBModel/Models/Auth/RefreshToken.cs`
 - `src/Databases/Warehouse.DBModel/Models/Auth/UserActionLog.cs`
 - `src/Databases/Warehouse.DBModel/WarehouseDbContext.cs`
-- `src/Interfaces/Warehouse.Auth.API/Authorization/PermissionAuthorizationHandler.cs`
-- `src/Interfaces/Warehouse.Auth.API.Tests/`
+- `src/Warehouse.Auth.AspNetCore/Authorization/PermissionAuthorizationHandler.cs` (shared validation package, CHG-REFAC-015)
+- `src/Warehouse.Auth.AspNetCore/Authorization/UserPermissionService.cs` (Redis + Auth.API permission resolver, CHG-REFAC-015)
+- `src/Warehouse.Auth.Contracts/UserPermissionsResponse.cs` (shared auth contract, CHG-REFAC-015)
+- `src/Interfaces/Auth/Warehouse.Auth.API.Tests/`

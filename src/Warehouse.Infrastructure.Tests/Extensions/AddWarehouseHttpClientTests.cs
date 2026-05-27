@@ -1,9 +1,9 @@
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Warehouse.Infrastructure.Authorization;
+using Warehouse.Auth.AspNetCore.Authorization;
 using Warehouse.Infrastructure.Extensions;
-using Warehouse.Infrastructure.Http;
+using Warehouse.Correlation;
 
 namespace Warehouse.Infrastructure.Tests.Extensions;
 

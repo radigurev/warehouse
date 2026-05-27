@@ -6,10 +6,8 @@ using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Warehouse.Auth.API.Tests.Fixtures;
 using Warehouse.Auth.DBModel.Models;
-using Warehouse.ServiceModel.DTOs.Auth;
-using Warehouse.ServiceModel.Requests.Auth;
 using Warehouse.ServiceModel.Responses;
-using Warehouse.ServiceModel.Responses.Auth;
+using Warehouse.Auth.Contracts;
 
 namespace Warehouse.Auth.API.Tests.Integration;
 

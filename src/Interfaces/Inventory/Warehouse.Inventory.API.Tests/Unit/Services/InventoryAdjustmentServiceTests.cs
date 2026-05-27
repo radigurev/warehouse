@@ -3,7 +3,7 @@ using MassTransit;
 using Moq;
 using Warehouse.Common.Models;
 using Warehouse.Common.Workflow;
-using Warehouse.Infrastructure.Correlation;
+using Warehouse.Correlation;
 using Warehouse.Inventory.API.Services.Stock;
 using Warehouse.Inventory.API.Tests.Fixtures;
 using Warehouse.Inventory.API.Workflow.Adjustment;

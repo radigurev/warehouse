@@ -7,6 +7,7 @@ using Warehouse.Customers.DBModel;
 using Warehouse.Customers.DBModel.Models;
 using Warehouse.GenericFiltering;
 using Warehouse.ServiceModel.DTOs.Customers;
+using Warehouse.Correlation;
 using Warehouse.Infrastructure.Correlation;
 using Warehouse.ServiceModel.Events;
 using Warehouse.ServiceModel.Requests.Customers;

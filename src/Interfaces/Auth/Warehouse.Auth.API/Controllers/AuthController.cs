@@ -4,8 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using Warehouse.Auth.API.Interfaces;
 using Warehouse.Common.Models;
 using Warehouse.Infrastructure.Controllers;
-using Warehouse.ServiceModel.Requests.Auth;
-using Warehouse.ServiceModel.Responses.Auth;
+using Warehouse.Auth.Contracts;
 
 namespace Warehouse.Auth.API.Controllers;
 

@@ -17,7 +17,7 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.IdentityModel.Tokens;
 using Moq;
 using Warehouse.Common.Models;
-using Warehouse.Infrastructure.Authorization;
+using Warehouse.Auth.AspNetCore.Authorization;
 using Warehouse.Infrastructure.Sequences;
 using Warehouse.Purchasing.DBModel;
 using Warehouse.ServiceModel.Clients;

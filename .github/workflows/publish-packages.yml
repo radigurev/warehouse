@@ -1,0 +1,67 @@
+name: Publish NuGet packages
+
+# Publishes the shared libraries consumed by both Warehouse and Finance
+# to GitHub Packages. Triggered by pushing a tag like "pkg-v1.2.3".
+on:
+  push:
+    tags:
+      - 'pkg-v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Package version (e.g. 1.2.3)'
+        required: true
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Resolve version
+        id: ver
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "version=${{ github.event.inputs.version }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "version=${GITHUB_REF_NAME#pkg-v}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Pack shared libraries
+        env:
+          GITHUB_PACKAGES_USER: ${{ github.actor }}
+          GITHUB_PACKAGES_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          for proj in \
+            src/Warehouse.Common/Warehouse.Common.csproj \
+            src/Warehouse.ServiceModel/Warehouse.ServiceModel.csproj \
+            src/Warehouse.Infrastructure/Warehouse.Infrastructure.csproj \
+            src/Warehouse.Correlation/Warehouse.Correlation.csproj \
+            src/Warehouse.Auth.Contracts/Warehouse.Auth.Contracts.csproj \
+            src/Warehouse.Auth.AspNetCore/Warehouse.Auth.AspNetCore.csproj ; do
+            dotnet pack "$proj" -c Release \
+              -p:Version=${{ steps.ver.outputs.version }} \
+              -p:IsPackable=true \
+              -o ./artifacts/packages
+          done
+
+      - name: Push to GitHub Packages
+        env:
+          GITHUB_PACKAGES_USER: ${{ github.actor }}
+          GITHUB_PACKAGES_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          dotnet nuget push "./artifacts/packages/*.nupkg" \
+            --source github \
+            --api-key ${{ secrets.GITHUB_TOKEN }} \
+            --skip-duplicate

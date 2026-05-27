@@ -1,12 +1,11 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
-using Warehouse.Infrastructure.Configuration;
+using Warehouse.Auth.AspNetCore.Configuration;
 using Warehouse.Auth.API.Interfaces;
 using Warehouse.Common.Models;
 using Warehouse.Auth.DBModel;
 using Warehouse.Auth.DBModel.Models;
-using Warehouse.ServiceModel.Requests.Auth;
-using Warehouse.ServiceModel.Responses.Auth;
+using Warehouse.Auth.Contracts;
 
 namespace Warehouse.Auth.API.Services;
 

@@ -6,9 +6,11 @@ using NLog.Web;
 using Warehouse.Auth.API.Interfaces;
 using Warehouse.Auth.API.Services;
 using Warehouse.Auth.DBModel;
-using Warehouse.Infrastructure.Authorization;
+using Warehouse.Auth.AspNetCore.Authorization;
+using Warehouse.Auth.AspNetCore;
+using Warehouse.Correlation;
 using Warehouse.Infrastructure.Extensions;
-using Warehouse.Mapping.Profiles.Auth;
+using Warehouse.Auth.API.Mapping;
 
 NLog.Logger logger = LogManager.Setup().LoadConfigurationFromAppSettings().GetCurrentClassLogger();
 

@@ -1,4 +1,4 @@
-using Warehouse.Infrastructure.Middleware;
+using Warehouse.Correlation;
 using Yarp.ReverseProxy.Transforms;
 
 namespace Warehouse.Gateway;

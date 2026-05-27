@@ -1,7 +1,6 @@
 using Microsoft.AspNetCore.Http;
 using Moq;
-using Warehouse.Infrastructure.Http;
-using Warehouse.Infrastructure.Middleware;
+using Warehouse.Correlation;
 
 namespace Warehouse.Infrastructure.Tests.Http;
 

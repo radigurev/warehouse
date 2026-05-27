@@ -1,6 +1,7 @@
 using MassTransit;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Warehouse.Correlation;
 using Warehouse.ServiceModel.Events;
 
 namespace Warehouse.Infrastructure.Correlation;

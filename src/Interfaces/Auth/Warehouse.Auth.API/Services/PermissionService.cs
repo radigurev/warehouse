@@ -6,9 +6,8 @@ using Warehouse.Auth.API.Interfaces;
 using Warehouse.Common.Models;
 using Warehouse.Auth.DBModel;
 using Warehouse.Auth.DBModel.Models;
-using Warehouse.ServiceModel.DTOs.Auth;
-using Warehouse.ServiceModel.Requests.Auth;
 using Warehouse.ServiceModel.Responses;
+using Warehouse.Auth.Contracts;
 
 namespace Warehouse.Auth.API.Services;
 

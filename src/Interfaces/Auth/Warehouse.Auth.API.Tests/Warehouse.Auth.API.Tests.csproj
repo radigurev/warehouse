@@ -21,6 +21,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Warehouse.Auth.API\Warehouse.Auth.API.csproj" />
+    <ProjectReference Include="..\..\..\Warehouse.Auth.Contracts\Warehouse.Auth.Contracts.csproj" />
   </ItemGroup>
 
 </Project>

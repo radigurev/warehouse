@@ -3,8 +3,7 @@ using System.Net.Http.Json;
 using FluentAssertions;
 using Microsoft.AspNetCore.Mvc;
 using Warehouse.Auth.API.Tests.Fixtures;
-using Warehouse.ServiceModel.Requests.Auth;
-using Warehouse.ServiceModel.Responses.Auth;
+using Warehouse.Auth.Contracts;
 
 namespace Warehouse.Auth.API.Tests.Integration;
 

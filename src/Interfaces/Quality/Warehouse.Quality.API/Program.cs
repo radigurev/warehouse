@@ -4,6 +4,8 @@ using Microsoft.EntityFrameworkCore;
 using NLog;
 using NLog.Web;
 using Warehouse.Infrastructure.Clients;
+using Warehouse.Auth.AspNetCore;
+using Warehouse.Correlation;
 using Warehouse.Infrastructure.Extensions;
 using Warehouse.Mapping.Profiles.Quality;
 using Warehouse.Quality.API.Consumers;
