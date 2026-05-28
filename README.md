@@ -39,7 +39,8 @@ A WMS built with .NET 8 microservices and a Vue.js 3 SPA frontend, designed to c
 
 ```
 Warehouse/
-├── docker-compose.infrastructure.yml        Docker Compose (17 containers)
+├── docker-compose.platform.yml              Shared infra (SQL, RabbitMQ, Redis, Jaeger, Grafana, Loki) on platform_net
+├── docker-compose.warehouse.yml             Warehouse app services + gateway + frontend (joins platform_net)
 ├── docker/                                  Docker configs (loki, grafana, nginx)
 ├── docs/                                    SDD specifications & change specs
 │   ├── core/                                Core business pipeline specs (12 specs incl. SDD-PROD-001, SDD-QUAL-001, SDD-UI-007)
@@ -110,11 +111,31 @@ Warehouse/
 
 ### Running with Docker (recommended)
 
+The compose is split by concern across two repositories. Shared infrastructure
+(SQL Server, RabbitMQ, Redis, Jaeger, Grafana, Loki) lives in this repo's
+`docker-compose.platform.yml`. Warehouse app services live in
+`docker-compose.warehouse.yml`. **`auth-api` runs from the separate
+[`auth-service`](https://github.com/radigurev/auth-service) repo** and joins the
+same shared network, so other services reach it at `http://auth-api:8080`. Clone
+`auth-service` next to this repo (sibling directory).
+
 ```bash
-docker compose -f docker-compose.infrastructure.yml up -d
+# one-time
+docker network create platform_net
+
+# shared infra (from this repo)
+docker compose -f docker-compose.platform.yml up -d
+
+# auth (from the auth-service repo)
+cd ../auth-service && docker compose up -d && cd -
+
+# warehouse app services (from this repo)
+docker compose -f docker-compose.warehouse.yml up
 ```
 
-This starts all 17 containers (9 APIs + gateway + frontend + 6 infrastructure services).
+No `depends_on` between the three compose stacks (that's not how compose works
+across projects). Bring them up in the order above; apps tolerate startup
+ordering via Polly retries.
 
 | Service | URL |
 |---|---|
