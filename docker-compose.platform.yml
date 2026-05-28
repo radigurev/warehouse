@@ -1,0 +1,120 @@
+# Shared platform infrastructure.
+#
+# Brings up the back-end services consumed by every application that plugs into
+# this dev environment (Warehouse, auth-service, future Finance, ...):
+#   - SQL Server (one instance, per-app databases)
+#   - RabbitMQ (event mesh)
+#   - Redis (cache)
+#   - Jaeger (distributed tracing)
+#   - Loki (logs)
+#   - Grafana (dashboards)
+#
+# Bootstrap (one-time):
+#     docker network create platform_net
+#
+# Up:
+#     docker compose -f docker-compose.platform.yml up -d
+#
+# Container hostnames (sqlserver, rabbitmq, redis, jaeger, loki, grafana) are
+# the DNS names other apps use in their connection strings.
+
+services:
+  loki:
+    image: grafana/loki:3.4.2
+    container_name: platform-loki
+    ports:
+      - "3100:3100"
+    volumes:
+      - ./docker/loki/loki-config.yml:/etc/loki/local-config.yaml
+      - loki-data:/loki
+    command: -config.file=/etc/loki/local-config.yaml
+    restart: unless-stopped
+    networks:
+      - platform_net
+
+  grafana:
+    image: grafana/grafana:11.5.2
+    container_name: platform-grafana
+    ports:
+      - "3001:3000"
+    volumes:
+      - ./docker/grafana/provisioning:/etc/grafana/provisioning
+      - ./docker/grafana/provisioning/dashboards/json:/etc/grafana/provisioning/dashboards/json
+      - grafana-data:/var/lib/grafana
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+      - GF_AUTH_ANONYMOUS_ENABLED=true
+      - GF_AUTH_ANONYMOUS_ORG_ROLE=Viewer
+    depends_on:
+      - loki
+    restart: unless-stopped
+    networks:
+      - platform_net
+
+  jaeger:
+    image: jaegertracing/all-in-one:latest
+    container_name: platform-jaeger
+    ports:
+      - "4317:4317"
+      - "4318:4318"
+      - "16686:16686"
+    environment:
+      - COLLECTOR_OTLP_ENABLED=true
+    restart: unless-stopped
+    networks:
+      - platform_net
+
+  redis:
+    image: redis:7.4-alpine
+    container_name: platform-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    command: redis-server --appendonly yes
+    restart: unless-stopped
+    networks:
+      - platform_net
+
+  rabbitmq:
+    image: rabbitmq:4.1-management-alpine
+    container_name: platform-rabbitmq
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    environment:
+      - RABBITMQ_DEFAULT_USER=warehouse
+      - RABBITMQ_DEFAULT_PASS=warehouse
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    restart: unless-stopped
+    networks:
+      - platform_net
+
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: platform-sqlserver
+    ports:
+      - "1433:1433"
+    environment:
+      - ACCEPT_EULA=Y
+      - MSSQL_SA_PASSWORD=Warehouse@Dev123
+      - MSSQL_PID=Developer
+    volumes:
+      - sqlserver-data:/var/opt/mssql
+    restart: unless-stopped
+    networks:
+      - platform_net
+
+networks:
+  platform_net:
+    name: platform_net
+    external: true
+
+volumes:
+  loki-data:
+  grafana-data:
+  redis-data:
+  rabbitmq-data:
+  sqlserver-data:

@@ -5,6 +5,9 @@ WORKDIR /src
 
 # Copy all csproj files for restore
 COPY src/Warehouse.Common/Warehouse.Common.csproj Warehouse.Common/
+COPY src/Warehouse.Correlation/Warehouse.Correlation.csproj Warehouse.Correlation/
+COPY src/Warehouse.Auth.Contracts/Warehouse.Auth.Contracts.csproj Warehouse.Auth.Contracts/
+COPY src/Warehouse.Auth.AspNetCore/Warehouse.Auth.AspNetCore.csproj Warehouse.Auth.AspNetCore/
 COPY src/Warehouse.Infrastructure/Warehouse.Infrastructure.csproj Warehouse.Infrastructure/
 COPY src/Warehouse.GenericFiltering/Warehouse.GenericFiltering.csproj Warehouse.GenericFiltering/
 COPY src/Warehouse.Mapping/Warehouse.Mapping.csproj Warehouse.Mapping/
