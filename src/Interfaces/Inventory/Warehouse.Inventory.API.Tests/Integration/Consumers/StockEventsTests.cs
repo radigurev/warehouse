@@ -131,6 +131,21 @@ public sealed class StockEventsTests : InventoryApiTestBase
     }
 
     [Test]
+    public async Task StockReservationRequested_OrderAlreadyShipped_ReservesNothing()
+    {
+        // Arrange
+        await SeedProductsAsync(NewProduct(101, "PROD-001", "Steel Sheet 2mm"));
+        await SeedAsync(NewStock(1, 101, 10m, reserved: 1m));
+
+        // Act
+        await DeliverAsync(NewShipment((101, 4m)));
+        await DeliverAsync(NewReservation((501, 101, 4m)));
+
+        // Assert
+        Assert.That(await ReadReservedAsync(), Is.EqualTo(new[] { 1m }));
+    }
+
+    [Test]
     public async Task CustomerReturnReceived_BatchTrackedProduct_GoesToNewBatch()
     {
         // Arrange

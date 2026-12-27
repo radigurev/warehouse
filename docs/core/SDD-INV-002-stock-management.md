@@ -86,7 +86,7 @@ This spec defines the Stock Management sub-domain for the Warehouse Inventory sy
 - The system MUST record `CreatedAtUtc` and `CreatedByUserId` on every movement.
 - Stock movements are immutable -- they MUST NOT be updated or deleted after creation.
 - If a product has `RequiresBatchTracking = true` (see SDD-INV-001), the movement MUST include a `BatchId`. Omitting it MUST return a 400 error with code `BATCH_REQUIRED`.
-- **Exception:** a shipment or supplier return of a product without any stock row (§2.6) is recorded without a batch.
+- **Exception:** a shipment or supplier return (§2.6) that uses a stock row without a batch, or finds no stock row, is recorded without a batch.
 
 **Edge cases:**
 - Recording a movement for a non-existent product MUST return a 400 Validation error with code `INVALID_PRODUCT`.
@@ -229,7 +229,7 @@ Inventory hosts two MassTransit consumers that subscribe to domain events publis
 
 **Which stock rows**
 
-- Shipments, supplier returns and reservations MUST use the product's rows in the warehouse in this order: batches that have not expired, earliest expiry date first; then rows without an expiry date; then expired batches. A batch is still good on its expiry date. Between equal rows the lower `Id` comes first.
+- Shipments, supplier returns and reservations MUST use the product's rows in the warehouse in this order: batches that have not expired, earliest expiry date first; then rows without an expiry date; then expired batches. A batch is still good on its expiry date. Between equal rows the lower `Id` comes first, and a row added by the same event comes last.
 - If the line names a location or a batch, only rows with that location or batch MUST be used.
 - Shipments and supplier returns MUST count the quantity on hand, reservations the free quantity (on hand minus reserved). A row with nothing left MUST be skipped.
 - If the rows do not have enough, the last row in the order MUST take the rest. If there is no row, a new one with the line's location and batch MUST take everything.
@@ -247,9 +247,10 @@ Inventory hosts two MassTransit consumers that subscribe to domain events publis
 
 - The events share the queue `InventoryStockEvents` and MUST be handled one at a time, so that a release or shipment does not overtake its reservation. This holds while one Inventory instance runs.
 - Everything one event changes MUST be saved together.
-- Each movement MUST carry the `SourceEventId` `Shipment:{ShipmentId}:{n}`, `CustomerReturn:{CustomerReturnId}:{n}` or `SupplierReturn:{SupplierReturnId}:{n}`, where `n` counts the movements of the event from 1. An event that is already booked, or a reservation whose pick list line is already recorded, MUST be acknowledged without any change.
+- Each movement MUST carry the `SourceEventId` `Shipment:{ShipmentId}:{n}`, `CustomerReturn:{CustomerReturnId}:{n}` or `SupplierReturn:{SupplierReturnId}:{n}`, where `n` counts the movements of the event from 1. An event that is already booked, or a reservation whose pick list line is already recorded or whose sales order is already shipped, MUST be acknowledged without any change.
 - After the save, each movement MUST be published as `StockMovementRecordedEvent` and `InventoryEventOccurredEvent`.
 - A failed event MUST be tried again after 1, 5 and 15 seconds. After that it goes to the error queue.
+- A reservation in the error queue MUST NOT be moved back after its pick list was cancelled. The release has already passed, so nothing would free that stock before the sales order ships.
 
 ---
 
@@ -603,6 +604,7 @@ All error responses MUST use ProblemDetails (RFC 7807) format.
 - `ShipmentDispatched_NotEnoughStock_GoesBelowZero` [Integration]
 - `StockReservation_PartlyPickedListCancelled_ShipmentReleasesAll` [Integration]
 - `StockReservationReleased_ShortPick_ReleasesOnce` [Integration]
+- `StockReservationRequested_OrderAlreadyShipped_ReservesNothing` [Integration]
 - `CustomerReturnReceived_BatchTrackedProduct_GoesToNewBatch` [Integration]
 - `SupplierReturnCompleted_LineWithLocation_TakesOnlyFromThere` [Integration]
 

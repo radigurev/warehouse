@@ -142,6 +142,9 @@ public sealed class InventoryStockEventsConsumer :
         StockReservationRequestedEvent evt = context.Message;
         using IDisposable? scope = StartAttempt(evt);
 
+        if (await IsShippedAsync(evt.SalesOrderId, context.CancellationToken).ConfigureAwait(false))
+            return;
+
         foreach (StockReservationLine line in evt.Lines)
         {
             bool isRecorded = await _context.StockReservations
@@ -224,6 +227,23 @@ public sealed class InventoryStockEventsConsumer :
     }
 
     /// <summary>
+    /// Checks whether a shipment of the sales order is already booked.
+    /// </summary>
+    private async Task<bool> IsShippedAsync(int salesOrderId, CancellationToken cancellationToken)
+    {
+        bool isShipped = await _context.StockMovements
+            .AnyAsync(m => m.ReasonCode == StockMovementReason.Shipment
+                && m.ReferenceType == StockMovementReferenceType.SalesOrder
+                && m.ReferenceId == salesOrderId, cancellationToken)
+            .ConfigureAwait(false);
+
+        if (isShipped)
+            _logger.LogInformation("Reservation of a shipped sales order ignored: SalesOrder={SalesOrderId}", salesOrderId);
+
+        return isShipped;
+    }
+
+    /// <summary>
     /// Loads the product's stock rows in the warehouse, including rows this event has changed or added.
     /// </summary>
     private async Task<IEnumerable<StockLevel>> LoadRowsAsync(StockLevel wanted, CancellationToken cancellationToken)
@@ -254,7 +274,7 @@ public sealed class InventoryStockEventsConsumer :
             .Where(row => wanted.BatchId is null || row.BatchId == wanted.BatchId)
             .OrderBy(row => row.Batch?.ExpiryDate < today)
             .ThenBy(row => row.Batch?.ExpiryDate ?? DateOnly.MaxValue)
-            .ThenBy(row => row.Id)
+            .ThenBy(row => row.Id == 0 ? int.MaxValue : row.Id)
             .ToList();
 
         if (rows.Count == 0)
