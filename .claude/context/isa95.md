@@ -47,6 +47,7 @@ All entity naming and domain concepts follow the ISA-95 object model. This mappi
 | BOM Component | `BomLine` | `inventory.BomLines` | Component line within a BOM (child product + quantity) |
 | Alternate Material | `ProductSubstitute` | `inventory.ProductSubstitutes` | Interchangeable material definition |
 | Related Material | `ProductAccessory` | `inventory.ProductAccessories` | Associated/complementary material |
+| — | `StockReservation` | `inventory.StockReservations` | WMS extension: part of a stock level held for one pick list line of a sales order |
 
 ### Equipment Model (ISA-95 Part 2, Section 5)
 
@@ -111,7 +112,7 @@ This maps ISA-95 activity model functions to WMS implementation.
 | ISA-95 Activity | WMS Concept | Controller / Service | Status |
 |---|---|---|---|
 | **Inventory Definition Management** | Product/Category/UOM CRUD | `ProductsController`, `ProductCategoriesController`, `UnitsOfMeasureController` | Implemented |
-| **Material Inventory Tracking** | StockLevel per product/location/batch | `StockLevelsController` | Implemented |
+| **Material Inventory Tracking** | StockLevel per product/location/batch, StockReservation per pick list line | `StockLevelsController`, `InventoryStockEventsConsumer` | Implemented |
 | **Inventory Counting** | StocktakeSession + StocktakeCount | `StocktakeSessionsController`, `StocktakeCountsController` | Implemented |
 | **Inventory Adjustment** | Approval workflow (Pending → Approved → Applied) | `InventoryAdjustmentsController` | Implemented |
 | **Material Movement** | Immutable StockMovement records with reason codes | `StockMovementsController` | Implemented |

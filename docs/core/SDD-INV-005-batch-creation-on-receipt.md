@@ -1,7 +1,7 @@
 # SDD-INV-005 --- Batch Creation on Goods Receipt
 
 > Status: Implemented
-> Last updated: 2026-04-14
+> Last updated: 2026-12-27
 > Owner: TBD
 > Category: Core
 
@@ -32,7 +32,7 @@ This spec defines the automated batch creation and stock intake flow triggered w
 - Stock level query endpoints (see `SDD-INV-002`)
 - Warehouse and storage location validation (see `SDD-INV-003`)
 - Centralized sequence generator implementation (see planned `SDD-INFRA-003`)
-- Supplier return stock movements (separate consumer, future spec)
+- Supplier return stock movements (see `SDD-INV-002` §2.6)
 
 **Related specs:**
 
@@ -228,6 +228,7 @@ Since the consumer operates as an asynchronous event handler (no HTTP boundary),
 | v1 | 2026-04-09 | Initial | Initial specification for batch creation on goods receipt flow. Covers `GoodsReceiptCompletedEvent` and `GoodsReceiptLineAcceptedEvent` consumers, batch resolution, stock movement creation, stock level upsert, idempotency, and partial failure handling. |
 | v2 | 2026-04-10 | Implemented | Implemented consumers, ReceiptStockIntakeService, and ReceiptLineContext. Added `PurchaseOrderNumber` and `GoodsReceiptNumber` to `GoodsReceiptLineAcceptedEvent` for movement traceability. Updated ReceivingInspectionService publisher. |
 | v3 | 2026-04-14 | Breaking | ISA-95 compliance fix: every receipt now creates a Material Lot regardless of `RequiresBatchTracking` flag. Removed Section 2.2.3 (null batch path). `RequiresBatchTracking` now controls UI-mandatory input only, not server-side batch creation. |
+| v4 | 2026-12-27 | Non-breaking | Supplier return stock movements are covered by `SDD-INV-002` §2.6. |
 
 ---
 

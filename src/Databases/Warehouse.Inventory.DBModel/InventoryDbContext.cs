@@ -77,6 +77,11 @@ public sealed class InventoryDbContext : DbContext
     public DbSet<StockMovement> StockMovements { get; set; } = null!;
 
     /// <summary>
+    /// Gets or sets the StockReservations DbSet.
+    /// </summary>
+    public DbSet<StockReservation> StockReservations { get; set; } = null!;
+
+    /// <summary>
     /// Gets or sets the Batches DbSet.
     /// </summary>
     public DbSet<Batch> Batches { get; set; } = null!;
@@ -130,6 +135,7 @@ public sealed class InventoryDbContext : DbContext
         ConfigureStorageLocation(modelBuilder);
         ConfigureStockLevel(modelBuilder);
         ConfigureStockMovement(modelBuilder);
+        ConfigureStockReservation(modelBuilder);
         ConfigureBatch(modelBuilder);
         ConfigureInventoryAdjustment(modelBuilder);
         ConfigureInventoryAdjustmentLine(modelBuilder);
@@ -472,6 +478,32 @@ public sealed class InventoryDbContext : DbContext
             e.HasOne(m => m.Batch)
                 .WithMany()
                 .HasForeignKey(m => m.BatchId)
+                .OnDelete(DeleteBehavior.NoAction);
+        });
+    }
+
+    /// <summary>
+    /// Configures the StockReservation entity defaults, indexes, and relationship.
+    /// </summary>
+    private static void ConfigureStockReservation(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<StockReservation>(e =>
+        {
+            e.Property(p => p.CreatedAtUtc).HasDefaultValueSql("SYSUTCDATETIME()");
+
+            e.HasIndex(r => new { r.PickListLineId, r.StockLevelId })
+                .IsUnique()
+                .HasDatabaseName("IX_StockReservations_PickListLineId_StockLevelId");
+
+            e.HasIndex(r => r.SalesOrderId)
+                .HasDatabaseName("IX_StockReservations_SalesOrderId");
+
+            e.HasIndex(r => r.StockLevelId)
+                .HasDatabaseName("IX_StockReservations_StockLevelId");
+
+            e.HasOne(r => r.StockLevel)
+                .WithMany()
+                .HasForeignKey(r => r.StockLevelId)
                 .OnDelete(DeleteBehavior.NoAction);
         });
     }

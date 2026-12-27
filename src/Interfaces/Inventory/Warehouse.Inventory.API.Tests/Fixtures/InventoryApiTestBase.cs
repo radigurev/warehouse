@@ -191,6 +191,16 @@ public abstract class InventoryApiTestBase
     }
 
     /// <summary>
+    /// Publishes an event and waits until the service has finished with this delivery.
+    /// </summary>
+    protected async Task DeliverAsync<TEvent>(TEvent message) where TEvent : class
+    {
+        Guid messageId = Guid.NewGuid();
+        await MessageBus.Bus.Publish(message, context => context.MessageId = messageId, CancellationToken.None);
+        Assert.That(await MessageBus.Consumed.Any<TEvent>(delivery => delivery.Context.MessageId == messageId), Is.True);
+    }
+
+    /// <summary>
     /// Replaces SQL Server, Redis and RabbitMQ, and drops the health checks that call them.
     /// </summary>
     private static void ReplaceExternalSystems(IServiceCollection services, string databaseName)

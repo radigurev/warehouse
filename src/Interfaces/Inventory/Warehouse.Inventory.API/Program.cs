@@ -1,5 +1,6 @@
 using FluentValidation;
 using FluentValidation.AspNetCore;
+using MassTransit;
 using Microsoft.EntityFrameworkCore;
 using NLog;
 using NLog.Web;
@@ -78,6 +79,9 @@ static void ConfigureServices(WebApplicationBuilder builder)
         bus.AddConsumer<GoodsReceiptLineAcceptedConsumer>();
         bus.AddConsumer<MaterialConsumedEventConsumer>();
         bus.AddConsumer<ProductionOutputEventConsumer>();
+        bus.AddConsumer<InventoryStockEventsConsumer>((_, consumer) => consumer.UseMessageRetry(retry =>
+                retry.Intervals(TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(15))))
+            .Endpoint(endpoint => endpoint.ConcurrentMessageLimit = 1);
     });
     services.AddSequenceGenerator<InventoryDbContext>();
     services.AddWarehouseTracing(configuration, "warehouse-inventory-api");

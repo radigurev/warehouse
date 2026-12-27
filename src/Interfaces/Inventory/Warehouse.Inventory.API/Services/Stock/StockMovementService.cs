@@ -77,7 +77,7 @@ public sealed class StockMovementService : BaseInventoryEntityService, IStockMov
             return await HandleSourceEventIdRaceAsync(request.SourceEventId!, cancellationToken).ConfigureAwait(false);
         }
 
-        await PublishMovementEventsAsync(movement, request, userId, cancellationToken).ConfigureAwait(false);
+        await PublishRecordedAsync(movement, cancellationToken).ConfigureAwait(false);
 
         StockMovement? created = await GetMovementWithDetailsAsync(movement.Id, cancellationToken).ConfigureAwait(false);
         StockMovementDto dto = Mapper.Map<StockMovementDto>(created!);
@@ -158,15 +158,8 @@ public sealed class StockMovementService : BaseInventoryEntityService, IStockMov
         return Result<StockMovementDto>.Success(Mapper.Map<StockMovementDto>(winner));
     }
 
-    /// <summary>
-    /// Publishes downstream domain events for the recorded movement. Failures are swallowed
-    /// per the existing fire-and-forget contract (see <c>CLAUDE.md</c> known deviation #4).
-    /// </summary>
-    private async Task PublishMovementEventsAsync(
-        StockMovement movement,
-        RecordStockMovementRequest request,
-        int userId,
-        CancellationToken cancellationToken)
+    /// <inheritdoc />
+    public async Task PublishRecordedAsync(StockMovement movement, CancellationToken cancellationToken)
     {
         try
         {
@@ -177,7 +170,7 @@ public sealed class StockMovementService : BaseInventoryEntityService, IStockMov
                 WarehouseId = movement.WarehouseId,
                 Quantity = movement.Quantity,
                 ReasonCode = movement.ReasonCode,
-                CreatedByUserId = userId,
+                CreatedByUserId = movement.CreatedByUserId,
                 Timestamp = movement.CreatedAtUtc
             }, _correlationIdAccessor, cancellationToken).ConfigureAwait(false);
 
@@ -186,10 +179,10 @@ public sealed class StockMovementService : BaseInventoryEntityService, IStockMov
                 EventType = "StockMovementRecorded",
                 EntityType = "StockMovement",
                 EntityId = movement.Id,
-                UserId = userId,
+                UserId = movement.CreatedByUserId,
                 OccurredAtUtc = movement.CreatedAtUtc,
-                WarehouseName = request.WarehouseId.ToString(),
-                ProductInfo = request.ProductId.ToString()
+                WarehouseName = movement.WarehouseId.ToString(),
+                ProductInfo = movement.ProductId.ToString()
             }, _correlationIdAccessor, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception)

@@ -1,7 +1,7 @@
 # SDD-PURCH-001 — Procurement Operations
 
 > Status: Implemented
-> Last updated: 2026-04-06
+> Last updated: 2026-12-27
 > Owner: TBD
 > Category: Core
 
@@ -309,7 +309,7 @@ The PO status machine defines the following valid transitions:
 
 - When a supplier return is confirmed, the system MUST publish a `SupplierReturnCompletedEvent` via MassTransit.
 - The event MUST contain: return ID, return number, supplier ID, and for each line: product ID, warehouse ID, location ID, quantity, batch ID (if applicable).
-- The Inventory service (consumer) MUST create a `StockMovement` with reason code `SupplierReturn`, reference type `PurchaseOrder`, and negative quantity (outbound).
+- The Inventory service (consumer) MUST create a `StockMovement` with reason code `SupplierReturn`, reference type `PurchaseOrder`, the return number as reference number, no reference ID, and negative quantity (outbound). Goods receipts recognise their own movements by `PurchaseOrder` and the reference ID (`SDD-INV-005` §2.1.1), so an ID here could make a receipt look booked. `SDD-INV-002` §2.6 says which stock rows it uses.
 - The system MUST prevent confirming a return if any line would result in insufficient stock. This MUST return a 409 Conflict error with code `INSUFFICIENT_STOCK`.
 - The system MUST record `ConfirmedAtUtc` and `ConfirmedByUserId` when confirmed.
 
@@ -887,6 +887,9 @@ All error responses MUST use ProblemDetails (RFC 7807) format:
   - ProblemDetails error responses
   - Full validation rule set
   - Database schema on `purchasing` schema
+
+- **v1.1 -- Supplier returns reach stock (2026-12-27)** (non-breaking)
+  - §2.7.2: Inventory now consumes `SupplierReturnCompletedEvent` (`SDD-INV-002` §2.6). Before, nothing listened to it.
 
 ---
 

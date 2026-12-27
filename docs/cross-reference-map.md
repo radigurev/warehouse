@@ -133,13 +133,17 @@ This document provides a bidirectional mapping between SDD specifications and so
 | `src/Interfaces/Inventory/Warehouse.Inventory.API/Services/BatchService.cs` | Service | Batch management |
 | `src/Databases/Warehouse.Inventory.DBModel/Models/StockLevel.cs` | Entity | Stock level entity |
 | `src/Databases/Warehouse.Inventory.DBModel/Models/StockMovement.cs` | Entity | Movement entity |
+| `src/Databases/Warehouse.Inventory.DBModel/Models/StockReservation.cs` | Entity | What each stock row holds for a pick list line (§2.6) |
 | `src/Databases/Warehouse.Inventory.DBModel/Models/InventoryAdjustment.cs` | Entity | Adjustment entity |
 | `src/Databases/Warehouse.Inventory.DBModel/Models/Batch.cs` | Entity | Batch entity |
 | `src/Interfaces/Inventory/Warehouse.Inventory.API/Consumers/MaterialConsumedEventConsumer.cs` | Consumer | Translates `MaterialConsumedEvent` into a `ProductionConsumption` stock movement (CHG-FEAT-008, §2.5) |
 | `src/Interfaces/Inventory/Warehouse.Inventory.API/Consumers/ProductionOutputEventConsumer.cs` | Consumer | Translates `ProductionOutputEvent` into a `ProductionOutput` stock movement (CHG-FEAT-008, §2.5) |
+| `src/Interfaces/Inventory/Warehouse.Inventory.API/Consumers/InventoryStockEventsConsumer.cs` | Consumer | Applies shipments, returns and reservations to stock (§2.6) |
 | `src/Interfaces/Inventory/Warehouse.Inventory.API.Tests/Unit/Services/StockMovementServiceTests.cs` | Test | Movement service tests |
 | `src/Interfaces/Inventory/Warehouse.Inventory.API.Tests/Unit/Services/InventoryAdjustmentServiceTests.cs` | Test | Adjustment service tests |
 | `src/Interfaces/Inventory/Warehouse.Inventory.API.Tests/Unit/Services/BatchServiceTests.cs` | Test | Batch service tests |
+| `src/Interfaces/Inventory/Warehouse.Inventory.API.Tests/Unit/Consumers/InventoryStockEventsConsumerTests.cs` | Test | Negative stock warning and retry of the stock events (§2.6) |
+| `src/Interfaces/Inventory/Warehouse.Inventory.API.Tests/Integration/Consumers/StockEventsTests.cs` | Test | Shipments, returns and reservations reach stock (§2.6) |
 
 **Outbound change refs:** `CHG-FEAT-008` — Inventory Consumers for Production Events (introduces `SourceEventId` idempotency + production-event consumers).
 
@@ -447,6 +451,7 @@ This document provides a bidirectional mapping between SDD specifications and so
 | `src/Interfaces/Inventory/Warehouse.Inventory.API/Services/*` | SDD-INV-001, SDD-INV-002, SDD-INV-003, SDD-INV-004, SDD-INV-005 |
 | `src/Interfaces/Inventory/Warehouse.Inventory.API/Consumers/GoodsReceiptCompletedConsumer.cs` | SDD-INV-005 |
 | `src/Interfaces/Inventory/Warehouse.Inventory.API/Consumers/GoodsReceiptLineAcceptedConsumer.cs` | SDD-INV-005 |
+| `src/Interfaces/Inventory/Warehouse.Inventory.API/Consumers/InventoryStockEventsConsumer.cs` | SDD-INV-002 |
 | `src/Interfaces/Inventory/Warehouse.Inventory.API/Interfaces/IReceiptStockIntakeService.cs` | SDD-INV-005 |
 | `src/Warehouse.Mapping/Profiles/Inventory/InventoryMappingProfile.cs` | SDD-INV-001, SDD-INV-002, SDD-INV-003, SDD-INV-004 |
 | `src/Interfaces/Inventory/Warehouse.Inventory.API.Tests/Unit/Services/*` | SDD-INV-001, SDD-INV-002, SDD-INV-003, SDD-INV-004 |
@@ -454,6 +459,8 @@ This document provides a bidirectional mapping between SDD specifications and so
 | `src/Interfaces/Inventory/Warehouse.Inventory.API.Tests/Unit/Consumers/GoodsReceiptLineAcceptedConsumerTests.cs` | SDD-INV-005 |
 | `src/Interfaces/Inventory/Warehouse.Inventory.API.Tests/Unit/Services/ReceiptStockIntakeServiceTests.cs` | SDD-INV-005 |
 | `src/Interfaces/Inventory/Warehouse.Inventory.API.Tests/Integration/Consumers/GoodsReceiptStockIntakeTests.cs` | SDD-INV-005 |
+| `src/Interfaces/Inventory/Warehouse.Inventory.API.Tests/Unit/Consumers/InventoryStockEventsConsumerTests.cs` | SDD-INV-002 |
+| `src/Interfaces/Inventory/Warehouse.Inventory.API.Tests/Integration/Consumers/StockEventsTests.cs` | SDD-INV-002 |
 | `src/Databases/Warehouse.Purchasing.DBModel/Models/*` | SDD-PURCH-001 |
 | `src/Databases/Warehouse.Purchasing.DBModel/PurchasingDbContext.cs` | SDD-PURCH-001 |
 | `src/Interfaces/Purchasing/Warehouse.Purchasing.API/Controllers/*` | SDD-PURCH-001 |

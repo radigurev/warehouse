@@ -168,7 +168,7 @@ The SO status machine defines the following valid transitions:
 
 - The system MUST support confirming individual pick list lines as picked.
 - Each pick confirmation MUST record: the actual quantity picked, the user who picked, and the pick timestamp.
-- The actual picked quantity MAY differ from the requested quantity (short pick). If the actual quantity is less than requested, the system MUST update the reservation accordingly (release the difference).
+- The actual picked quantity MAY differ from the requested quantity (short pick). If the actual quantity is less than requested, the system MUST update the reservation accordingly (release the difference). The release MUST be published after the pick is saved.
 - A pick list line cannot be confirmed more than once. Re-confirming MUST return a 409 Conflict error with code `LINE_ALREADY_PICKED`.
 - When all lines of a pick list are confirmed, the pick list status MUST automatically transition to `Completed`.
 - The system MUST record `PickedAtUtc` and `PickedByUserId` per line.
@@ -247,7 +247,7 @@ The SO status machine defines the following valid transitions:
 - When a shipment is created, the system MUST publish a `ShipmentDispatchedEvent` via MassTransit.
 - The event MUST contain: shipment ID, shipment number, SO ID, SO number, warehouse ID, dispatched by user ID, dispatched timestamp, and for each line: product ID, quantity, location ID, batch ID (if applicable).
 - The Inventory service (consumer) MUST create a `StockMovement` with reason code `Shipment`, reference type `SalesOrder`, and reference ID set to the SO ID.
-- The Inventory service (consumer) MUST release the stock reservation (decrease `QuantityReserved`) and decrease `QuantityOnHand` for each shipped product/location.
+- The Inventory service (consumer) MUST release everything the SO still has reserved and decrease `QuantityOnHand` by the shipped quantities. `SDD-INV-002` §2.6 says which stock rows it uses.
 - The system MUST automatically transition the SO to `Shipped` status upon successful dispatch.
 
 **Edge cases:**
@@ -365,6 +365,7 @@ The SO status machine defines the following valid transitions:
 - The event MUST contain: return ID, return number, customer ID, SO ID (if applicable), received by user ID, received timestamp, and for each line: product ID, warehouse ID, location ID, quantity, batch ID (if applicable).
 - The Inventory service (consumer) MUST create a `StockMovement` with reason code `CustomerReturn`, reference type `SalesOrder`, and reference ID set to the original SO ID (or null if no SO reference).
 - The Inventory service (consumer) MUST increase `QuantityOnHand` for the returned products at the specified warehouse/location.
+- If the product requires batch tracking and the line has no batch, the goods go into a new batch (`SDD-INV-002` §2.6).
 - The system MUST record `ReceivedAtUtc` and `ReceivedByUserId` when received.
 
 **Edge cases:**
@@ -1117,6 +1118,10 @@ All error responses MUST use ProblemDetails (RFC 7807) format:
   - §2.3.2: adding or removing an item on a `Shipped` or `Completed` SO returns 409 `PARCEL_NOT_EDITABLE`, as updating or removing a parcel already did.
   - No route or schema changes.
 
+- **v1.4 -- Stock follows shipments, returns and pick lists (2026-12-27)** (non-breaking)
+  - §2.4.2, §2.7.3: Inventory now consumes the stock events (`SDD-INV-002` §2.6). Before, nothing listened to them.
+  - §2.2.2: a short pick publishes its release after the pick is saved. Before, a failed save released stock that was never picked.
+
 ---
 
 ## 8. Test Plan
@@ -1177,6 +1182,7 @@ All error responses MUST use ProblemDetails (RFC 7807) format:
 - `ConfirmPickAsync_OverPick_ReturnsConflictError` [Unit]
 - `ConfirmPickAsync_ZeroQuantity_ReturnsValidationError` [Unit]
 - `ConfirmPickAsync_ShortPick_ReleasesExcessReservation` [Unit]
+- `ConfirmPickAsync_SaveFails_KeepsReservation` [Unit]
 - `ConfirmPickAsync_AllLinesPicked_TransitionsPickListToCompleted` [Unit]
 - `CancelAsync_PendingPickList_ReleasesReservations` [Unit]
 - `CancelAsync_CompletedPickList_ReturnsConflictError` [Unit]

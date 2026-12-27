@@ -297,6 +297,25 @@ public sealed class PickListServiceTests : FulfillmentTestBase
     }
 
     [Test]
+    public async Task ConfirmPickAsync_SaveFails_KeepsReservation()
+    {
+        // Arrange
+        SalesOrder so = await SeedSalesOrderAsync(status: nameof(SalesOrderStatus.Picking));
+        PickList pl = await SeedPickListAsync(so.Id, so.Lines.First().Id, requestedQuantity: 10m);
+        ConfirmPickRequest request = new() { ActualQuantity = 7m };
+        Context.SavingChanges += (_, _) => throw new DbUpdateException("Connection lost");
+
+        // Act
+        Task Act() => _sut.ConfirmPickAsync(pl.Id, pl.Lines.First().Id, request, 1, CancellationToken.None);
+
+        // Assert
+        Assert.That(Act, Throws.TypeOf<DbUpdateException>());
+        _mockPublishEndpoint.Verify(
+            x => x.Publish(It.IsAny<StockReservationReleasedEvent>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Test]
     public async Task ConfirmPickAsync_AllLinesPicked_TransitionsPickListToCompleted()
     {
         // Arrange

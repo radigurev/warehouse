@@ -1,4 +1,3 @@
-using MassTransit;
 using Microsoft.EntityFrameworkCore;
 using Warehouse.Common.Enums;
 using Warehouse.Inventory.API.Tests.Fixtures;
@@ -132,16 +131,6 @@ public sealed class GoodsReceiptStockIntakeTests : InventoryApiTestBase
         ManufacturingDate = Manufactured,
         ExpiryDate = Expires
     };
-
-    /// <summary>
-    /// Publishes an event and waits until the service has finished with this delivery.
-    /// </summary>
-    private async Task DeliverAsync<TEvent>(TEvent message) where TEvent : class
-    {
-        Guid messageId = Guid.NewGuid();
-        await MessageBus.Bus.Publish(message, context => context.MessageId = messageId, CancellationToken.None);
-        Assert.That(await MessageBus.Consumed.Any<TEvent>(delivery => delivery.Context.MessageId == messageId), Is.True);
-    }
 
     /// <summary>
     /// Checks that receipt line 701 left one batch, one movement and 80 pieces beside the 100 already there.

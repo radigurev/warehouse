@@ -614,6 +614,49 @@ namespace Warehouse.Inventory.DBModel.Migrations
                     b.ToTable("StockMovements", "inventory");
                 });
 
+            modelBuilder.Entity("Warehouse.Inventory.DBModel.Models.StockReservation", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime2(7)")
+                        .HasDefaultValueSql("SYSUTCDATETIME()");
+
+                    b.Property<int>("PickListLineId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("Quantity")
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<DateTime?>("ReleasedAtUtc")
+                        .HasColumnType("datetime2(7)");
+
+                    b.Property<int>("SalesOrderId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("StockLevelId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SalesOrderId")
+                        .HasDatabaseName("IX_StockReservations_SalesOrderId");
+
+                    b.HasIndex("StockLevelId")
+                        .HasDatabaseName("IX_StockReservations_StockLevelId");
+
+                    b.HasIndex("PickListLineId", "StockLevelId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_StockReservations_PickListLineId_StockLevelId");
+
+                    b.ToTable("StockReservations", "inventory");
+                });
+
             modelBuilder.Entity("Warehouse.Inventory.DBModel.Models.StocktakeCount", b =>
                 {
                     b.Property<int>("Id")
@@ -1243,6 +1286,17 @@ namespace Warehouse.Inventory.DBModel.Migrations
                     b.Navigation("Product");
 
                     b.Navigation("Warehouse");
+                });
+
+            modelBuilder.Entity("Warehouse.Inventory.DBModel.Models.StockReservation", b =>
+                {
+                    b.HasOne("Warehouse.Inventory.DBModel.Models.StockLevel", "StockLevel")
+                        .WithMany()
+                        .HasForeignKey("StockLevelId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.Navigation("StockLevel");
                 });
 
             modelBuilder.Entity("Warehouse.Inventory.DBModel.Models.StocktakeCount", b =>

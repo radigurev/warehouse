@@ -15,6 +15,7 @@ This spec defines the Stock Management sub-domain for the Warehouse Inventory sy
 - Inventory adjustments with approval workflow (Pending -> Approved/Rejected -> Applied)
 - Batch/lot management with expiry dates
 - Audit columns on all entities
+- Stock changes and reservations that follow shipments, returns and pick lists (§2.6)
 
 **Out of scope:**
 - Product catalog management (see SDD-INV-001)
@@ -27,6 +28,7 @@ This spec defines the Stock Management sub-domain for the Warehouse Inventory sy
 - `SDD-INV-001` — Products referenced by stock levels and movements.
 - `SDD-INV-003` — Warehouse and location entities referenced by stock levels.
 - `SDD-INV-004` — Stocktaking creates adjustments when variances are found.
+- `SDD-FULF-001`, `SDD-PURCH-001` — Publish the events of §2.6.
 
 **ISA-95 Conformance:** Conforms to ISA-95 Part 2, Section 7 — Material Model (Material Lot) and ISA-95 Part 3 — Inventory Operations Activity Model (Material Inventory Tracking, Material Movement, Inventory Adjustment).
 
@@ -69,7 +71,7 @@ This spec defines the Stock Management sub-domain for the Warehouse Inventory sy
 - This endpoint MUST NOT be cached — stock levels are transactional data (per `CLAUDE.md` §0.3 Caching policy).
 
 **Edge cases:**
-- Negative values are not expected (`AvailableQuantity = QuantityOnHand - QuantityReserved` is non-negative in practice). The endpoint does not clamp; the underlying schema-level invariant is enforced elsewhere.
+- The total can be negative, because stock can go below zero (§2.2.1). The endpoint does not clamp it.
 - The endpoint is the canonical source for the cross-service `IInventoryClient.GetAvailableStockAsync(warehouseId, productId, ct)` typed-client method consumed by Fulfillment.API (`PickListService.GenerateAsync`) and Purchasing.API (`SupplierReturnService.ConfirmAsync`) per `CHG-ENH-007` §2.3.
 
 ### 2.2 Stock Movements
@@ -80,15 +82,16 @@ This spec defines the Stock Management sub-domain for the Warehouse Inventory sy
 - The reason code is sent by name, e.g. `"reasonCode": "Receipt"`. Its numeric value MUST be accepted as well.
 - The system MUST update the corresponding stock level after recording a movement.
 - The system MUST prevent movements that would result in a negative stock level. This MUST return a 409 Conflict error.
-- **Exception:** a consumption reported by production (`MaterialConsumedEvent`, §2.5) MUST be recorded even when it takes the stock level below zero (`CHG-FEAT-008` B22). API callers MUST NOT be able to request this.
+- **Exception:** a consumption reported by production (§2.5, `CHG-FEAT-008` B22), a dispatched shipment and a confirmed supplier return (§2.6) MUST be recorded even when they take the stock level below zero. API callers MUST NOT be able to request this.
 - The system MUST record `CreatedAtUtc` and `CreatedByUserId` on every movement.
 - Stock movements are immutable -- they MUST NOT be updated or deleted after creation.
 - If a product has `RequiresBatchTracking = true` (see SDD-INV-001), the movement MUST include a `BatchId`. Omitting it MUST return a 400 error with code `BATCH_REQUIRED`.
+- **Exception:** a shipment or supplier return of a product without any stock row (§2.6) is recorded without a batch.
 
 **Edge cases:**
 - Recording a movement for a non-existent product MUST return a 400 Validation error with code `INVALID_PRODUCT`.
 - Recording a movement for a non-existent warehouse or location MUST return a 400 Validation error with code `INVALID_WAREHOUSE` or `INVALID_LOCATION`.
-- Recording a movement that would make stock negative MUST return a 409 Conflict error with code `INSUFFICIENT_STOCK` (production consumption excepted, see above).
+- Recording a movement that would make stock negative MUST return a 409 Conflict error with code `INSUFFICIENT_STOCK` (events of §2.5 and §2.6 excepted, see above).
 
 #### 2.2.2 Search Stock Movements
 
@@ -209,6 +212,44 @@ Inventory hosts two MassTransit consumers that subscribe to domain events publis
 
 - The downstream `StockMovementRecordedEvent` and `InventoryEventOccurredEvent` raised by `StockMovementService.RecordAsync` MUST carry the inbound Production event's `CorrelationId` end-to-end. This is implemented via an open-generic MassTransit consume filter (`Warehouse.Infrastructure.Correlation.InboundCorrelationFilter<T>`) wired centrally in `AddWarehouseMessageBus`, which writes `context.Message.CorrelationId` onto a scoped `IMutableCorrelationIdAccessor` before the consumer body runs. `CorrelationIdAccessor` is a composite that prefers the mutable scoped value (set by the filter on the consume path) and falls back to `HttpContext.Items` (set by `CorrelationIdMiddleware` on the HTTP path), so downstream `PublishWithCorrelationAsync` calls receive the inbound correlation ID regardless of which path produced the request.
 - `MaterialConsumedEventConsumer` MUST perform a post-`RecordAsync` `StockLevel` point-read on the `(ProductId, WarehouseId, LocationId, BatchId)` tuple. When the resulting `QuantityOnHand < 0`, the consumer MUST emit a structured `Warning` with on-hand-before / consumed / on-hand-after values per `CHG-FEAT-008` §4 E6. The warning is operational telemetry only — the movement is still persisted and the level is allowed to go negative (production shop-floor reality may temporarily outrun the inventory feed). The post-record query is `AsNoTracking()` and is fault-tolerant: a missing row or query exception is logged as `Error` and never throws (the warning is best-effort, not part of the durable contract). `ProductionOutputEventConsumer` does NOT perform this inspection because outputs only increment stock.
+
+### 2.6 Shipments, returns and reservations
+
+*Conforms to ISA-95 Part 3 — Inventory Operations Activity Model (Material Movement, Material Inventory Tracking).*
+
+`InventoryStockEventsConsumer` applies these events to stock. A movement takes its user and time from the event.
+
+| Event | Stock | Reason | Reference type, ID, number |
+|---|---|---|---|
+| `ShipmentDispatchedEvent` | On hand down. Everything the sales order still has reserved is released. | `Shipment` | `SalesOrder`, SO ID, SO number. The shipment number is in the notes. |
+| `CustomerReturnReceivedEvent` | On hand up | `CustomerReturn` | `SalesOrder`, SO ID or null, return number |
+| `SupplierReturnCompletedEvent` | On hand down | `SupplierReturn` | `PurchaseOrder`, null, return number |
+| `StockReservationRequestedEvent` | Reserved up by the full quantity | No movement | |
+| `StockReservationReleasedEvent` | Reserved down | No movement | |
+
+**Which stock rows**
+
+- Shipments, supplier returns and reservations MUST use the product's rows in the warehouse in this order: batches that have not expired, earliest expiry date first; then rows without an expiry date; then expired batches. A batch is still good on its expiry date. Between equal rows the lower `Id` comes first.
+- If the line names a location or a batch, only rows with that location or batch MUST be used.
+- Shipments and supplier returns MUST count the quantity on hand, reservations the free quantity (on hand minus reserved). A row with nothing left MUST be skipped.
+- If the rows do not have enough, the last row in the order MUST take the rest. If there is no row, a new one with the line's location and batch MUST take everything.
+- A row that a shipment or supplier return leaves below zero MUST be logged as a `Warning`.
+- A customer return MUST go to the row with exactly the line's warehouse, location and batch. If the line has no batch and the product has `RequiresBatchTracking = true`, the goods MUST go into a new batch without an expiry date, numbered by `ISequenceGenerator.NextBatchNumberAsync`.
+
+**Reservations**
+
+- `inventory.StockReservations` MUST record how much each stock row holds for each pick list line and its sales order.
+- A release MUST lower only rows that hold the pick list line, the last reserved first, and never by more than they hold. A second release of the same pick list line MUST be ignored.
+- A shipment MUST release everything still recorded for its sales order, on whichever rows it sits. That includes lines picked before their pick list was cancelled (`SDD-FULF-001` §2.2.3).
+- Quantities reserved without a record MUST NOT change.
+
+**Delivery**
+
+- The events share the queue `InventoryStockEvents` and MUST be handled one at a time, so that a release or shipment does not overtake its reservation. This holds while one Inventory instance runs.
+- Everything one event changes MUST be saved together.
+- Each movement MUST carry the `SourceEventId` `Shipment:{ShipmentId}:{n}`, `CustomerReturn:{CustomerReturnId}:{n}` or `SupplierReturn:{SupplierReturnId}:{n}`, where `n` counts the movements of the event from 1. An event that is already booked, or a reservation whose pick list line is already recorded, MUST be acknowledged without any change.
+- After the save, each movement MUST be published as `StockMovementRecordedEvent` and `InventoryEventOccurredEvent`.
+- A failed event MUST be tried again after 1, 5 and 15 seconds. After that it goes to the error queue.
 
 ---
 
@@ -332,6 +373,18 @@ All error responses MUST use ProblemDetails (RFC 7807) format.
 | QuantityReserved | DECIMAL(18,4) | NOT NULL, DEFAULT 0 |
 | ModifiedAtUtc | DATETIME2(7) | NULL |
 
+**inventory.StockReservations**
+
+| Column | Type | Constraints |
+|---|---|---|
+| Id | INT | PK, IDENTITY(1,1) |
+| StockLevelId | INT | NOT NULL, FK -> inventory.StockLevels(Id) |
+| SalesOrderId | INT | NOT NULL (cross-schema ref to fulfillment.SalesOrders) |
+| PickListLineId | INT | NOT NULL (cross-schema ref to fulfillment.PickListLines) |
+| Quantity | DECIMAL(18,4) | NOT NULL, what the row still holds |
+| CreatedAtUtc | DATETIME2(7) | NOT NULL, DEFAULT SYSUTCDATETIME() |
+| ReleasedAtUtc | DATETIME2(7) | NULL, set when the pick list line is released or its order ships |
+
 **inventory.StockMovements**
 
 | Column | Type | Constraints |
@@ -405,7 +458,9 @@ All error responses MUST use ProblemDetails (RFC 7807) format.
 | IX_StockLevels_ProductId | StockLevels | ProductId | Non-unique |
 | IX_StockLevels_WarehouseId | StockLevels | WarehouseId | Non-unique |
 | IX_StockLevels_LocationId | StockLevels | LocationId | Non-unique |
-| IX_StockLevels_Product_Warehouse_Location | StockLevels | ProductId, WarehouseId, LocationId | Unique (filtered: LocationId IS NOT NULL) |
+| IX_StockReservations_PickListLineId_StockLevelId | StockReservations | PickListLineId, StockLevelId | Unique |
+| IX_StockReservations_SalesOrderId | StockReservations | SalesOrderId | Non-unique |
+| IX_StockReservations_StockLevelId | StockReservations | StockLevelId | Non-unique |
 | IX_StockMovements_ProductId | StockMovements | ProductId | Non-unique |
 | IX_StockMovements_WarehouseId | StockMovements | WarehouseId | Non-unique |
 | IX_StockMovements_CreatedAtUtc | StockMovements | CreatedAtUtc | Non-unique |
@@ -446,6 +501,12 @@ All error responses MUST use ProblemDetails (RFC 7807) format.
   - §2.2.1: the reason code is accepted by name. Before, only its number was, so the app could not record a movement.
   - §2.2.1: production consumption may take the stock level below zero, as `CHG-FEAT-008` B22 requires. Before, it was refused and the message ended in the error queue.
   - §2.5: the `SourceEventId` lookup runs before all other checks (`CHG-FEAT-008` B15, B23), so a redelivered event is accepted even if its first delivery used up the stock.
+
+- **v5 — Stock follows shipments, returns and pick lists (2026-12-27)** (non-breaking)
+  - §2.6: Inventory consumes five events of Fulfillment and Purchasing. Before, nothing listened to them, so these documents never changed stock. Documents completed before this version are not corrected.
+  - §2.1.4, §2.2.1: shipments and supplier returns may take stock below zero, so the available total can be negative.
+  - §6: new table `StockReservations`. The unique index on product, warehouse and location is no longer listed: it never existed, and one location holds one row per batch.
+  - Divergence from `CHG-REFAC-009`: the consumer changes stock rows itself, as the other services do. No service uses `StockLevelManager`, and it refuses to go below zero.
 
 ---
 
@@ -531,6 +592,20 @@ All error responses MUST use ProblemDetails (RFC 7807) format.
 - `UpdateBatch_ValidPayload_Returns200` [Integration]
 - `DeactivateBatch_Returns204` [Integration]
 
+### Unit Tests -- InventoryStockEventsConsumerTests (§2.6)
+
+- `Consume_Shipment_WarnsOnlyWhenItLeavesStockBelowZero` [Unit]
+- `Consume_FirstSaveFailed_NextAttemptBooksOnce` [Unit]
+
+### Integration Tests -- StockEventsTests (§2.6)
+
+- `ShipmentDispatched_SeveralStockRows_TakesThemInOrderAndBooksOnce` [Integration]
+- `ShipmentDispatched_NotEnoughStock_GoesBelowZero` [Integration]
+- `StockReservation_PartlyPickedListCancelled_ShipmentReleasesAll` [Integration]
+- `StockReservationReleased_ShortPick_ReleasesOnce` [Integration]
+- `CustomerReturnReceived_BatchTrackedProduct_GoesToNewBatch` [Integration]
+- `SupplierReturnCompleted_LineWithLocation_TakesOnlyFromThere` [Integration]
+
 ---
 
 ## Key Files
@@ -539,8 +614,10 @@ All error responses MUST use ProblemDetails (RFC 7807) format.
 - `src/Interfaces/Inventory/Warehouse.Inventory.API/Controllers/StockMovementsController.cs`
 - `src/Interfaces/Inventory/Warehouse.Inventory.API/Controllers/InventoryAdjustmentsController.cs`
 - `src/Interfaces/Inventory/Warehouse.Inventory.API/Controllers/BatchesController.cs`
+- `src/Interfaces/Inventory/Warehouse.Inventory.API/Consumers/InventoryStockEventsConsumer.cs`
 - `src/Databases/Warehouse.Inventory.DBModel/Models/StockLevel.cs`
 - `src/Databases/Warehouse.Inventory.DBModel/Models/StockMovement.cs`
+- `src/Databases/Warehouse.Inventory.DBModel/Models/StockReservation.cs`
 - `src/Databases/Warehouse.Inventory.DBModel/Models/InventoryAdjustment.cs`
 - `src/Databases/Warehouse.Inventory.DBModel/Models/InventoryAdjustmentLine.cs`
 - `src/Databases/Warehouse.Inventory.DBModel/Models/Batch.cs`

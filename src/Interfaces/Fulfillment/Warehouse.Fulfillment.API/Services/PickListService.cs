@@ -144,13 +144,13 @@ public sealed class PickListService : BaseFulfillmentEntityService, IPickListSer
 
         await UpdateSOPickedQuantityAsync(line, cancellationToken).ConfigureAwait(false);
 
-        if (request.ActualQuantity < line.RequestedQuantity)
-            await PublishReservationReleasedForShortPickAsync(pickList, line, userId, cancellationToken).ConfigureAwait(false);
-
         bool allPicked = pickList.Lines.All(l => l.Status == nameof(PickListStatus.Completed));
         if (allPicked) { pickList.Status = nameof(PickListStatus.Completed); pickList.CompletedAtUtc = DateTime.UtcNow; }
 
         await SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+
+        if (request.ActualQuantity < line.RequestedQuantity)
+            await PublishReservationReleasedForShortPickAsync(pickList, line, userId, cancellationToken).ConfigureAwait(false);
 
         PickListLineDto dto = Mapper.Map<PickListLineDto>(line);
         dto = await EnrichLineDtoAsync(dto, cancellationToken).ConfigureAwait(false);

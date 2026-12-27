@@ -79,7 +79,7 @@ docker compose -f docker-compose.infrastructure.yml up -d
 
 | Event | Published From | After |
 |---|---|---|
-| `StockMovementRecordedEvent` | `StockMovementService.RecordAsync` | SaveChangesAsync |
+| `StockMovementRecordedEvent` | `StockMovementService.RecordAsync`, `InventoryStockEventsConsumer` | SaveChangesAsync |
 | `InventoryAdjustmentAppliedEvent` | `InventoryAdjustmentService.ApplyAsync` | CommitAsync |
 | `WarehouseTransferCompletedEvent` | `WarehouseTransferService.CompleteAsync` | CommitAsync |
 | `CustomerCreatedEvent` | `CustomerService.CreateAsync` | SaveChangesAsync |

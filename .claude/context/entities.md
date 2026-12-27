@@ -44,6 +44,7 @@
 | StorageLocation | inventory | StorageLocations | Specific storage position (row/shelf/bin) |
 | StockLevel | inventory | StockLevels | Current quantity per product/warehouse/location |
 | StockMovement | inventory | StockMovements | Immutable record of quantity changes |
+| StockReservation | inventory | StockReservations | Quantity a stock level holds for one pick list line |
 | Batch | inventory | Batches | Lot/batch with expiry tracking |
 | InventoryAdjustment | inventory | InventoryAdjustments | Adjustment header with approval workflow |
 | InventoryAdjustmentLine | inventory | InventoryAdjustmentLines | Adjustment line (product/location/quantity) |
@@ -52,7 +53,7 @@
 | StocktakeSession | inventory | StocktakeSessions | Physical count event |
 | StocktakeCount | inventory | StocktakeCounts | Individual count entry per product/location |
 
-**Cross-context FKs:** `CreatedByUserId` / `ModifiedByUserId` → `auth.Users`. Plain FK, no EF navigation.
+**Cross-context FKs:** `CreatedByUserId` / `ModifiedByUserId` → `auth.Users`. Plain FK, no EF navigation. `StockReservation.SalesOrderId` → `fulfillment.SalesOrders` and `StockReservation.PickListLineId` → `fulfillment.PickListLines` are plain INT references.
 
 ## Fulfillment Domain (`Warehouse.Fulfillment.DBModel` — `FulfillmentDbContext`)
 
