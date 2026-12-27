@@ -107,7 +107,7 @@ public sealed class PurchaseOrderService : BasePurchasingEntityService, IPurchas
 
         PurchaseOrderLine line = new() { PurchaseOrderId = poId, ProductId = request.ProductId, OrderedQuantity = request.OrderedQuantity, UnitPrice = request.UnitPrice, LineTotal = request.OrderedQuantity * request.UnitPrice, ReceivedQuantity = 0, Notes = request.Notes };
         Context.PurchaseOrderLines.Add(line);
-        po.TotalAmount = po.Lines.Sum(l => l.LineTotal) + line.LineTotal;
+        po.TotalAmount = po.Lines.Sum(l => l.LineTotal);
         await SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 
         return MapToResult<PurchaseOrderLine, PurchaseOrderLineDto>(line);

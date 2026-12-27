@@ -350,7 +350,6 @@ public sealed class SalesOrderServiceTests : FulfillmentTestBase
     {
         // Arrange
         SalesOrder so = await SeedSalesOrderAsync(status: nameof(SalesOrderStatus.Draft), orderedQuantity: 10, unitPrice: 25);
-        decimal originalTotal = so.TotalAmount;
         CreateSalesOrderLineRequest lineRequest = new() { ProductId = 200, OrderedQuantity = 5, UnitPrice = 50 };
 
         // Act
@@ -358,7 +357,7 @@ public sealed class SalesOrderServiceTests : FulfillmentTestBase
 
         // Assert
         await Context.Entry(so).ReloadAsync(CancellationToken.None);
-        Assert.That(so.TotalAmount, Is.GreaterThan(originalTotal));
+        Assert.That(so.TotalAmount, Is.EqualTo(500m));
     }
 
     [Test]

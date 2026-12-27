@@ -225,6 +225,22 @@ public sealed class PurchaseOrderServiceTests : PurchasingTestBase
     }
 
     [Test]
+    public async Task AddLineAsync_RecalculatesTotalAmount()
+    {
+        // Arrange
+        Supplier supplier = await SeedSupplierAsync(code: "ALT-SUPP").ConfigureAwait(false);
+        PurchaseOrder po = await SeedPurchaseOrderAsync(supplier.Id, orderedQuantity: 10m, unitPrice: 25m).ConfigureAwait(false);
+        CreatePurchaseOrderLineRequest lineRequest = new() { ProductId = 200, OrderedQuantity = 5m, UnitPrice = 50m };
+
+        // Act
+        await _sut.AddLineAsync(po.Id, lineRequest, CancellationToken.None).ConfigureAwait(false);
+
+        // Assert
+        await Context.Entry(po).ReloadAsync(CancellationToken.None).ConfigureAwait(false);
+        po.TotalAmount.Should().Be(500m);
+    }
+
+    [Test]
     public async Task UpdateLineAsync_DraftPO_ReturnsUpdatedLine()
     {
         // Arrange

@@ -339,7 +339,7 @@ public sealed class SalesOrderService : BaseFulfillmentEntityService, ISalesOrde
         };
 
         Context.SalesOrderLines.Add(line);
-        so.TotalAmount = so.Lines.Sum(l => l.LineTotal) + line.LineTotal;
+        so.TotalAmount = so.Lines.Sum(l => l.LineTotal);
         await SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 
         return MapToResult<SalesOrderLine, SalesOrderLineDto>(line);
