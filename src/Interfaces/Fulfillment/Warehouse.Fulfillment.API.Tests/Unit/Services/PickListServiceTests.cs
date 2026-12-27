@@ -215,6 +215,33 @@ public sealed class PickListServiceTests : FulfillmentTestBase
         Assert.That(result.ErrorCode, Is.EqualTo("SO_NOT_FOUND"));
     }
 
+    [TestCase(3.8, true)]
+    [TestCase(-0.5, false)]
+    public async Task GenerateAsync_PickedLineOnCancelledList_CountsAsAvailable(decimal available, bool expectedSuccess)
+    {
+        // Arrange
+        SalesOrder so = await SeedSalesOrderAsync(status: nameof(SalesOrderStatus.Confirmed), productId: 100, orderedQuantity: 5m);
+        so.Lines.Add(new SalesOrderLine { ProductId = 200, OrderedQuantity = 1m, UnitPrice = 30m, LineTotal = 30m });
+        await Context.SaveChangesAsync(CancellationToken.None);
+        GeneratePickListRequest request = new() { SalesOrderId = so.Id };
+        PickListDetailDto firstList = (await _sut.GenerateAsync(request, 1, CancellationToken.None)).Value!;
+        int pickedLineId = firstList.Lines.Single(l => l.ProductId == 100).Id;
+        await _sut.ConfirmPickAsync(firstList.Id, pickedLineId, new ConfirmPickRequest { ActualQuantity = 5m }, 1, CancellationToken.None);
+        await _sut.CancelAsync(firstList.Id, 1, CancellationToken.None);
+        _mockInventoryClient
+            .Setup(c => c.GetAvailableStockAsync(so.WarehouseId, 100, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Result<StockAvailabilityResponse>.Success(new StockAvailabilityResponse
+            {
+                WarehouseId = so.WarehouseId, ProductId = 100, TotalAvailableQuantity = available
+            }));
+
+        // Act
+        Result<PickListDetailDto> result = await _sut.GenerateAsync(request, 1, CancellationToken.None);
+
+        // Assert
+        Assert.That((result.IsSuccess, result.ErrorCode), Is.EqualTo((expectedSuccess, expectedSuccess ? null : CommonErrorCodes.InsufficientStock)));
+    }
+
     [Test]
     public async Task ConfirmPickAsync_ValidRequest_SetsLineAsPicked()
     {

@@ -292,7 +292,8 @@ public sealed class PickListService : BaseFulfillmentEntityService, IPickListSer
                         ["warehouseId"] = so.WarehouseId
                     });
 
-            decimal available = stockResult.Value!.TotalAvailableQuantity;
+            decimal available = stockResult.Value!.TotalAvailableQuantity
+                + await GetHeldQuantityAsync(so.Id, productId, cancellationToken).ConfigureAwait(false);
             if (available < requested)
                 return Result<PickListDetailDto>.Failure(
                     CommonErrorCodes.InsufficientStock,
@@ -408,6 +409,17 @@ public sealed class PickListService : BaseFulfillmentEntityService, IPickListSer
         return Context.PickListLines
             .Where(pll => pll.SalesOrderLineId == soLineId && pll.PickList.Status != nameof(PickListStatus.Cancelled))
             .Sum(pll => pll.RequestedQuantity);
+    }
+
+    /// <summary>
+    /// Sums what the sales order still has reserved for lines picked before their pick list was cancelled.
+    /// </summary>
+    private async Task<decimal> GetHeldQuantityAsync(int salesOrderId, int productId, CancellationToken cancellationToken)
+    {
+        return await Context.PickListLines
+            .Where(pll => pll.PickList.SalesOrderId == salesOrderId && pll.ProductId == productId)
+            .Where(pll => pll.PickList.Status == nameof(PickListStatus.Cancelled) && pll.Status == nameof(PickListStatus.Completed))
+            .SumAsync(pll => pll.ActualQuantity ?? 0, cancellationToken).ConfigureAwait(false);
     }
 
     private async Task UpdateSOPickedQuantityAsync(PickListLine line, CancellationToken cancellationToken)

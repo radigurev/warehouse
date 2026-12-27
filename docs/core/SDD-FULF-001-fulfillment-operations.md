@@ -156,6 +156,7 @@ The SO status machine defines the following valid transitions:
 - The system MUST set the initial status to `Pending`.
 - The system MUST reserve stock for each pick list line by publishing a `StockReservationRequestedEvent` or directly updating `QuantityReserved` on the corresponding `StockLevel` via MassTransit. The reservation MUST increase `QuantityReserved` by the pick quantity.
 - The system MUST validate that sufficient available stock (QuantityOnHand - QuantityReserved) exists at the specified location for each line. If insufficient stock exists for any line, the system MUST return a 409 Conflict error with code `INSUFFICIENT_STOCK`.
+- What the SO still has reserved for lines picked before their pick list was cancelled (§2.2.3) MUST count as available to it. The new pick list asks for those lines again.
 - **Quality-hold gate (CHG-FEAT-009).** After the stock-availability check succeeds and BEFORE `Context.SaveChangesAsync`, the system MUST consult `IQualityClient.GetActiveHoldsAsync(warehouseId, productId)` for each distinct `ProductId` derived from the SO lines. If any product returns `HasActiveHold = true`, pick-list generation MUST be refused with HTTP 409 / `PRODUCT_ON_QUALITY_HOLD`, with ProblemDetails `extensions` carrying `productId`, `warehouseId`, `activeHoldCount`, and `holdIds` (capped at 10). The check is fail-closed — if Quality.API is unavailable (Polly-exhausted, circuit open, 5xx), the gate MUST surface HTTP 503 / `SERVICE_UNAVAILABLE` instead of proceeding. No `PickList` row, `PickListLine` row, or `StockReservationRequestedEvent` MUST be persisted or published when this gate fails.
 - The system MUST transition the SO to `Picking` status on the first pick list generation (if not already in `Picking`).
 - The system MUST record `CreatedAtUtc` and `CreatedByUserId` on creation.
@@ -1120,6 +1121,7 @@ All error responses MUST use ProblemDetails (RFC 7807) format:
 
 - **v1.4 -- Stock follows shipments, returns and pick lists (2026-12-27)** (non-breaking)
   - §2.4.2, §2.7.3: Inventory now consumes the stock events (`SDD-INV-002` §2.6). Before, nothing listened to them.
+  - §2.2.1: the stock check counts what the SO itself still has reserved as available. Without this, that reservation could refuse the SO's next pick list for good. This extends the check of `CHG-ENH-007` B13.
   - §2.2.2: a short pick publishes its release after the pick is saved. Before, a failed save released stock that was never picked.
 
 ---
@@ -1174,6 +1176,7 @@ All error responses MUST use ProblemDetails (RFC 7807) format:
 - `GenerateAsync_DraftSO_ReturnsConflictError` [Unit]
 - `GenerateAsync_InsufficientStock_ReturnsConflictError` [Unit]
 - `GenerateAsync_FullyAllocatedSO_ReturnsConflictError` [Unit]
+- `GenerateAsync_PickedLineOnCancelledList_CountsAsAvailable` [Unit]
 - `GenerateAsync_GeneratesPickListNumber` [Unit]
 - `GenerateAsync_PublishesStockReservationRequestedEvent` [Unit]
 - `GenerateAsync_TransitionsSOToPicking` [Unit]
