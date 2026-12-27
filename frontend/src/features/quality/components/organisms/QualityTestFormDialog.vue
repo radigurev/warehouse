@@ -90,47 +90,41 @@
         <!-- Numeric criteria -->
         <v-row v-if="form.measurementKind === 'Numeric'" dense>
           <v-col cols="12" md="3">
-            <v-text-field
-              v-model.number="numericCriteria.min"
+            <v-number-input
+              v-model="numericCriteria.min"
+              :precision="6"
               :label="t('quality.tests.form.min')"
               prepend-inner-icon="mdi-arrow-down"
               :density="layout.vuetifyDensity"
-              type="number"
-              step="any"
               clearable
             />
           </v-col>
           <v-col cols="12" md="3">
-            <v-text-field
-              v-model.number="numericCriteria.target"
+            <v-number-input
+              v-model="numericCriteria.target"
+              :precision="6"
               :label="t('quality.tests.form.target')"
               prepend-inner-icon="mdi-bullseye-arrow"
               :density="layout.vuetifyDensity"
-              type="number"
-              step="any"
               clearable
             />
           </v-col>
           <v-col cols="12" md="3">
-            <v-text-field
-              v-model.number="numericCriteria.max"
+            <v-number-input
+              v-model="numericCriteria.max"
+              :precision="6"
               :label="t('quality.tests.form.max')"
               prepend-inner-icon="mdi-arrow-up"
               :density="layout.vuetifyDensity"
-              type="number"
-              step="any"
               clearable
             />
           </v-col>
           <v-col cols="12" md="3">
-            <v-text-field
-              v-model.number="numericCriteria.decimalPlaces"
+            <v-number-input
+              v-model="numericCriteria.decimalPlaces"
               :label="t('quality.tests.form.decimalPlaces')"
               prepend-inner-icon="mdi-decimal"
               :density="layout.vuetifyDensity"
-              type="number"
-              :min="0"
-              :max="6"
               clearable
             />
           </v-col>

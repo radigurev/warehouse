@@ -53,14 +53,12 @@
               />
             </v-col>
             <v-col cols="12" md="6">
-              <v-text-field
-                v-model.number="form.sampledQuantity"
+              <v-number-input
+                v-model="form.sampledQuantity"
+                :precision="4"
                 :label="t('quality.inspections.lines.sampledQuantity')"
                 prepend-inner-icon="mdi-counter"
                 :density="layout.vuetifyDensity"
-                type="number"
-                step="any"
-                :min="0"
                 :rules="[rules.nonNegative]"
               />
             </v-col>

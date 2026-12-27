@@ -38,6 +38,11 @@ const vuetify = createVuetify({
       variant: 'outlined',
       rounded: 'lg',
     },
+    VNumberInput: {
+      variant: 'outlined',
+      controlVariant: 'hidden',
+      minFractionDigits: 0,
+    },
     VSelect: {
       variant: 'outlined',
       rounded: 'lg',
@@ -58,6 +63,24 @@ const vuetify = createVuetify({
     },
   },
 });
+
+function acceptDecimalComma(event: InputEvent): void {
+  const input = event.target;
+  if (!(input instanceof HTMLInputElement) || !input.closest('.v-number-input')) return;
+  const text = event.data ?? event.dataTransfer?.getData('text/plain');
+  if (!text?.includes(',') || text.includes('.')) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  const data = text.replace(/,/g, '.');
+  const accepted = input.dispatchEvent(
+    new InputEvent('beforeinput', { data, inputType: event.inputType, bubbles: true, cancelable: true }),
+  );
+  if (!accepted) return;
+  input.setRangeText(data, input.selectionStart ?? 0, input.selectionEnd ?? 0, 'end');
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
+document.addEventListener('beforeinput', acceptDecimalComma, true);
 
 const app = createApp(App);
 app.use(createPinia());

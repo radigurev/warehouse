@@ -50,13 +50,13 @@
           </v-col>
 
           <v-col v-bind="grid.fieldCols">
-            <v-text-field
+            <v-number-input
               ref="quantityField"
-              v-model.number="form.quantity"
+              v-model="form.quantity"
+              :precision="4"
               :label="t('stockMovements.form.quantity')"
               prepend-inner-icon="mdi-numeric"
               :density="layout.vuetifyDensity"
-              type="number"
               :rules="[rules.required, rules.quantity]"
               :hint="direction ? t(`stockMovements.form.quantityHint.${direction}`) : undefined"
               persistent-hint

@@ -75,14 +75,12 @@
           </v-col>
 
           <v-col v-bind="grid.fieldCols">
-            <v-text-field
-              v-model.number="form.plannedOutputQuantity"
+            <v-number-input
+              v-model="form.plannedOutputQuantity"
+              :precision="4"
               :label="t('production.orders.form.plannedOutputQuantity')"
               prepend-inner-icon="mdi-counter"
               :density="layout.vuetifyDensity"
-              type="number"
-              :min="0.0001"
-              step="any"
               :rules="[rules.positive]"
             />
           </v-col>

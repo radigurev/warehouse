@@ -143,10 +143,10 @@
             :loading="locationsLoading"
             clearable
           />
-          <v-text-field
-            v-model.number="countForm.countedQuantity"
+          <v-number-input
+            v-model="countForm.countedQuantity"
+            :precision="4"
             :label="vm.t('stocktake.counts.actual')"
-            type="number"
             :density="vm.layout.vuetifyDensity"
             :rules="[requiredRule, positiveOrZeroRule]"
           />

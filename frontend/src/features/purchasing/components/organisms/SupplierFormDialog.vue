@@ -57,14 +57,11 @@
           </v-col>
 
           <v-col v-bind="grid.fieldCols">
-            <v-text-field
-              v-model.number="form.paymentTermDays"
+            <v-number-input
+              v-model="form.paymentTermDays"
               :label="t('suppliers.form.paymentTermDays')"
               prepend-inner-icon="mdi-calendar-clock"
               :density="layout.vuetifyDensity"
-              type="number"
-              :min="0"
-              :max="365"
               :rules="[rules.paymentTermRange]"
               clearable
             />

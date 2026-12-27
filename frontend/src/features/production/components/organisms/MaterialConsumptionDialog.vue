@@ -37,26 +37,22 @@
             </v-col>
 
             <v-col cols="12" md="6">
-              <v-text-field
-                v-model.number="form.quantity"
+              <v-number-input
+                v-model="form.quantity"
+                :precision="4"
                 :label="t('production.consumption.form.quantity')"
                 prepend-inner-icon="mdi-counter"
                 :density="layout.vuetifyDensity"
-                type="number"
-                :min="0.0001"
-                step="any"
                 :rules="[rules.positive]"
               />
             </v-col>
 
             <v-col cols="12" md="6">
-              <v-text-field
-                v-model.number="form.batchId"
+              <v-number-input
+                v-model="form.batchId"
                 :label="t('production.consumption.form.batchId')"
                 prepend-inner-icon="mdi-barcode"
                 :density="layout.vuetifyDensity"
-                type="number"
-                :min="1"
                 clearable
               />
             </v-col>

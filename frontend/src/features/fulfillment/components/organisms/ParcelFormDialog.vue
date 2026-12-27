@@ -2,50 +2,42 @@
   <FormWrapper v-model="visible" max-width="500" :title="isEdit ? t('salesOrders.parcel.edit') : t('salesOrders.parcel.create')" icon="mdi-package-variant">
     <v-card-text>
       <v-form ref="formRef" @submit.prevent="handleSubmit">
-        <v-text-field
-          v-model.number="form.weightKg"
+        <v-number-input
+          v-model="form.weightKg"
+          :precision="3"
           :label="t('salesOrders.parcel.weight')"
           :density="layout.vuetifyDensity"
-          type="number"
-          :min="0"
-          step="any"
           prepend-inner-icon="mdi-weight"
           :rules="[rules.positiveOrEmpty]"
           clearable
         />
         <v-row dense>
           <v-col cols="4">
-            <v-text-field
-              v-model.number="form.lengthCm"
+            <v-number-input
+              v-model="form.lengthCm"
+              :precision="2"
               :label="t('salesOrders.parcel.length')"
               :density="layout.vuetifyDensity"
-              type="number"
-              :min="0"
-              step="any"
               :rules="[rules.positiveOrEmpty]"
               clearable
             />
           </v-col>
           <v-col cols="4">
-            <v-text-field
-              v-model.number="form.widthCm"
+            <v-number-input
+              v-model="form.widthCm"
+              :precision="2"
               :label="t('salesOrders.parcel.width')"
               :density="layout.vuetifyDensity"
-              type="number"
-              :min="0"
-              step="any"
               :rules="[rules.positiveOrEmpty]"
               clearable
             />
           </v-col>
           <v-col cols="4">
-            <v-text-field
-              v-model.number="form.heightCm"
+            <v-number-input
+              v-model="form.heightCm"
+              :precision="2"
               :label="t('salesOrders.parcel.height')"
               :density="layout.vuetifyDensity"
-              type="number"
-              :min="0"
-              step="any"
               :rules="[rules.positiveOrEmpty]"
               clearable
             />

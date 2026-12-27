@@ -1,7 +1,7 @@
 # SDD-UI-001 — Auth Administration SPA
 
 > Status: Implemented
-> Last updated: 2026-04-03
+> Last updated: 2026-12-27
 > Owner: TBD
 > Category: Core
 
@@ -151,6 +151,14 @@ The SPA MUST support two layout modes, toggled via a button in the application b
 - If a translation key is missing in the active locale, the SPA MUST fall back to the English value.
 - Switching language MUST NOT trigger a page reload — the UI re-renders reactively.
 
+### 2.11 Number Input Fields
+
+- Every number field of the SPA MUST be a Vuetify `v-number-input` bound with `v-model`. `v-model.number` and `type="number"` MUST NOT be used.
+- A number field MUST NOT rewrite the typed number while the user types: `1.05`, `10.05` and `10.00` MUST NOT turn into `15`, `105` or `100`.
+- A decimal field MUST set `precision` to the number of decimal places of the stored value. An integer field keeps the default `0`.
+- Both the point (`.`) and the comma (`,`) MUST be accepted as decimal separator, in both languages, typed or pasted. A comma is shown and stored as a point. In a pasted text that holds both, the commas are dropped.
+- A number field MUST NOT set `min` or `max`, because the component would replace the typed value on leaving the field. Limits are enforced by form rules, submit checks and the API.
+
 ---
 
 ## 3. Validation Rules
@@ -263,6 +271,7 @@ All error handling maps to the ProblemDetails responses defined in `SDD-AUTH-001
   - Vuetify-based Material Design UI
   - Layout density toggle (compact / comfortable)
   - Internationalization: English and Bulgarian
+- **v1.1 — Number fields keep the typed value (2026-12-27)**: §2.11. All number fields use `v-number-input`, because `v-model.number` rewrote the text while typing. A decimal comma is read as a point.
 
 ---
 
@@ -335,6 +344,10 @@ All error handling maps to the ProblemDetails responses defined in `SDD-AUTH-001
 - `auditPage_FilterByUser_FiltersResults` [Integration]
 - `routeGuard_UnauthenticatedAccess_RedirectsToLogin` [Integration]
 - `routeGuard_AfterLogin_RedirectsToOriginalDestination` [Integration]
+
+### Manual Tests — Number Fields
+- [Manual] Typing `1.05`, `10.05` and `10.00` into a decimal field keeps the typed number, before and after leaving the field
+- [Manual] Typing or pasting `1,05` into a decimal field gives `1.05`
 
 ---
 

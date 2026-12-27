@@ -54,14 +54,12 @@
           </v-col>
 
           <v-col v-bind="grid.fieldCols">
-            <v-text-field
-              v-model.number="form.capacityPerHour"
+            <v-number-input
+              v-model="form.capacityPerHour"
+              :precision="4"
               :label="t('production.workCenters.form.capacityPerHour')"
               prepend-inner-icon="mdi-speedometer"
               :density="layout.vuetifyDensity"
-              type="number"
-              :min="0"
-              step="any"
               :rules="[rules.capacity]"
               clearable
             />

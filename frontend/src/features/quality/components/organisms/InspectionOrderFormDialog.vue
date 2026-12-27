@@ -55,12 +55,11 @@
               />
             </v-col>
             <v-col v-bind="grid.fieldCols">
-              <v-text-field
-                v-model.number="form.sourceReferenceId"
+              <v-number-input
+                v-model="form.sourceReferenceId"
                 :label="t('quality.inspections.form.sourceReferenceId')"
                 prepend-inner-icon="mdi-pound"
                 :density="layout.vuetifyDensity"
-                type="number"
                 :rules="[rules.positive]"
               />
             </v-col>

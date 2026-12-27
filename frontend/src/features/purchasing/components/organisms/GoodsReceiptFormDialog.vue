@@ -86,15 +86,12 @@
               <td>{{ line.productName }}</td>
               <td>{{ line.remainingQuantity }}</td>
               <td style="min-width: 100px">
-                <v-text-field
-                  v-model.number="line.receivedQuantity"
-                  type="number"
+                <v-number-input
+                  v-model="line.receivedQuantity"
+                  :precision="4"
                   :density="layout.vuetifyDensity"
                   hide-details
                   variant="underlined"
-                  :min="0"
-                  :max="line.remainingQuantity"
-                  step="any"
                 />
               </td>
               <td style="min-width: 160px">

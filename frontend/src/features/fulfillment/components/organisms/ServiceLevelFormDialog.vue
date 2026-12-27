@@ -19,32 +19,26 @@
           prepend-inner-icon="mdi-label"
           :rules="[rules.required, rules.nameLength]"
         />
-        <v-text-field
-          v-model.number="form.estimatedDeliveryDays"
+        <v-number-input
+          v-model="form.estimatedDeliveryDays"
           :label="t('carriers.serviceLevel.estimatedDeliveryDays')"
           :density="layout.vuetifyDensity"
-          type="number"
-          :min="0"
           prepend-inner-icon="mdi-calendar-clock"
           clearable
         />
-        <v-text-field
-          v-model.number="form.baseRate"
+        <v-number-input
+          v-model="form.baseRate"
+          :precision="4"
           :label="t('carriers.serviceLevel.baseRate')"
           :density="layout.vuetifyDensity"
-          type="number"
-          :min="0"
-          step="any"
           prepend-inner-icon="mdi-currency-usd"
           clearable
         />
-        <v-text-field
-          v-model.number="form.perKgRate"
+        <v-number-input
+          v-model="form.perKgRate"
+          :precision="4"
           :label="t('carriers.serviceLevel.perKgRate')"
           :density="layout.vuetifyDensity"
-          type="number"
-          :min="0"
-          step="any"
           prepend-inner-icon="mdi-weight-kilogram"
           clearable
         />

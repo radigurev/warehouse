@@ -166,7 +166,7 @@
             :density="vm.layout.vuetifyDensity"
             :rules="[requiredRule]"
           />
-          <v-text-field v-model.number="locationForm.capacity" :label="vm.t('storageLocations.form.capacity')" type="number" :density="vm.layout.vuetifyDensity" :min="0" />
+          <v-number-input v-model="locationForm.capacity" :precision="4" :label="vm.t('storageLocations.form.capacity')" :density="vm.layout.vuetifyDensity" />
         </v-form>
       </v-card-text>
       <v-card-actions>

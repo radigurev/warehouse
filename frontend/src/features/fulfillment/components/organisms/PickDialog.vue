@@ -23,13 +23,11 @@
           readonly
           prepend-inner-icon="mdi-counter"
         />
-        <v-text-field
-          v-model.number="form.actualQuantity"
+        <v-number-input
+          v-model="form.actualQuantity"
+          :precision="4"
           :label="t('pickLists.lines.actualPickedQty')"
           :density="layout.vuetifyDensity"
-          type="number"
-          :min="0.01"
-          step="any"
           prepend-inner-icon="mdi-hand-pointing-right"
           :rules="[rules.required, rules.positiveNumber]"
           autofocus

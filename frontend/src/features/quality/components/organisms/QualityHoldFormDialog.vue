@@ -93,12 +93,11 @@
           </v-col>
 
           <v-col v-bind="grid.fieldCols">
-            <v-text-field
-              v-model.number="form.inspectionOrderId"
+            <v-number-input
+              v-model="form.inspectionOrderId"
               :label="t('quality.holds.form.inspectionOrderId')"
               prepend-inner-icon="mdi-link-variant"
               :density="layout.vuetifyDensity"
-              type="number"
               clearable
             />
           </v-col>

@@ -87,13 +87,12 @@
                 />
               </td>
               <td style="min-width: 100px">
-                <v-text-field
-                  v-model.number="line.quantity"
-                  type="number"
+                <v-number-input
+                  v-model="line.quantity"
+                  :precision="4"
                   :density="layout.vuetifyDensity"
                   hide-details
                   variant="underlined"
-                  :min="1"
                 />
               </td>
               <td style="min-width: 160px">

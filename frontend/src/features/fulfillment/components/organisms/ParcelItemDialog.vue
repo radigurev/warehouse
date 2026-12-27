@@ -23,13 +23,11 @@
           :rules="[rules.requiredSelect]"
           :disabled="!form.productId"
         />
-        <v-text-field
-          v-model.number="form.quantity"
+        <v-number-input
+          v-model="form.quantity"
+          :precision="4"
           :label="t('salesOrders.parcel.quantity')"
           :density="layout.vuetifyDensity"
-          type="number"
-          :min="0.01"
-          step="any"
           prepend-inner-icon="mdi-counter"
           :rules="[rules.positiveNumber, rules.notOverPicked]"
         />

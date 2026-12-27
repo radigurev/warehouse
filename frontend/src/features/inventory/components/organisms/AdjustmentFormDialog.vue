@@ -92,9 +92,9 @@
                 />
               </td>
               <td>
-                <v-text-field
-                  v-model.number="line.actualQuantity"
-                  type="number"
+                <v-number-input
+                  v-model="line.actualQuantity"
+                  :precision="4"
                   :density="layout.vuetifyDensity"
                   hide-details
                   :rules="[rules.required]"

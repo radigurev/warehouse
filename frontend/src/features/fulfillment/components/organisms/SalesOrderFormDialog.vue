@@ -298,25 +298,21 @@
                   />
                 </td>
                 <td style="min-width: 100px">
-                  <v-text-field
-                    v-model.number="line.orderedQuantity"
-                    type="number"
+                  <v-number-input
+                    v-model="line.orderedQuantity"
+                    :precision="4"
                     :density="layout.vuetifyDensity"
                     hide-details
                     variant="underlined"
-                    :min="0.01"
-                    step="any"
                   />
                 </td>
                 <td style="min-width: 100px">
-                  <v-text-field
-                    v-model.number="line.unitPrice"
-                    type="number"
+                  <v-number-input
+                    v-model="line.unitPrice"
+                    :precision="4"
                     :density="layout.vuetifyDensity"
                     hide-details
                     variant="underlined"
-                    :min="0"
-                    step="any"
                   />
                 </td>
                 <td class="text-right" style="min-width: 80px">

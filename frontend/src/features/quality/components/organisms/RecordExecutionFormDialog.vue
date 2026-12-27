@@ -25,13 +25,12 @@
           <v-row dense>
             <!-- Numeric value -->
             <v-col v-if="line?.measurementKind === 'Numeric'" cols="12">
-              <v-text-field
-                v-model.number="form.numericValue"
+              <v-number-input
+                v-model="form.numericValue"
+                :precision="6"
                 :label="t('quality.executions.form.numericValue')"
                 prepend-inner-icon="mdi-numeric"
                 :density="layout.vuetifyDensity"
-                type="number"
-                step="any"
                 :rules="[rules.requiredNumber]"
               />
             </v-col>

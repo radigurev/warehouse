@@ -158,10 +158,10 @@
             :density="vm.layout.vuetifyDensity"
             :rules="[requiredSelectRule]"
           />
-          <v-text-field
-            v-model.number="bomCreateForm.quantity"
+          <v-number-input
+            v-model="bomCreateForm.quantity"
+            :precision="4"
             label="Quantity"
-            type="number"
             :density="vm.layout.vuetifyDensity"
             :rules="[requiredRule, positiveNumberRule]"
           />
@@ -187,10 +187,10 @@
             :density="vm.layout.vuetifyDensity"
             :rules="[requiredSelectRule]"
           />
-          <v-text-field
-            v-model.number="bomLineForm.quantity"
+          <v-number-input
+            v-model="bomLineForm.quantity"
+            :precision="4"
             label="Quantity"
-            type="number"
             :density="vm.layout.vuetifyDensity"
             :rules="[requiredRule, positiveNumberRule]"
           />
