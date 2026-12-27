@@ -63,7 +63,7 @@ static void ConfigureServices(WebApplicationBuilder builder)
     services.AddWarehouseMessageBus(configuration, bus =>
     {
         bus.AddConsumer<GoodsReceiptCompletedEventConsumer>();
-        bus.AddConsumer<ProductionOutputEventConsumer>();
+        bus.AddConsumer<ProductionOutputInspectionConsumer>();
     });
     services.AddSequenceGenerator<QualityDbContext>();
     services.AddWarehouseTracing(configuration, "warehouse-quality-api");

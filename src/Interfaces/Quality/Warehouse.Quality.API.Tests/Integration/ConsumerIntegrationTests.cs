@@ -204,7 +204,7 @@ public sealed class ConsumerIntegrationTests : QualityApiTestBase
     }
 
     [Test]
-    public async Task ProductionOutputEventConsumer_HappyPath_CreatesInspectionOrderAndStartsIt()
+    public async Task ProductionOutputInspectionConsumer_HappyPath_CreatesInspectionOrderAndStartsIt()
     {
         // Arrange — Covers SDD-QUAL-001 §2.2.4 + CHG-FEAT-010 B23.
         InventoryMock
@@ -224,7 +224,7 @@ public sealed class ConsumerIntegrationTests : QualityApiTestBase
     }
 
     [Test]
-    public async Task ProductionOutputEventConsumer_DuplicateSourceEventId_NoDuplicateOrder()
+    public async Task ProductionOutputInspectionConsumer_DuplicateSourceEventId_NoDuplicateOrder()
     {
         // Arrange — Covers SDD-QUAL-001 §2.2.5 + CHG-FEAT-010 B23.
         InventoryMock
@@ -246,7 +246,7 @@ public sealed class ConsumerIntegrationTests : QualityApiTestBase
     }
 
     [Test]
-    public async Task ProductionOutputEventConsumer_PropagatesCorrelationIdToCreatedEvent()
+    public async Task ProductionOutputInspectionConsumer_PropagatesCorrelationIdToCreatedEvent()
     {
         // Arrange — Covers CHG-ENH-008 + CHG-FEAT-010 B23.
         InventoryMock
@@ -342,7 +342,7 @@ public sealed class ConsumerIntegrationTests : QualityApiTestBase
 
     [Test]
     [Category("CHG-FEAT-010")]
-    public async Task ProductionOutputEventConsumer_ProductWithoutRequirements_DoesNotCreateOrder()
+    public async Task ProductionOutputInspectionConsumer_ProductWithoutRequirements_DoesNotCreateOrder()
     {
         // Arrange — Covers CHG-FEAT-010 B26 (RequiresInspection=true, zero reqs -> no order).
         InventoryMock

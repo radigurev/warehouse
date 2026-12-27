@@ -18,23 +18,23 @@ namespace Warehouse.Quality.API.Consumers;
 /// <c>RequiresInspection = true</c>. Idempotent via <c>SourceEventId</c>.
 /// <para>Specification: SDD-QUAL-001 §2.2.4, §2.2.5.</para>
 /// </summary>
-public sealed class ProductionOutputEventConsumer : IConsumer<ProductionOutputEvent>
+public sealed class ProductionOutputInspectionConsumer : IConsumer<ProductionOutputEvent>
 {
     private readonly IInspectionOrderService _orderService;
     private readonly IInventoryClient _inventoryClient;
     private readonly QualityDbContext _db;
     private readonly IConfiguration _configuration;
-    private readonly ILogger<ProductionOutputEventConsumer> _logger;
+    private readonly ILogger<ProductionOutputInspectionConsumer> _logger;
 
     /// <summary>
     /// Initializes a new instance with the specified dependencies.
     /// </summary>
-    public ProductionOutputEventConsumer(
+    public ProductionOutputInspectionConsumer(
         IInspectionOrderService orderService,
         IInventoryClient inventoryClient,
         QualityDbContext db,
         IConfiguration configuration,
-        ILogger<ProductionOutputEventConsumer> logger)
+        ILogger<ProductionOutputInspectionConsumer> logger)
     {
         _orderService = orderService;
         _inventoryClient = inventoryClient;
@@ -94,7 +94,7 @@ public sealed class ProductionOutputEventConsumer : IConsumer<ProductionOutputEv
         {
             _logger.LogError("Failed to auto-create inspection order for ProductionOutput {OutputId}: {ErrorCode} {ErrorMessage}",
                 evt.ProductionOutputId, result.ErrorCode, result.ErrorMessage);
-            throw new InvalidOperationException($"ProductionOutputEventConsumer failed: {result.ErrorCode} - {result.ErrorMessage}");
+            throw new InvalidOperationException($"ProductionOutputInspectionConsumer failed: {result.ErrorCode} - {result.ErrorMessage}");
         }
 
         _logger.LogInformation("Auto-created inspection order {InspectionOrderNumber} for ProductionOutput {OutputId}",

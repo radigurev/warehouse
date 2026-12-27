@@ -1,7 +1,7 @@
 # SDD-INFRA-001 — Shared Infrastructure Library
 
 > Status: Implemented
-> Last updated: 2026-04-07
+> Last updated: 2026-12-27
 > Owner: TBD
 > Category: Infrastructure
 
@@ -315,6 +315,8 @@ Health check endpoints (registered in `UseWarehousePipeline`):
 - Call `cfg.ConfigureEndpoints(context)` for automatic consumer endpoint registration.
 - If `configureConsumers` is provided, invoke it to register consumer types.
 
+**Consumer naming:** Consumer class names MUST be unique across all services on the broker. `ConfigureEndpoints` names each queue after the consumer class, so two services that share a class name share one queue, and each message reaches only one of them.
+
 **Event publishing pattern** (enforced by consuming services):
 
 - Inject `IPublishEndpoint` into services that publish domain events.
@@ -507,6 +509,10 @@ All error responses produced by `BaseApiController` and `GlobalExceptionHandlerM
   - Documents all existing `Warehouse.Infrastructure` components as implemented
   - Covers middleware pipeline, correlation ID, global exception handler, permission authorization, base controller, base entity service, primary flag helper, health checks, Redis cache, MassTransit messaging, Polly resilience, feature flags, JWT authentication, API versioning, Swagger, and OpenTelemetry tracing
   - Status: Active (reflects already-implemented behavior)
+
+- **v2 -- Unique consumer class names (2026-12-27)** (non-breaking)
+  - Added the consumer naming rule to §2.11
+  - Reason: Inventory and Quality both had a `ProductionOutputEventConsumer`, so they shared one queue and each production output reached either stock or inspection, never both. Quality's class is now `ProductionOutputInspectionConsumer`, on its own queue `ProductionOutputInspection`; Inventory keeps its class and queue
 
 ---
 

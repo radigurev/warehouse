@@ -1,7 +1,7 @@
 # SDD-QUAL-001 — Quality Operations
 
 > Status: Implemented
-> Last updated: 2026-05-23
+> Last updated: 2026-12-27
 > Owner: TBD
 > Category: Core
 > Source of truth: Authoritative (this spec defines target behavior; the implementator MUST match it)
@@ -26,7 +26,7 @@ This spec defines the Quality Operations domain for the Warehouse system. It cov
 - **Quality Holds** — `QualityHold` entity placing a hold on a `(ProductId, BatchId, WarehouseId?, LocationId?)` tuple to block picking / shipping. Hold publish/release are emitted as `QualityHoldPlacedEvent` / `QualityHoldReleasedEvent`. **Consumer-side blocking** (Inventory / Fulfillment reacting to the events to actually reject picks or deduct from `available`) is OUT of scope for v1 — see "Out of scope" below.
 - **Quality Events** — `QualityEvent` immutable audit log persisted to `quality.QualityEvents` and republished as `QualityEventOccurredEvent` for the EventLog service (mirrors `ProductionEventOccurredEvent` and `PurchaseEventOccurredEvent` per `SDD-EVTLOG-001`).
 - **Goods-receipt inspection trigger** — `GoodsReceiptCompletedEventConsumer` MUST create a "receiving" `InspectionOrder` automatically when any line on the completed receipt references a `Product` with `RequiresInspection = true` (see Open Question OQ-2 — v1 ships the consumer; product-side `RequiresInspection` is a Phase 2 reflective update to `SDD-INV-001`).
-- **Production output inspection trigger** — `ProductionOutputEventConsumer` MUST create an "in-process / final" `InspectionOrder` automatically when the produced product carries `RequiresInspection = true`.
+- **Production output inspection trigger** — `ProductionOutputInspectionConsumer` MUST create an "in-process / final" `InspectionOrder` automatically when the produced product carries `RequiresInspection = true`.
 - **Document number generation** via `ISequenceGenerator` with two new sequence keys: `QI` (Quality Inspection) and `QT` (Quality Test code, only when auto-generated — see V1). Added reflectively to `SDD-INFRA-003` in Phase 2.
 - **Cross-cutting compliance** — correlation-ID propagation on every published event (CHG-ENH-006), ProblemDetails error responses with codes from a new `QualityErrorCodes.cs` constants file (CHG-ENH-005), JWT/RBAC authorization with permission constants `quality-tests:{read,create,update,delete}`, `quality-inspections:{read,create,update}`, `quality-holds:{read,create,release}`, `quality-events:read`, NLog structured logging, liveness/readiness health checks, Polly resilience on outbound HttpClients.
 - **Optional typed-HttpClient outbound** — `IInventoryClient` extension for `GetBatchByIdAsync` to validate batch references at inspection-order creation time (Phase 2 may opt for "validate the tuple only at hold time" instead — flagged as Open Question OQ-1).
@@ -172,7 +172,7 @@ The acceptance criteria are stored as a single discriminated JSON column on `Qua
   4. If the union of matched requirements across **all** inspectable receipt lines is empty, the consumer MUST log Information `"No active quality-test requirements for any inspectable line on GoodsReceipt {GoodsReceiptNumber}; skipping inspection order."` and exit without creating an `InspectionOrder`. (CHG-FEAT-010 B27.)
   5. Otherwise create **one** `InspectionOrder` with `TriggerSource = GoodsReceipt`, `SourceReferenceType = GoodsReceipt`, `SourceReferenceId = GoodsReceiptId`, `SourceEventId = "GoodsReceipt:{GoodsReceiptId}"` (used for idempotency — see §2.2.5), `WarehouseId` from the receipt, and the matched inspection lines.
   6. The consumer MUST automatically start the order (transition to `InProgress`) on the same database transaction if a configurable flag `Quality:AutoStartConsumerOrders` (default: `true`) is set.
-- A `ProductionOutputEventConsumer` MUST consume `ProductionOutputEvent` (existing event, `SDD-PROD-001` §2.7.2). On each consumed event the consumer MUST:
+- A `ProductionOutputInspectionConsumer` MUST consume `ProductionOutputEvent` (existing event, `SDD-PROD-001` §2.7.2). On each consumed event the consumer MUST:
   1. Resolve the `Product` via `IInventoryClient` and check `RequiresInspection`.
   2. If false, exit silently.
   3. Query `ProductQualityTestRequirements` joined to `QualityTests` with the predicate `pqtr.ProductId == evt.ProductId AND pqtr.IsActive == true AND (pqtr.RequiredOn == ProductionOutput OR pqtr.RequiredOn == Both) AND qt.Status == Active`.
@@ -525,7 +525,7 @@ ProblemDetails envelope:
   - Immutable test executions with auto-evaluation against acceptance criteria.
   - Quality holds (publish-only — Inventory / Fulfillment consumer side deferred to follow-up CHG).
   - Immutable `QualityEvents` audit log with `QualityEventOccurredEvent` publishing to EventLog.
-  - MassTransit consumers: `GoodsReceiptCompletedEventConsumer` (Purchasing) and `ProductionOutputEventConsumer` (Production), both enforcing idempotency via `SourceEventId` and a unique filtered index — same pattern as `CHG-FEAT-008`.
+  - MassTransit consumers: `GoodsReceiptCompletedEventConsumer` (Purchasing) and `ProductionOutputInspectionConsumer` (Production), both enforcing idempotency via `SourceEventId` and a unique filtered index — same pattern as `CHG-FEAT-008`.
   - New `QI` sequence key in `SDD-INFRA-003` (`QI-{YYYYMMDD}-{NNNN}`, daily reset, 4-digit padding) and optional `QT` sequence key for auto-generated test codes (`QT-{NNNNNN}`, never reset, 6-digit padding).
   - New `src/Warehouse.Common/ErrorCodes/QualityErrorCodes.cs` constants file with all `QUAL_*` and shared cross-service codes used here.
   - New event contracts in `src/Warehouse.ServiceModel/Events/`: `QualityInspectionCreatedEvent`, `QualityInspectionCompletedEvent`, `QualityInspectionFailedEvent`, `QualityHoldPlacedEvent`, `QualityHoldReleasedEvent`, `QualityEventOccurredEvent`.
@@ -660,10 +660,10 @@ Every MUST and SHOULD rule above maps to at least one test below. Tests MUST ref
 - `GoodsReceiptCompletedEventConsumer_AutoStartFlagTrue_TransitionsCreatedOrderToInProgress` [Unit]
 - `GoodsReceiptCompletedEventConsumer_AutoStartFlagFalse_LeavesOrderAsDraft` [Unit]
 - `GoodsReceiptCompletedEventConsumer_PropagatesInboundCorrelationId` [Unit]
-- `ProductionOutputEventConsumer_ProductWithoutInspectionFlag_ExitsSilently` [Unit]
-- `ProductionOutputEventConsumer_ProductWithInspectionFlag_CreatesOrderWithProductionOutputTrigger` [Unit]
-- `ProductionOutputEventConsumer_DuplicateSourceEventId_TreatedAsSuccess_NoDuplicateOrder` [Unit]
-- `ProductionOutputEventConsumer_PropagatesInboundCorrelationId` [Unit]
+- `ProductionOutputInspectionConsumer_ProductWithoutInspectionFlag_ExitsSilently` [Unit]
+- `ProductionOutputInspectionConsumer_ProductWithInspectionFlag_CreatesOrderWithProductionOutputTrigger` [Unit]
+- `ProductionOutputInspectionConsumer_DuplicateSourceEventId_TreatedAsSuccess_NoDuplicateOrder` [Unit]
+- `ProductionOutputInspectionConsumer_PropagatesInboundCorrelationId` [Unit]
 
 ### 6.7 Unit Tests — FluentValidation request validators
 
@@ -766,9 +766,9 @@ Every MUST and SHOULD rule above maps to at least one test below. Tests MUST ref
 - `GoodsReceiptCompletedEventConsumer_NoInspectableProducts_NoOrderCreated` [Integration]
 - `GoodsReceiptCompletedEventConsumer_DuplicateSourceEventId_NoDuplicateOrder` [Integration]
 - `GoodsReceiptCompletedEventConsumer_PropagatesCorrelationIdToCreatedEvent` [Integration]
-- `ProductionOutputEventConsumer_HappyPath_CreatesInspectionOrderAndStartsIt` [Integration]
-- `ProductionOutputEventConsumer_DuplicateSourceEventId_NoDuplicateOrder` [Integration]
-- `ProductionOutputEventConsumer_PropagatesCorrelationIdToCreatedEvent` [Integration]
+- `ProductionOutputInspectionConsumer_HappyPath_CreatesInspectionOrderAndStartsIt` [Integration]
+- `ProductionOutputInspectionConsumer_DuplicateSourceEventId_NoDuplicateOrder` [Integration]
+- `ProductionOutputInspectionConsumer_PropagatesCorrelationIdToCreatedEvent` [Integration]
 
 ### 6.14 Integration Tests — Migration / Schema
 
@@ -853,7 +853,7 @@ The composition root MUST register:
 - AutoMapper profile `QualityMappingProfile` in `src/Warehouse.Mapping/Profiles/Quality/`.
 - FluentValidation registration via assembly scan.
 - Typed HttpClient `IInventoryClient` via `AddWarehouseHttpClient` with `forwardBearerToken: true` per `SDD-INFRA-001` §2.12 and `CHG-ENH-007`.
-- MassTransit with two consumers (`GoodsReceiptCompletedEventConsumer`, `ProductionOutputEventConsumer`) and the standard publish endpoint.
+- MassTransit with two consumers (`GoodsReceiptCompletedEventConsumer`, `ProductionOutputInspectionConsumer`) and the standard publish endpoint.
 - Health checks: `AddDbContextCheck<QualityDbContext>()` and `AddRabbitMQ(...)` for readiness; liveness has no checks.
 - `UseWarehousePipeline(...)` for correlation-ID middleware, ProblemDetails, JWT auth.
 

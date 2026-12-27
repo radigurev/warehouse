@@ -1,6 +1,6 @@
 # Cross-Reference Map
 
-> Last updated: 2026-05-26
+> Last updated: 2026-12-27
 >
 > Note: Phase 3 (Production + Quality) complete and all SDD-QUAL-001 open questions resolved via CHG-FEAT-008/009/010 + CHG-ENH-007/008. Finance is an external separate project (see `docs/MICROSERVICES-PLAN.md` §Phase 4 §10).
 
@@ -782,7 +782,7 @@ This document provides a bidirectional mapping between SDD specifications and so
 | `src/Interfaces/Quality/Warehouse.Quality.API/Controllers/QualityHoldsController.cs` | Controller (NEW) | Place / Release / Search |
 | `src/Interfaces/Quality/Warehouse.Quality.API/Controllers/QualityEventsController.cs` | Controller (NEW) | Read-only audit search |
 | `src/Interfaces/Quality/Warehouse.Quality.API/Consumers/GoodsReceiptCompletedEventConsumer.cs` | Consumer (NEW) | Auto-creates inspection orders from Purchasing goods receipts |
-| `src/Interfaces/Quality/Warehouse.Quality.API/Consumers/ProductionOutputEventConsumer.cs` | Consumer (NEW) | Auto-creates inspection orders from Production outputs |
+| `src/Interfaces/Quality/Warehouse.Quality.API/Consumers/ProductionOutputInspectionConsumer.cs` | Consumer (NEW) | Auto-creates inspection orders from Production outputs |
 | `src/Interfaces/Quality/Warehouse.Quality.API/Evaluation/AcceptanceCriteriaEvaluator.cs` | Helper (NEW) | Validates / evaluates Numeric / Boolean / Visual acceptance-criteria JSON |
 | `src/Interfaces/Quality/Warehouse.Quality.API.Tests/` | Test project (NEW, empty scaffold) | NUnit + Moq + FluentAssertions + AspNetCore.Mvc.Testing + EFCore.InMemory; Phase 3 fills with tests |
 | `src/Warehouse.Common/ErrorCodes/QualityErrorCodes.cs` | Constants (NEW) | All `QUAL_*` and shared error codes referenced by Quality services and validators |
@@ -862,7 +862,7 @@ This document provides a bidirectional mapping between SDD specifications and so
 | `src/Interfaces/Quality/Warehouse.Quality.API/Constants/QualityEventTypes.cs` | Constants (MODIFIED) | New: `RequirementLinked = "ProductQualityTestRequirementLinked"`, `RequirementUnlinked = "ProductQualityTestRequirementUnlinked"` |
 | `src/Interfaces/Quality/Warehouse.Quality.API/Constants/QualityEntityTypes.cs` | Constants (MODIFIED) | New: `ProductQualityTestRequirement = "ProductQualityTestRequirement"` |
 | `src/Interfaces/Quality/Warehouse.Quality.API/Consumers/GoodsReceiptCompletedEventConsumer.cs` | Consumer (MODIFIED) | `BuildInitialLinesAsync` replaces the unfiltered `QualityTests WHERE Status=Active` query with a join against `ProductQualityTestRequirements`; removes `// TODO(OQ-3)` comment; short-circuits when zero requirements match across all inspectable lines (no InspectionOrder created) |
-| `src/Interfaces/Quality/Warehouse.Quality.API/Consumers/ProductionOutputEventConsumer.cs` | Consumer (MODIFIED) | Same predicate change as above for `ProductionOutput` scope; short-circuits when zero requirements match for the produced product (no InspectionOrder created); removes `// TODO(OQ-3)` comment |
+| `src/Interfaces/Quality/Warehouse.Quality.API/Consumers/ProductionOutputInspectionConsumer.cs` | Consumer (MODIFIED) | Same predicate change as above for `ProductionOutput` scope; short-circuits when zero requirements match for the produced product (no InspectionOrder created); removes `// TODO(OQ-3)` comment |
 | `src/Warehouse.ServiceModel/DTOs/Quality/ProductQualityTestRequirementDto.cs` | DTO (NEW) | Response shape: `{ id, productId, qualityTestId, qualityTestCode, qualityTestName, qualityTestStatus, requiredOn, isActive, createdAtUtc, deactivatedAtUtc }` |
 | `src/Warehouse.ServiceModel/Requests/Quality/LinkProductQualityTestRequest.cs` | Request (NEW) | `{ qualityTestId: int, requiredOn: "GoodsReceipt" \| "ProductionOutput" \| "Both" }` |
 | `src/Warehouse.ServiceModel/Requests/Quality/BulkLinkProductQualityTestsRequest.cs` | Request (NEW) | `{ productIds: int[], qualityTestIds: int[], requiredOn: ... }` for the admin bulk endpoint |

@@ -19,18 +19,18 @@ using Warehouse.ServiceModel.Requests.Quality;
 namespace Warehouse.Quality.API.Tests.Unit.Consumers;
 
 /// <summary>
-/// Unit tests for <see cref="ProductionOutputEventConsumer"/>. Covers SDD-QUAL-001 §2.2.4 and §2.2.5.
+/// Unit tests for <see cref="ProductionOutputInspectionConsumer"/>. Covers SDD-QUAL-001 §2.2.4 and §2.2.5.
 /// </summary>
 [TestFixture]
 [Category("SDD-QUAL-001")]
-public sealed class ProductionOutputEventConsumerTests
+public sealed class ProductionOutputInspectionConsumerTests
 {
     private Mock<IInspectionOrderService> _mockOrderService = null!;
     private Mock<IInventoryClient> _mockInventoryClient = null!;
     private Mock<IConfiguration> _mockConfiguration = null!;
-    private Mock<ILogger<ProductionOutputEventConsumer>> _mockLogger = null!;
+    private Mock<ILogger<ProductionOutputInspectionConsumer>> _mockLogger = null!;
     private QualityDbContext _db = null!;
-    private ProductionOutputEventConsumer _sut = null!;
+    private ProductionOutputInspectionConsumer _sut = null!;
 
     [SetUp]
     public void SetUp()
@@ -38,7 +38,7 @@ public sealed class ProductionOutputEventConsumerTests
         _mockOrderService = new Mock<IInspectionOrderService>();
         _mockInventoryClient = new Mock<IInventoryClient>(MockBehavior.Loose);
         _mockConfiguration = new Mock<IConfiguration>();
-        _mockLogger = new Mock<ILogger<ProductionOutputEventConsumer>>();
+        _mockLogger = new Mock<ILogger<ProductionOutputInspectionConsumer>>();
 
         DbContextOptions<QualityDbContext> options = new DbContextOptionsBuilder<QualityDbContext>()
             .UseInMemoryDatabase($"ProductionOutputConsumerTest_{Guid.NewGuid()}")
@@ -70,7 +70,7 @@ public sealed class ProductionOutputEventConsumerTests
                 Lines = Array.Empty<InspectionLineDto>()
             }));
 
-        _sut = new ProductionOutputEventConsumer(
+        _sut = new ProductionOutputInspectionConsumer(
             _mockOrderService.Object,
             _mockInventoryClient.Object,
             _db,
@@ -159,7 +159,7 @@ public sealed class ProductionOutputEventConsumerTests
     }
 
     [Test]
-    public async Task ProductionOutputEventConsumer_ProductWithoutInspectionFlag_ExitsSilently()
+    public async Task ProductionOutputInspectionConsumer_ProductWithoutInspectionFlag_ExitsSilently()
     {
         // Arrange — Covers SDD-QUAL-001 §2.2.4 (no inspection -> no order).
         ConfigureProductInspection(100, requiresInspection: false);
@@ -176,7 +176,7 @@ public sealed class ProductionOutputEventConsumerTests
     }
 
     [Test]
-    public async Task ProductionOutputEventConsumer_ProductWithInspectionFlag_CreatesOrderWithProductionOutputTrigger()
+    public async Task ProductionOutputInspectionConsumer_ProductWithInspectionFlag_CreatesOrderWithProductionOutputTrigger()
     {
         // Arrange — Covers SDD-QUAL-001 §2.2.4 (inspection -> order with ProductionOutput trigger).
         // Per CHG-FEAT-010 B23 a per-product requirement row is needed.
@@ -210,7 +210,7 @@ public sealed class ProductionOutputEventConsumerTests
     }
 
     [Test]
-    public async Task ProductionOutputEventConsumer_DuplicateSourceEventId_TreatedAsSuccess_NoDuplicateOrder()
+    public async Task ProductionOutputInspectionConsumer_DuplicateSourceEventId_TreatedAsSuccess_NoDuplicateOrder()
     {
         // Arrange — Covers SDD-QUAL-001 §2.2.5 (idempotency).
         // Per CHG-FEAT-010 B23 a per-product requirement row is needed.
@@ -232,7 +232,7 @@ public sealed class ProductionOutputEventConsumerTests
 
     [Test]
     [Category("CHG-FEAT-010")]
-    public async Task ProductionOutputEventConsumer_BuildInitialLines_NoRequirementsForProduct_OrderNotCreated()
+    public async Task ProductionOutputInspectionConsumer_BuildInitialLines_NoRequirementsForProduct_OrderNotCreated()
     {
         // Arrange — Covers CHG-FEAT-010 B26 (no requirements -> no InspectionOrder).
         ConfigureProductInspection(100, requiresInspection: true);
@@ -250,7 +250,7 @@ public sealed class ProductionOutputEventConsumerTests
 
     [Test]
     [Category("CHG-FEAT-010")]
-    public async Task ProductionOutputEventConsumer_BuildInitialLines_MatchedRequirements_OrderCreated()
+    public async Task ProductionOutputInspectionConsumer_BuildInitialLines_MatchedRequirements_OrderCreated()
     {
         // Arrange — Covers CHG-FEAT-010 B23 / B24 (3 matched requirements -> 3 lines).
         ConfigureProductInspection(100, requiresInspection: true);
@@ -300,7 +300,7 @@ public sealed class ProductionOutputEventConsumerTests
 
     [Test]
     [Category("CHG-FEAT-010")]
-    public async Task ProductionOutputEventConsumer_BuildInitialLines_BothScopeMatches_ProductionOutputTrigger()
+    public async Task ProductionOutputInspectionConsumer_BuildInitialLines_BothScopeMatches_ProductionOutputTrigger()
     {
         // Arrange — Covers CHG-FEAT-010 B23 (RequiredOn = Both matches ProductionOutput trigger).
         ConfigureProductInspection(100, requiresInspection: true);
@@ -331,7 +331,7 @@ public sealed class ProductionOutputEventConsumerTests
 
     [Test]
     [Category("CHG-FEAT-010")]
-    public async Task ProductionOutputEventConsumer_BuildInitialLines_GoodsReceiptScopeExcluded()
+    public async Task ProductionOutputInspectionConsumer_BuildInitialLines_GoodsReceiptScopeExcluded()
     {
         // Arrange — Covers CHG-FEAT-010 B23 (GoodsReceipt scope excluded from ProductionOutput consumer).
         ConfigureProductInspection(100, requiresInspection: true);
@@ -349,7 +349,7 @@ public sealed class ProductionOutputEventConsumerTests
     }
 
     [Test]
-    public async Task ProductionOutputEventConsumer_PropagatesInboundCorrelationId()
+    public async Task ProductionOutputInspectionConsumer_PropagatesInboundCorrelationId()
     {
         // Arrange — Covers CHG-ENH-008 (inbound correlation propagation).
         ConfigureProductInspection(100, requiresInspection: true);
@@ -360,5 +360,16 @@ public sealed class ProductionOutputEventConsumerTests
 
         // Assert
         evt.CorrelationId.Should().Be("corr-abc-456");
+    }
+
+    [Test]
+    [Category("SDD-INFRA-001")]
+    public void ProductionOutputInspectionConsumer_EndpointName_IsNotSharedWithInventory()
+    {
+        // Act
+        string endpointName = DefaultEndpointNameFormatter.Instance.Consumer<ProductionOutputInspectionConsumer>();
+
+        // Assert — Covers SDD-INFRA-001 §2.11 (consumer class names are unique across services).
+        endpointName.Should().Be("ProductionOutputInspection");
     }
 }
