@@ -155,8 +155,11 @@ The SPA MUST support two layout modes, toggled via a button in the application b
 
 - Every number field of the SPA MUST be a Vuetify `v-number-input` bound with `v-model`. `v-model.number` and `type="number"` MUST NOT be used.
 - A number field MUST NOT rewrite the typed number while the user types: `1.05`, `10.05` and `10.00` MUST NOT turn into `15`, `105` or `100`.
-- A decimal field MUST set `precision` to the number of decimal places of the stored value. An integer field keeps the default `0`.
-- Both the point (`.`) and the comma (`,`) MUST be accepted as decimal separator, in both languages, typed or pasted. A comma is shown and stored as a point. In a pasted text that holds both, the commas are dropped.
+- A decimal field MUST set `precision` to the number of decimal places of the stored value.
+- A whole-number field MUST NOT set `precision` and MUST have a form rule that refuses decimals. The app default `precision: null` keeps a typed `1.5` visible, and the rule shows "Value must be a whole number."
+- Both the point (`.`) and the comma (`,`) MUST be accepted as decimal separator, in both languages, typed or pasted. A comma is shown and stored as a point.
+- Thousands separators in a pasted number MUST be dropped. The last separator is the decimal one (`1.234,56` gives `1234.56`), unless the same character also stands before it: then all separators group thousands (`1,234,567` gives `1234567`). A single separator is always the decimal one (`1,234` gives `1.234`).
+- Thousands separators typed by hand are not supported: the first separator is read as the decimal one.
 - A number field MUST NOT set `min` or `max`, because the component would replace the typed value on leaving the field. Limits are enforced by form rules, submit checks and the API.
 
 ---
@@ -271,7 +274,7 @@ All error handling maps to the ProblemDetails responses defined in `SDD-AUTH-001
   - Vuetify-based Material Design UI
   - Layout density toggle (compact / comfortable)
   - Internationalization: English and Bulgarian
-- **v1.1 — Number fields keep the typed value (2026-12-27)**: §2.11. All number fields use `v-number-input`, because `v-model.number` rewrote the text while typing. A decimal comma is read as a point.
+- **v1.1 — Number fields keep the typed value (2026-12-27)**: §2.11. All number fields use `v-number-input`, because `v-model.number` rewrote the text while typing. A decimal comma is read as a point, pasted thousands separators are dropped, and whole-number fields refuse decimals with an error.
 
 ---
 
@@ -348,6 +351,8 @@ All error handling maps to the ProblemDetails responses defined in `SDD-AUTH-001
 ### Manual Tests — Number Fields
 - [Manual] Typing `1.05`, `10.05` and `10.00` into a decimal field keeps the typed number, before and after leaving the field
 - [Manual] Typing or pasting `1,05` into a decimal field gives `1.05`
+- [Manual] Pasting `1,234,567`, `1.234,56` and `1,234` into a decimal field gives `1234567`, `1234.56` and `1.234`
+- [Manual] Typing `1.5` into a whole-number field keeps `1.5`, shows "Value must be a whole number." and blocks saving
 
 ---
 

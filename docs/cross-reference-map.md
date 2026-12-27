@@ -25,7 +25,7 @@ This document provides a bidirectional mapping between SDD specifications and so
 
 | File | Type | Role |
 |---|---|---|
-| `frontend/src/main.ts` | Entry point | App bootstrap, plugin registration |
+| `frontend/src/app/main.ts` | Entry point | App bootstrap, plugin registration, number field defaults and separators (§2.11) |
 | `frontend/src/router/index.ts` | Router | Route definitions, auth guards |
 | `frontend/src/stores/auth.ts` | Store | JWT token and session state |
 | `frontend/src/api/client.ts` | HTTP client | Axios instance with interceptors |

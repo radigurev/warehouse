@@ -62,7 +62,7 @@
               :label="t('suppliers.form.paymentTermDays')"
               prepend-inner-icon="mdi-calendar-clock"
               :density="layout.vuetifyDensity"
-              :rules="[rules.paymentTermRange]"
+              :rules="[rules.paymentTermRange, rules.wholeNumber]"
               clearable
             />
           </v-col>
@@ -205,6 +205,7 @@ const rules = {
   codeLength: (v: string) => !v || v.length <= 50 || t('validation.codeLength'),
   taxIdLength: (v: string) => !v || v.length <= 50 || t('validation.taxIdLength'),
   paymentTermRange: (v: number | null) => v === null || v === undefined || (v >= 0 && v <= 365) || t('validation.paymentTermRange'),
+  wholeNumber: (v: number | null) => v === null || Number.isInteger(v) || t('validation.mustBeWholeNumber'),
   notesLength: (v: string) => !v || v.length <= 2000 || t('validation.notesLength'),
 };
 

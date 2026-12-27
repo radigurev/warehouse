@@ -125,6 +125,7 @@
               :label="t('quality.tests.form.decimalPlaces')"
               prepend-inner-icon="mdi-decimal"
               :density="layout.vuetifyDensity"
+              :rules="[rules.wholeNumber]"
               clearable
             />
           </v-col>
@@ -357,6 +358,7 @@ const rules = {
     !v || v.length <= 2000 || t('quality.tests.validation.descLength'),
   uomLength: (v: string) =>
     !v || v.length <= 20 || t('quality.tests.validation.uomLength'),
+  wholeNumber: (v: number | null) => v === null || Number.isInteger(v) || t('validation.mustBeWholeNumber'),
 };
 
 function parseAcceptanceCriteria(json: string | null | undefined): Record<string, unknown> {

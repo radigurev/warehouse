@@ -42,6 +42,7 @@ const vuetify = createVuetify({
       variant: 'outlined',
       controlVariant: 'hidden',
       minFractionDigits: 0,
+      precision: null,
     },
     VSelect: {
       variant: 'outlined',
@@ -64,14 +65,24 @@ const vuetify = createVuetify({
   },
 });
 
+/** Rewrites the separators of a typed or pasted number: one decimal point, no thousands separators (SDD-UI-001 §2.11). */
+function toPointDecimal(text: string): string {
+  if (text === ',') return '.';
+  const match = text.match(/^(.*)([.,])(\d.*)$/s);
+  if (!match) return text;
+  const [, whole, separator, fraction] = match;
+  const point = whole.includes(separator) ? '' : '.';
+  return whole.replace(/[.,]/g, '') + point + fraction;
+}
+
 function acceptDecimalComma(event: InputEvent): void {
   const input = event.target;
   if (!(input instanceof HTMLInputElement) || !input.closest('.v-number-input')) return;
-  const text = event.data ?? event.dataTransfer?.getData('text/plain');
-  if (!text?.includes(',') || text.includes('.')) return;
+  const text = event.data ?? event.dataTransfer?.getData('text/plain') ?? '';
+  const data = toPointDecimal(text);
+  if (data === text) return;
   event.preventDefault();
   event.stopImmediatePropagation();
-  const data = text.replace(/,/g, '.');
   const accepted = input.dispatchEvent(
     new InputEvent('beforeinput', { data, inputType: event.inputType, bubbles: true, cancelable: true }),
   );

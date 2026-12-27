@@ -53,6 +53,7 @@
                 :label="t('production.consumption.form.batchId')"
                 prepend-inner-icon="mdi-barcode"
                 :density="layout.vuetifyDensity"
+                :rules="[rules.wholeNumber]"
                 clearable
               />
             </v-col>
@@ -156,6 +157,7 @@ watch(visible, (v) => {
 const rules = {
   requiredSelect: (v: number | null) => v !== null || t('common.required'),
   positive: (v: number | null) => (v !== null && v !== undefined && v > 0) || t('validation.mustBePositive'),
+  wholeNumber: (v: number | null) => v === null || Number.isInteger(v) || t('validation.mustBeWholeNumber'),
 };
 
 async function handleSubmit(): Promise<void> {

@@ -60,7 +60,7 @@
                 :label="t('quality.inspections.form.sourceReferenceId')"
                 prepend-inner-icon="mdi-pound"
                 :density="layout.vuetifyDensity"
-                :rules="[rules.positive]"
+                :rules="[rules.positive, rules.wholeNumber]"
               />
             </v-col>
           </template>
@@ -264,6 +264,7 @@ const rules = {
     v !== null && v !== undefined || t('common.required'),
   positive: (v: number | null) =>
     (v !== null && v !== undefined && v > 0) || t('validation.mustBePositive'),
+  wholeNumber: (v: number | null) => v === null || Number.isInteger(v) || t('validation.mustBeWholeNumber'),
   notesLength: (v: string) => !v || v.length <= 2000 || t('validation.notesLength'),
 };
 

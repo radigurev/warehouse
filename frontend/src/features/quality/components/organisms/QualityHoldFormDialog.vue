@@ -98,6 +98,7 @@
               :label="t('quality.holds.form.inspectionOrderId')"
               prepend-inner-icon="mdi-link-variant"
               :density="layout.vuetifyDensity"
+              :rules="[rules.wholeNumber]"
               clearable
             />
           </v-col>
@@ -278,6 +279,7 @@ const rules = {
   reasonLength: (v: string) =>
     !v || v.length <= 200 || t('quality.holds.validation.reasonLength'),
   notesLength: (v: string) => !v || v.length <= 2000 || t('validation.notesLength'),
+  wholeNumber: (v: number | null) => v === null || Number.isInteger(v) || t('validation.mustBeWholeNumber'),
 };
 
 async function handleSubmit(): Promise<void> {

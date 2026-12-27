@@ -765,6 +765,7 @@ export default {
     reasonLength: 'Reason must be 1-500 characters.',
     mustBePositive: 'Value must be positive.',
     mustNotBeZero: 'Value must not be zero.',
+    mustBeWholeNumber: 'Value must be a whole number.',
     nameLength: 'Name must be 1-100 characters.',
   },
   errors: {

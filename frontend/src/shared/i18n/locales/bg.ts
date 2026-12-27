@@ -765,6 +765,7 @@ export default {
     reasonLength: 'Причината трябва да е 1-500 символа.',
     mustBePositive: 'Стойността трябва да е положителна.',
     mustNotBeZero: 'Стойността не може да е нула.',
+    mustBeWholeNumber: 'Стойността трябва да е цяло число.',
     nameLength: 'Името трябва да е 1-100 символа.',
   },
   errors: {

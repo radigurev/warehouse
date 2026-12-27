@@ -24,6 +24,7 @@
           :label="t('carriers.serviceLevel.estimatedDeliveryDays')"
           :density="layout.vuetifyDensity"
           prepend-inner-icon="mdi-calendar-clock"
+          :rules="[rules.wholeNumber]"
           clearable
         />
         <v-number-input
@@ -131,6 +132,7 @@ const rules = {
   codeFormat: (v: string) => !v || /^[a-zA-Z0-9-]*$/.test(v) || t('validation.codeFormat'),
   codeLength: (v: string) => !v || v.length <= 20 || t('validation.codeLength'),
   nameLength: (v: string) => !v || v.length <= 200 || t('validation.nameLength'),
+  wholeNumber: (v: number | null) => v === null || Number.isInteger(v) || t('validation.mustBeWholeNumber'),
 };
 
 async function handleSubmit(): Promise<void> {
