@@ -82,7 +82,7 @@
               <td>{{ line.pickedByUserId ?? '\u2014' }}</td>
               <td>{{ line.pickedAtUtc ? vm.formatDate(line.pickedAtUtc) : '\u2014' }}</td>
               <td>
-                <v-chip :color="line.status === 'Picked' ? 'green' : 'grey'" size="small" label>
+                <v-chip :color="line.status === 'Pending' ? 'grey' : 'green'" size="small" label>
                   {{ vm.t(`pickLists.lineStatus.${line.status}`) }}
                 </v-chip>
               </td>

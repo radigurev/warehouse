@@ -1446,6 +1446,7 @@ export default {
     lineStatus: {
       Pending: 'В очакване',
       Picked: 'Събран',
+      Completed: 'Събран',
     },
   },
   shipments: {
@@ -1603,6 +1604,7 @@ export default {
     addItem: 'Добави артикул',
     itemAdded: 'Артикулът е добавен към колета',
     removeItem: 'Премахни артикул',
+    removeItemMessage: 'Сигурни ли сте, че искате да премахнете този артикул от колета?',
     itemRemoved: 'Артикулът е премахнат от колета',
     columns: {
       parcelNumber: 'Номер на колет',

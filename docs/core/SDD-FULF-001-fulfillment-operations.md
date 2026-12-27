@@ -1,7 +1,7 @@
 # SDD-FULF-001 -- Fulfillment Operations
 
 > Status: Implemented
-> Last updated: 2026-04-19
+> Last updated: 2026-12-27
 > Owner: TBD
 > Category: Core
 
@@ -128,6 +128,7 @@ The SO status machine defines the following valid transitions:
 | `Confirmed` | `Picking` | Automatic when pick list is generated | At least one pick list exists for this SO |
 | `Confirmed` | `Cancelled` | Manual cancel action | No pick lists generated for this SO |
 | `Picking` | `Packed` | Automatic when all lines are fully packed | Every line's packed quantity >= ordered quantity |
+| `Packed` | `Picking` | Automatic when packed content is removed | At least one line's packed quantity < ordered quantity (§2.3.5) |
 | `Packed` | `Shipped` | Automatic when shipment is dispatched | Shipment created and dispatched |
 | `Shipped` | `Completed` | Manual complete action | Administrative close after delivery confirmation |
 
@@ -136,7 +137,7 @@ The SO status machine defines the following valid transitions:
 - The system MUST record `ConfirmedAtUtc` and `ConfirmedByUserId` when transitioning to `Confirmed`.
 - The system MUST record `ShippedAtUtc` when transitioning to `Shipped`.
 - The system MUST record `CompletedAtUtc` and `CompletedByUserId` when transitioning to `Completed`.
-- Transitions to `Picking`, `Packed`, and `Shipped` are automatic and MUST NOT be triggered directly by API calls. These transitions MUST occur as a side effect of pick list generation, packing completion, and dispatch respectively.
+- Transitions to `Picking`, `Packed`, and `Shipped` are automatic and MUST NOT be triggered directly by API calls. These transitions MUST occur as a side effect of pick list generation (or removal of packed content, §2.3.5), packing completion, and dispatch respectively.
 - Cancellation of an SO that has pick lists MUST return a 409 Conflict error with code `SO_HAS_PICK_LISTS`.
 
 **Edge cases:**
@@ -206,6 +207,7 @@ The SO status machine defines the following valid transitions:
 - The system MUST support adding items to a parcel by specifying: product ID, quantity, and the source pick list line ID.
 - The packed quantity for a product across all parcels for an SO MUST NOT exceed the total picked quantity for that product. Exceeding MUST return a 409 Conflict error with code `OVER_PACK`.
 - The system MUST validate that the pick list line has been confirmed (picked) before items can be packed from it.
+- Items can only be added or removed before the SO is dispatched. On a `Shipped` or `Completed` SO both MUST return a 409 Conflict error with code `PARCEL_NOT_EDITABLE`.
 
 #### 2.3.3 Update Parcel
 
@@ -221,6 +223,7 @@ The SO status machine defines the following valid transitions:
 #### 2.3.5 Packing Completion
 
 - When all SO lines are fully packed (total packed quantity >= ordered quantity per line across all parcels), the system MUST automatically transition the SO to `Packed` status.
+- The status MUST follow the packed content in both directions. After an item is added or removed, or a parcel is removed, an SO in `Picking` or `Packed` MUST be `Packed` exactly when every line is fully packed, and `Picking` otherwise. An SO whose goods were taken out of a parcel can therefore not be dispatched until it is fully packed again.
 - The system SHOULD allow over-packing tolerance of 0% by default (exact match required). This MAY be configurable in future versions.
 
 #### 2.3.6 List Parcels
@@ -1109,6 +1112,11 @@ All error responses MUST use ProblemDetails (RFC 7807) format:
   - Behaviourally required by §2.10 Product Price Catalog: the price resolver now reads the SO's billing currency directly from the header instead of performing a cross-context lookup on every line create/update.
   - EF Core migration performs an `ALTER TABLE` and backfills existing rows from `customers.CustomerAccounts` (primary account, lowest `Id` on ties). Migration fails loudly if any SO has no primary account.
 
+- **v1.3 -- Order status follows the packed content (2026-12-27)**
+  - §2.3.5 and §2.1.8: removing an item or a parcel returns a `Packed` SO to `Picking` when a line is no longer fully packed. Before, the SO stayed `Packed` and could be dispatched short.
+  - §2.3.2: adding or removing an item on a `Shipped` or `Completed` SO returns 409 `PARCEL_NOT_EDITABLE`, as updating or removing a parcel already did.
+  - No route or schema changes.
+
 ---
 
 ## 8. Test Plan
@@ -1189,6 +1197,9 @@ All error responses MUST use ProblemDetails (RFC 7807) format:
 - `RemoveParcelAsync_ValidRequest_RemovesParcelAndItems` [Unit]
 - `RemoveParcelAsync_ShippedSO_ReturnsConflictError` [Unit]
 - `PackingCompletion_AllLinesPacked_TransitionsSOToPacked` [Unit]
+- `RemoveItemAsync_PackedSO_ReturnsSOToPicking` [Unit]
+- `RemoveParcelAsync_PackedSO_StatusFollowsRemainingContent` [Unit]
+- `AddAndRemoveItemAsync_DispatchedSO_ReturnConflictError` [Unit]
 - `ListParcelsAsync_ExistingSO_ReturnsParcelsWithItems` [Unit]
 
 ### Unit Tests -- ShipmentServiceTests

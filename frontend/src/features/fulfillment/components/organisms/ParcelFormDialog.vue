@@ -10,6 +10,7 @@
           :min="0"
           step="any"
           prepend-inner-icon="mdi-weight"
+          :rules="[rules.positiveOrEmpty]"
           clearable
         />
         <v-row dense>
@@ -21,6 +22,7 @@
               type="number"
               :min="0"
               step="any"
+              :rules="[rules.positiveOrEmpty]"
               clearable
             />
           </v-col>
@@ -32,6 +34,7 @@
               type="number"
               :min="0"
               step="any"
+              :rules="[rules.positiveOrEmpty]"
               clearable
             />
           </v-col>
@@ -43,6 +46,7 @@
               type="number"
               :min="0"
               step="any"
+              :rules="[rules.positiveOrEmpty]"
               clearable
             />
           </v-col>
@@ -52,6 +56,7 @@
           :label="t('salesOrders.parcel.tracking')"
           :density="layout.vuetifyDensity"
           prepend-inner-icon="mdi-barcode"
+          maxlength="100"
           clearable
         />
         <v-textarea
@@ -60,6 +65,7 @@
           :density="layout.vuetifyDensity"
           rows="2"
           auto-grow
+          maxlength="2000"
         />
       </v-form>
     </v-card-text>
@@ -81,7 +87,7 @@ import { useLayoutStore } from '@shared/stores/layout';
 import { getApiErrorMessage } from '@shared/utils/getApiErrorMessage';
 import FormWrapper from '@shared/components/molecules/FormWrapper.vue';
 import { createParcel, updateParcel } from '@features/fulfillment/api/parcels';
-import type { ParcelDto } from '@features/fulfillment/types/fulfillment';
+import type { CreateParcelRequest, ParcelDto } from '@features/fulfillment/types/fulfillment';
 
 const { t } = useI18n();
 const notification = useNotificationStore();
@@ -96,6 +102,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   saved: [];
+  failed: [];
 }>();
 
 const isEdit = ref(false);
@@ -131,17 +138,21 @@ watch(visible, (val) => {
   }
 });
 
+const rules = {
+  positiveOrEmpty: (v: number | string | null) => v === null || v === '' || Number(v) > 0 || t('validation.mustBePositive'),
+};
+
 async function handleSubmit(): Promise<void> {
   const { valid } = await formRef.value.validate();
   if (!valid) return;
 
   loading.value = true;
   try {
-    const payload = {
-      weightKg: form.weightKg,
-      lengthCm: form.lengthCm,
-      widthCm: form.widthCm,
-      heightCm: form.heightCm,
+    const payload: CreateParcelRequest = {
+      weight: form.weightKg || null,
+      length: form.lengthCm || null,
+      width: form.widthCm || null,
+      height: form.heightCm || null,
       trackingNumber: form.trackingNumber || null,
       notes: form.notes || null,
     };
@@ -157,6 +168,7 @@ async function handleSubmit(): Promise<void> {
     emit('saved');
   } catch (err) {
     notification.error(getApiErrorMessage(err, t));
+    emit('failed');
   } finally {
     loading.value = false;
   }

@@ -7,7 +7,7 @@
       </template>
     </v-alert>
 
-    <v-progress-linear v-else-if="vm.loading" indeterminate color="primary" />
+    <v-progress-linear v-else-if="vm.loading && !vm.order" indeterminate color="primary" />
 
     <template v-else-if="vm.order">
       <!-- Header row (read-only: back, number/customer, status) -->
@@ -186,8 +186,8 @@
         </v-table>
       </v-card>
 
-      <!-- Packing & Shipment (collapsible, hidden when empty) -->
-      <v-card v-if="showPackingSection" :class="cardSpacing" :density="vm.layout.vuetifyDensity">
+      <!-- Packing & Shipment (collapsible, hidden until picking starts) -->
+      <v-card v-if="showPackingSection" :class="cardSpacing" :density="vm.layout.vuetifyDensity" :loading="vm.loading">
         <v-card-title class="so-section-title d-flex align-center cursor-pointer" @click="packingCollapsed = !packingCollapsed">
           <v-icon icon="mdi-package-variant-closed" size="small" class="mr-1" />
           {{ vm.t('salesOrders.detail.packingAndShipment') }}
@@ -252,32 +252,108 @@
               </v-row>
             </v-alert>
 
+            <div v-if="vm.canCreateParcel" class="d-flex justify-end" :class="cardPadding">
+              <v-btn size="small" color="primary" variant="tonal" prepend-icon="mdi-plus" @click="openParcelForm(null)">
+                {{ vm.t('parcels.create') }}
+              </v-btn>
+            </div>
+
             <v-card-text v-if="(vm.order.parcels ?? []).length === 0" :class="`${cardPadding} text-caption text-medium-emphasis`">
               {{ vm.t('salesOrders.detail.noParcels') }}
             </v-card-text>
             <v-table v-else :density="vm.layout.vuetifyDensity">
               <thead>
                 <tr>
-                  <th>{{ vm.t('salesOrders.tabs.parcels') }}</th>
-                  <th class="text-end">{{ vm.t('salesOrders.parcel.weight') }}</th>
-                  <th>{{ vm.t('salesOrders.parcel.tracking') }}</th>
-                  <th class="text-end">{{ vm.t('salesOrders.parcel.quantity') }}</th>
-                  <th>{{ vm.t('salesOrders.lines.product') }}</th>
+                  <th>{{ vm.t('parcels.columns.parcelNumber') }}</th>
+                  <th class="text-end">{{ vm.t('parcels.columns.weight') }}</th>
+                  <th>{{ vm.t('parcels.columns.dimensions') }}</th>
+                  <th>{{ vm.t('parcels.columns.trackingNumber') }}</th>
+                  <th class="text-end">{{ vm.t('parcels.columns.itemCount') }}</th>
+                  <th v-if="vm.canPack">{{ vm.t('common.actions') }}</th>
                 </tr>
               </thead>
               <tbody v-for="parcel in (vm.order.parcels ?? [])" :key="parcel.id">
-                <tr v-if="(parcel.items ?? []).length === 0">
-                  <td>{{ parcel.parcelNumber }}</td>
-                  <td class="text-end">{{ parcel.weightKg ? `${parcel.weightKg} kg` : '—' }}</td>
+                <tr class="cursor-pointer" @click="toggleParcel(parcel.id)">
+                  <td>
+                    <v-btn
+                      :icon="expandedParcels.has(parcel.id) ? 'mdi-chevron-up' : 'mdi-chevron-down'"
+                      variant="text"
+                      size="x-small"
+                      :title="vm.t('parcels.columns.itemCount')"
+                      :aria-label="vm.t('parcels.columns.itemCount')"
+                      :aria-expanded="expandedParcels.has(parcel.id)"
+                      @click.stop="toggleParcel(parcel.id)"
+                    />
+                    {{ parcel.parcelNumber }}
+                  </td>
+                  <td class="text-end">{{ parcel.weightKg ?? '—' }}</td>
+                  <td>{{ formatDimensions(parcel) }}</td>
                   <td>{{ parcel.trackingNumber ?? '—' }}</td>
-                  <td class="text-end text-medium-emphasis" colspan="2">{{ vm.t('salesOrders.parcel.noItems') }}</td>
+                  <td class="text-end">{{ parcel.items.length }}</td>
+                  <td v-if="vm.canPack">
+                    <v-btn
+                      icon="mdi-pencil"
+                      size="x-small"
+                      variant="text"
+                      color="primary"
+                      :title="vm.t('parcels.edit')"
+                      :aria-label="vm.t('parcels.edit')"
+                      @click.stop="openParcelForm(parcel)"
+                    />
+                    <v-btn
+                      icon="mdi-delete"
+                      size="x-small"
+                      variant="text"
+                      color="error"
+                      :title="vm.t('parcels.delete')"
+                      :aria-label="vm.t('parcels.delete')"
+                      @click.stop="askToRemove(parcel.id)"
+                    />
+                  </td>
                 </tr>
-                <tr v-for="(item, idx) in (parcel.items ?? [])" :key="item.id">
-                  <td v-if="idx === 0" :rowspan="(parcel.items ?? []).length">{{ parcel.parcelNumber }}</td>
-                  <td v-if="idx === 0" class="text-end" :rowspan="(parcel.items ?? []).length">{{ parcel.weightKg ? `${parcel.weightKg} kg` : '—' }}</td>
-                  <td v-if="idx === 0" :rowspan="(parcel.items ?? []).length">{{ parcel.trackingNumber ?? '—' }}</td>
-                  <td class="text-end">{{ item.quantity }}</td>
-                  <td>{{ item.productCode ? `${item.productCode} - ${item.productName}` : `#${item.productId}` }}</td>
+                <tr v-if="expandedParcels.has(parcel.id)">
+                  <td :colspan="vm.canPack ? 6 : 5" :class="cardPadding">
+                    <div v-if="parcel.items.length === 0" class="text-caption text-medium-emphasis">
+                      {{ vm.t('salesOrders.parcel.noItems') }}
+                    </div>
+                    <v-table v-else :density="vm.layout.vuetifyDensity">
+                      <thead>
+                        <tr>
+                          <th>{{ vm.t('salesOrders.lines.product') }}</th>
+                          <th class="text-end">{{ vm.t('salesOrders.parcel.quantity') }}</th>
+                          <th v-if="vm.canPack">{{ vm.t('common.actions') }}</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <tr v-for="item in parcel.items" :key="item.id">
+                          <td>{{ item.productCode ? `${item.productCode} - ${item.productName}` : `#${item.productId}` }}</td>
+                          <td class="text-end">{{ item.quantity }}</td>
+                          <td v-if="vm.canPack">
+                            <v-btn
+                              icon="mdi-delete"
+                              size="x-small"
+                              variant="text"
+                              color="error"
+                              :title="vm.t('parcels.removeItem')"
+                              :aria-label="vm.t('parcels.removeItem')"
+                              @click="askToRemove(parcel.id, item.id)"
+                            />
+                          </td>
+                        </tr>
+                      </tbody>
+                    </v-table>
+                    <v-btn
+                      v-if="vm.canPack"
+                      size="small"
+                      color="primary"
+                      variant="tonal"
+                      prepend-icon="mdi-plus"
+                      :class="vm.layout.isCompact ? 'mt-2' : 'mt-4'"
+                      @click="openParcelItem(parcel.id)"
+                    >
+                      {{ vm.t('parcels.addItem') }}
+                    </v-btn>
+                  </td>
                 </tr>
               </tbody>
             </v-table>
@@ -285,24 +361,107 @@
         </v-expand-transition>
       </v-card>
     </template>
+
+    <ParcelFormDialog
+      v-model="showParcelFormDialog"
+      :parcel="editingParcel"
+      :sales-order-id="vm.orderId"
+      @saved="vm.loadSalesOrder"
+      @failed="vm.loadSalesOrder"
+    />
+
+    <ParcelItemDialog
+      v-model="showParcelItemDialog"
+      :so-lines="vm.order?.lines ?? []"
+      :pick-lines="vm.confirmedPickLines"
+      :sales-order-id="vm.orderId"
+      :parcel-id="activeParcelId"
+      @saved="vm.loadSalesOrder"
+      @failed="vm.loadSalesOrder"
+    />
+
+    <ConfirmDialog
+      v-model="showRemovalDialog"
+      :title="vm.t(removalTarget?.itemId ? 'parcels.removeItem' : 'parcels.delete')"
+      :message="vm.t(removalTarget?.itemId ? 'parcels.removeItemMessage' : 'parcels.deleteMessage')"
+      :confirm-text="vm.t('common.delete')"
+      color="error"
+      icon="mdi-delete"
+      :loading="removing"
+      @confirm="handleRemove"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
 import { ref, reactive, computed } from 'vue';
 import { useSalesOrderDetailView } from '@features/fulfillment/composables/useSalesOrderDetailView';
+import ConfirmDialog from '@shared/components/molecules/ConfirmDialog.vue';
+import ParcelFormDialog from '@features/fulfillment/components/organisms/ParcelFormDialog.vue';
+import ParcelItemDialog from '@features/fulfillment/components/organisms/ParcelItemDialog.vue';
+import type { ParcelDto } from '@features/fulfillment/types/fulfillment';
 
 const vm = reactive(useSalesOrderDetailView());
 const packingCollapsed = ref(false);
+const expandedParcels = reactive(new Set<number>());
+
+const showParcelFormDialog = ref(false);
+const editingParcel = ref<ParcelDto | null>(null);
+
+const showParcelItemDialog = ref(false);
+const activeParcelId = ref<number>();
+
+const showRemovalDialog = ref(false);
+/** A whole parcel, or one of its items when itemId is set. */
+const removalTarget = ref<{ parcelId: number; itemId?: number }>();
+const removing = ref(false);
 
 const showPackingSection = computed((): boolean => {
   const order = vm.order;
   if (!order) return false;
-  return !!order.shipment || (order.parcels ?? []).length > 0;
+  return vm.canPack || !!order.shipment || (order.parcels ?? []).length > 0;
 });
 
 const cardSpacing = computed((): string => (vm.layout.isCompact ? 'mb-2' : 'mb-4'));
 const cardPadding = computed((): string => (vm.layout.isCompact ? 'pa-3' : 'pa-4'));
+
+function toggleParcel(parcelId: number): void {
+  if (!expandedParcels.delete(parcelId)) expandedParcels.add(parcelId);
+}
+
+function formatDimensions(parcel: ParcelDto): string {
+  const sides = [parcel.lengthCm, parcel.widthCm, parcel.heightCm];
+  if (sides.every((side) => side === null)) return '—';
+  return sides.map((side) => side ?? '—').join(' x ');
+}
+
+function openParcelForm(parcel: ParcelDto | null): void {
+  editingParcel.value = parcel;
+  showParcelFormDialog.value = true;
+}
+
+function openParcelItem(parcelId: number): void {
+  activeParcelId.value = parcelId;
+  showParcelItemDialog.value = true;
+}
+
+function askToRemove(parcelId: number, itemId?: number): void {
+  removalTarget.value = { parcelId, itemId };
+  showRemovalDialog.value = true;
+}
+
+async function handleRemove(): Promise<void> {
+  if (!removalTarget.value) return;
+  const { parcelId, itemId } = removalTarget.value;
+  removing.value = true;
+  try {
+    if (itemId) await vm.handleRemoveParcelItem(parcelId, itemId);
+    else await vm.handleDeleteParcel(parcelId);
+    showRemovalDialog.value = false;
+  } finally {
+    removing.value = false;
+  }
+}
 
 function soStatusColor(status: string): string {
   const map: Record<string, string> = {

@@ -31,7 +31,7 @@
           :min="0.01"
           step="any"
           prepend-inner-icon="mdi-counter"
-          :rules="[rules.positiveNumber]"
+          :rules="[rules.positiveNumber, rules.notOverPicked]"
         />
       </v-form>
     </v-card-text>
@@ -52,6 +52,7 @@ import { useNotificationStore } from '@shared/stores/notification';
 import { useLayoutStore } from '@shared/stores/layout';
 import { getApiErrorMessage } from '@shared/utils/getApiErrorMessage';
 import FormWrapper from '@shared/components/molecules/FormWrapper.vue';
+import { addParcelItem } from '@features/fulfillment/api/parcels';
 import type { SalesOrderLineDto, PickListLineDto } from '@features/fulfillment/types/fulfillment';
 
 const { t } = useI18n();
@@ -68,7 +69,8 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
-  saved: [request: { productId: number; pickListLineId: number; quantity: number }];
+  saved: [];
+  failed: [];
 }>();
 
 const formRef = ref();
@@ -83,6 +85,7 @@ const form = reactive({
 const productItems = computed(() => {
   const seen = new Set<number>();
   return props.soLines
+    .filter((l) => props.pickLines.some((pl) => pl.productId === l.productId))
     .filter((l) => {
       if (seen.has(l.productId)) return false;
       seen.add(l.productId);
@@ -97,11 +100,17 @@ const productItems = computed(() => {
 const filteredPickLines = computed(() => {
   if (!form.productId) return [];
   return props.pickLines
-    .filter((pl) => pl.productId === form.productId && pl.status === 'Picked')
+    .filter((pl) => pl.productId === form.productId && pl.status === 'Completed')
     .map((pl) => ({
       id: pl.id,
-      label: `${pl.sourceLocationCode || 'N/A'} - Picked: ${pl.actualPickedQuantity}`,
+      label: `${pl.sourceLocationCode ? pl.sourceLocationCode + ' - ' : ''}${t('pickLists.lines.actualPickedQty')}: ${pl.actualPickedQuantity}`,
     }));
+});
+
+/** Picked but not yet packed quantity of the chosen product, at the API's four decimals. */
+const remainingQuantity = computed((): number => {
+  const line = props.soLines.find((l) => l.productId === form.productId);
+  return line ? Number((line.pickedQuantity - line.packedQuantity).toFixed(4)) : 0;
 });
 
 watch(visible, (val) => {
@@ -119,22 +128,26 @@ watch(() => form.productId, () => {
 const rules = {
   requiredSelect: (v: number | null) => v !== null || t('common.required'),
   positiveNumber: (v: number) => v > 0 || t('validation.mustBePositive'),
+  notOverPicked: (v: number) => !form.productId || v <= remainingQuantity.value || t('errors.OVER_PACK'),
 };
 
 async function handleSubmit(): Promise<void> {
   const { valid } = await formRef.value.validate();
-  if (!valid || !form.productId || !form.pickListLineId) return;
+  if (!valid || !form.productId || !form.pickListLineId || !props.salesOrderId || !props.parcelId) return;
 
   loading.value = true;
   try {
-    emit('saved', {
+    await addParcelItem(props.salesOrderId, props.parcelId, {
       productId: form.productId,
       pickListLineId: form.pickListLineId,
       quantity: form.quantity,
     });
+    notification.success(t('salesOrders.parcelItemAdded') + ' \u2713');
     visible.value = false;
+    emit('saved');
   } catch (err) {
     notification.error(getApiErrorMessage(err, t));
+    emit('failed');
   } finally {
     loading.value = false;
   }

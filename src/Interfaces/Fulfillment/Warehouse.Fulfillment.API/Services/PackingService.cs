@@ -1,6 +1,7 @@
 using AutoMapper;
 using Microsoft.EntityFrameworkCore;
 using Warehouse.Common.Enums;
+using Warehouse.Common.ErrorCodes;
 using Warehouse.Common.Models;
 using Warehouse.Fulfillment.API.Interfaces;
 using Warehouse.Fulfillment.API.Services.Base;
@@ -122,6 +123,7 @@ public sealed class PackingService : BaseFulfillmentEntityService, IPackingServi
         }
 
         Context.Parcels.Remove(parcel);
+        UpdatePackingStatus(so);
         await SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         return Result.Success();
     }
@@ -129,6 +131,11 @@ public sealed class PackingService : BaseFulfillmentEntityService, IPackingServi
     /// <inheritdoc />
     public async Task<Result<ParcelItemDto>> AddItemAsync(int soId, int parcelId, AddParcelItemRequest request, CancellationToken cancellationToken)
     {
+        SalesOrder? so = await Context.SalesOrders.Include(s => s.Lines).FirstOrDefaultAsync(s => s.Id == soId, cancellationToken).ConfigureAwait(false);
+        if (so is null) return Result<ParcelItemDto>.Failure(FulfillmentErrorCodes.SoNotFound, "Sales order not found.", 404);
+        if (so.Status == nameof(SalesOrderStatus.Shipped) || so.Status == nameof(SalesOrderStatus.Completed))
+            return Result<ParcelItemDto>.Failure(FulfillmentErrorCodes.ParcelNotEditable, "Parcel cannot be edited after shipment dispatch.", 409);
+
         Parcel? parcel = await Context.Parcels.FirstOrDefaultAsync(p => p.Id == parcelId && p.SalesOrderId == soId, cancellationToken).ConfigureAwait(false);
         if (parcel is null) return Result<ParcelItemDto>.Failure("PARCEL_NOT_FOUND", "Parcel not found.", 404);
 
@@ -145,11 +152,11 @@ public sealed class PackingService : BaseFulfillmentEntityService, IPackingServi
         ParcelItem item = new() { ParcelId = parcelId, PickListLineId = request.PickListLineId, ProductId = request.ProductId, Quantity = request.Quantity };
         Context.ParcelItems.Add(item);
 
-        SalesOrderLine? soLine = await Context.SalesOrderLines.FirstOrDefaultAsync(l => l.SalesOrderId == soId && l.ProductId == request.ProductId, cancellationToken).ConfigureAwait(false);
+        SalesOrderLine? soLine = so.Lines.FirstOrDefault(l => l.ProductId == request.ProductId);
         if (soLine is not null) soLine.PackedQuantity += request.Quantity;
 
+        UpdatePackingStatus(so);
         await SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        await CheckAndTransitionToPackedAsync(soId, cancellationToken).ConfigureAwait(false);
 
         ParcelItemDto dto = Mapper.Map<ParcelItemDto>(item);
         dto = await EnrichParcelItemDtoAsync(dto, cancellationToken).ConfigureAwait(false);
@@ -159,13 +166,19 @@ public sealed class PackingService : BaseFulfillmentEntityService, IPackingServi
     /// <inheritdoc />
     public async Task<Result> RemoveItemAsync(int soId, int parcelId, int itemId, CancellationToken cancellationToken)
     {
+        SalesOrder? so = await Context.SalesOrders.Include(s => s.Lines).FirstOrDefaultAsync(s => s.Id == soId, cancellationToken).ConfigureAwait(false);
+        if (so is null) return Result.Failure(FulfillmentErrorCodes.SoNotFound, "Sales order not found.", 404);
+        if (so.Status == nameof(SalesOrderStatus.Shipped) || so.Status == nameof(SalesOrderStatus.Completed))
+            return Result.Failure(FulfillmentErrorCodes.ParcelNotEditable, "Parcel cannot be edited after shipment dispatch.", 409);
+
         ParcelItem? item = await Context.ParcelItems.FirstOrDefaultAsync(pi => pi.Id == itemId && pi.ParcelId == parcelId && pi.Parcel.SalesOrderId == soId, cancellationToken).ConfigureAwait(false);
         if (item is null) return Result.Failure("PARCEL_NOT_FOUND", "Parcel item not found.", 404);
 
-        SalesOrderLine? soLine = await Context.SalesOrderLines.FirstOrDefaultAsync(l => l.SalesOrderId == soId && l.ProductId == item.ProductId, cancellationToken).ConfigureAwait(false);
+        SalesOrderLine? soLine = so.Lines.FirstOrDefault(l => l.ProductId == item.ProductId);
         if (soLine is not null) soLine.PackedQuantity -= item.Quantity;
 
         Context.ParcelItems.Remove(item);
+        UpdatePackingStatus(so);
         await SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         return Result.Success();
     }
@@ -228,17 +241,15 @@ public sealed class PackingService : BaseFulfillmentEntityService, IPackingServi
         return item with { ProductCode = info.Code, ProductName = info.Name };
     }
 
-    private async Task CheckAndTransitionToPackedAsync(int soId, CancellationToken cancellationToken)
+    /// <summary>
+    /// Sets an order in Picking or Packed to Packed when every line is fully packed, otherwise to Picking.
+    /// </summary>
+    private static void UpdatePackingStatus(SalesOrder so)
     {
-        SalesOrder? so = await Context.SalesOrders.Include(s => s.Lines).FirstOrDefaultAsync(s => s.Id == soId, cancellationToken).ConfigureAwait(false);
-        if (so is null) return;
+        if (so.Status != nameof(SalesOrderStatus.Picking) && so.Status != nameof(SalesOrderStatus.Packed)) return;
 
         bool allPacked = so.Lines.All(l => l.PackedQuantity >= l.OrderedQuantity);
-        if (allPacked && so.Status == nameof(SalesOrderStatus.Picking))
-        {
-            so.Status = nameof(SalesOrderStatus.Packed);
-            await SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        }
+        so.Status = allPacked ? nameof(SalesOrderStatus.Packed) : nameof(SalesOrderStatus.Picking);
     }
 
     private async Task<string> GenerateParcelNumberAsync(CancellationToken cancellationToken)

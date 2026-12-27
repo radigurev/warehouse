@@ -76,6 +76,7 @@ public sealed class PackingController : BaseApiController
     [RequirePermission("packing:update")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
     public async Task<IActionResult> RemoveItemAsync(int soId, int parcelId, int itemId, CancellationToken cancellationToken)
     { Result result = await _packingService.RemoveItemAsync(soId, parcelId, itemId, cancellationToken); return ToActionResult(result); }
 }

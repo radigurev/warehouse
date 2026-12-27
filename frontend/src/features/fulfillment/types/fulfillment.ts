@@ -13,7 +13,7 @@ export type SalesOrderStatus =
 
 export type PickListStatus = 'Pending' | 'Completed' | 'Cancelled';
 
-export type PickLineStatus = 'Pending' | 'Picked';
+export type PickLineStatus = 'Pending' | 'Completed';
 
 export type ShipmentStatus =
   | 'Dispatched'
@@ -488,19 +488,19 @@ export interface SearchPickListsRequest {
 // ---------------------------------------------------------------------------
 
 export interface CreateParcelRequest {
-  weightKg?: number | null;
-  lengthCm?: number | null;
-  widthCm?: number | null;
-  heightCm?: number | null;
+  weight?: number | null;
+  length?: number | null;
+  width?: number | null;
+  height?: number | null;
   trackingNumber?: string | null;
   notes?: string | null;
 }
 
 export interface UpdateParcelRequest {
-  weightKg?: number | null;
-  lengthCm?: number | null;
-  widthCm?: number | null;
-  heightCm?: number | null;
+  weight?: number | null;
+  length?: number | null;
+  width?: number | null;
+  height?: number | null;
   trackingNumber?: string | null;
   notes?: string | null;
 }

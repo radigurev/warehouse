@@ -25,6 +25,15 @@ export function useSalesOrderDetailView() {
   const activeTab = ref<string>('lines');
   const soId = Number(route.params.id);
 
+  /** Parcels can change from Picking until dispatch (SDD-UI-005 §2.4). */
+  const canPack = computed((): boolean => so.value?.status === 'Picking' || so.value?.status === 'Packed');
+
+  /** In Picking, the API accepts a new parcel only after a pick list is completed. */
+  const canCreateParcel = computed((): boolean =>
+    so.value?.status === 'Packed' ||
+    (so.value?.status === 'Picking' && (so.value.pickLists ?? []).some((pl) => pl.status === 'Completed')),
+  );
+
   const showConfirmDialog = ref(false);
   const showCancelDialog = ref(false);
   const showCompleteDialog = ref(false);
@@ -41,8 +50,9 @@ export function useSalesOrderDetailView() {
     loading.value = true;
     try {
       so.value = await getSalesOrderById(soId);
-    } catch {
-      notFound.value = true;
+    } catch (err) {
+      if (so.value) notification.error(getApiErrorMessage(err, t));
+      else notFound.value = true;
       loading.value = false;
       return;
     }
@@ -148,26 +158,26 @@ export function useSalesOrderDetailView() {
     try {
       await deleteParcel(soId, parcelId);
       notification.success(t('salesOrders.parcelDeleted') + ' \u2713');
-      await loadSalesOrder();
     } catch (err) {
       notification.error(getApiErrorMessage(err, t));
     }
+    await loadSalesOrder();
   }
 
   async function handleRemoveParcelItem(parcelId: number, itemId: number): Promise<void> {
     try {
       await removeParcelItem(soId, parcelId, itemId);
       notification.success(t('salesOrders.parcelItemRemoved') + ' \u2713');
-      await loadSalesOrder();
     } catch (err) {
       notification.error(getApiErrorMessage(err, t));
     }
+    await loadSalesOrder();
   }
 
   const confirmedPickLines = ref<PickListLineDto[]>([]);
 
   async function loadConfirmedPickLines(): Promise<void> {
-    if (!so.value) {
+    if (!so.value || !canPack.value) {
       confirmedPickLines.value = [];
       return;
     }
@@ -179,9 +189,10 @@ export function useSalesOrderDetailView() {
     }
     try {
       const details = await Promise.all(completedSummaries.map((pl) => getPickListById(pl.id)));
-      confirmedPickLines.value = details.flatMap((d) => d.lines.filter((l) => l.status === 'Picked'));
-    } catch {
+      confirmedPickLines.value = details.flatMap((d) => d.lines.filter((l) => l.status === 'Completed'));
+    } catch (err) {
       confirmedPickLines.value = [];
+      notification.error(getApiErrorMessage(err, t));
     }
   }
 
@@ -195,6 +206,8 @@ export function useSalesOrderDetailView() {
     activeTab,
     soId,
     orderId: soId,
+    canPack,
+    canCreateParcel,
     confirmedPickLines,
     showConfirmDialog,
     showCancelDialog,

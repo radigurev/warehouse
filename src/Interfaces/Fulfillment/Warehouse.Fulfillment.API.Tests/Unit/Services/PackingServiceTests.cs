@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using Moq;
 using Warehouse.Common.Enums;
 using Warehouse.Common.Models;
@@ -283,6 +284,58 @@ public sealed class PackingServiceTests : FulfillmentTestBase
     }
 
     [Test]
+    public async Task RemoveItemAsync_PackedSO_ReturnsSOToPicking()
+    {
+        // Arrange
+        ParcelItem item = await SeedPackedOrderAsync(nameof(SalesOrderStatus.Packed));
+
+        // Act
+        await _sut.RemoveItemAsync(item.Parcel.SalesOrderId, item.ParcelId, item.Id, CancellationToken.None);
+
+        // Assert
+        SalesOrder so = await Context.SalesOrders.AsNoTracking().SingleAsync(CancellationToken.None);
+        Assert.That(so.Status, Is.EqualTo(nameof(SalesOrderStatus.Picking)));
+    }
+
+    [TestCase(false, nameof(SalesOrderStatus.Picking))]
+    [TestCase(true, nameof(SalesOrderStatus.Packed))]
+    public async Task RemoveParcelAsync_PackedSO_StatusFollowsRemainingContent(bool isEmptyParcel, string expectedStatus)
+    {
+        // Arrange
+        ParcelItem item = await SeedPackedOrderAsync(nameof(SalesOrderStatus.Packed));
+        int soId = item.Parcel.SalesOrderId;
+        int parcelId = isEmptyParcel ? (await SeedParcelAsync(soId)).Id : item.ParcelId;
+
+        // Act
+        await _sut.RemoveParcelAsync(soId, parcelId, CancellationToken.None);
+
+        // Assert
+        SalesOrder so = await Context.SalesOrders.AsNoTracking().SingleAsync(CancellationToken.None);
+        Assert.That(so.Status, Is.EqualTo(expectedStatus));
+    }
+
+    [TestCase(nameof(SalesOrderStatus.Shipped))]
+    [TestCase(nameof(SalesOrderStatus.Completed))]
+    public async Task AddAndRemoveItemAsync_DispatchedSO_ReturnConflictError(string status)
+    {
+        // Arrange
+        ParcelItem item = await SeedPackedOrderAsync(status);
+        int soId = item.Parcel.SalesOrderId;
+        AddParcelItemRequest request = new() { ProductId = item.ProductId, Quantity = 1m, PickListLineId = item.PickListLineId };
+
+        // Act
+        Result<ParcelItemDto> added = await _sut.AddItemAsync(soId, item.ParcelId, request, CancellationToken.None);
+        Result removed = await _sut.RemoveItemAsync(soId, item.ParcelId, item.Id, CancellationToken.None);
+
+        // Assert
+        Assert.Multiple(() =>
+        {
+            Assert.That((added.StatusCode, added.ErrorCode), Is.EqualTo(((int?)409, "PARCEL_NOT_EDITABLE")));
+            Assert.That((removed.StatusCode, removed.ErrorCode), Is.EqualTo(((int?)409, "PARCEL_NOT_EDITABLE")));
+        });
+    }
+
+    [Test]
     public async Task ListParcelsAsync_ExistingSO_ReturnsParcelsWithItems()
     {
         // Arrange
@@ -348,5 +401,23 @@ public sealed class PackingServiceTests : FulfillmentTestBase
 
         // Assert
         Assert.That(result.ErrorCode, Is.EqualTo("PARCEL_NOT_FOUND"));
+    }
+
+    /// <summary>
+    /// Seeds an order for 10 pieces, packed as 6 and 4 in two parcels, and returns the item with 4.
+    /// </summary>
+    private async Task<ParcelItem> SeedPackedOrderAsync(string status)
+    {
+        SalesOrder so = await SeedSalesOrderAsync(status, orderedQuantity: 10m);
+        SalesOrderLine line = so.Lines.First();
+        line.PackedQuantity = 10m;
+        PickList pickList = await SeedPickListAsync(so.Id, line.Id, requestedQuantity: 10m, status: nameof(PickListStatus.Completed));
+        int pickLineId = pickList.Lines.First().Id;
+        Parcel first = await SeedParcelAsync(so.Id);
+        Parcel second = await SeedParcelAsync(so.Id);
+        await SeedParcelItemAsync(first.Id, pickLineId, quantity: 6m);
+        ParcelItem item = await SeedParcelItemAsync(second.Id, pickLineId, quantity: 4m);
+        Context.ChangeTracker.Clear();
+        return item;
     }
 }

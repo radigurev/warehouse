@@ -25,9 +25,9 @@ public interface IPackingService
     /// <summary>Removes a parcel from a sales order (before dispatch only).</summary>
     Task<Result> RemoveParcelAsync(int soId, int parcelId, CancellationToken cancellationToken);
 
-    /// <summary>Adds an item to a parcel.</summary>
+    /// <summary>Adds an item to a parcel (before dispatch only).</summary>
     Task<Result<ParcelItemDto>> AddItemAsync(int soId, int parcelId, AddParcelItemRequest request, CancellationToken cancellationToken);
 
-    /// <summary>Removes an item from a parcel.</summary>
+    /// <summary>Removes an item from a parcel (before dispatch only).</summary>
     Task<Result> RemoveItemAsync(int soId, int parcelId, int itemId, CancellationToken cancellationToken);
 }

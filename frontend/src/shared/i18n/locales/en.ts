@@ -1446,6 +1446,7 @@ export default {
     lineStatus: {
       Pending: 'Pending',
       Picked: 'Picked',
+      Completed: 'Picked',
     },
   },
   shipments: {
@@ -1603,6 +1604,7 @@ export default {
     addItem: 'Add Item',
     itemAdded: 'Item added to parcel',
     removeItem: 'Remove Item',
+    removeItemMessage: 'Are you sure you want to remove this item from the parcel?',
     itemRemoved: 'Item removed from parcel',
     columns: {
       parcelNumber: 'Parcel Number',
