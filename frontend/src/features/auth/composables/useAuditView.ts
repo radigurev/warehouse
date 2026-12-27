@@ -7,6 +7,7 @@ import { getAuditLogs } from '@features/auth/api/audit';
 import { getUsers } from '@features/auth/api/users';
 import type { AuditLogDto } from '@features/auth/types/audit';
 import { getApiErrorMessage } from '@shared/utils/getApiErrorMessage';
+import { toDateOnly } from '@shared/utils/formatDate';
 
 export function useAuditView() {
   const { t, locale } = useI18n();
@@ -116,7 +117,7 @@ export function useAuditView() {
 
   function formatDateValue(date: unknown): string {
     if (date instanceof Date) {
-      return date.toISOString().split('T')[0];
+      return toDateOnly(date);
     }
     return '';
   }

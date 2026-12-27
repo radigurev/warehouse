@@ -61,7 +61,7 @@
       </v-data-table-server>
     </v-card>
 
-    <StockMovementFormDialog v-model="vm.showFormDialog" @saved="onMovementSaved" />
+    <StockMovementFormDialog v-model="vm.showFormDialog" @saved="vm.loadMovements" />
   </div>
 </template>
 
@@ -70,11 +70,6 @@ import { reactive } from 'vue';
 import { useStockMovementsView } from '@features/inventory/composables/useStockMovementsView';
 import ColumnFilter from '@shared/components/molecules/ColumnFilter.vue';
 import StockMovementFormDialog from '@features/inventory/components/organisms/StockMovementFormDialog.vue';
-import type { RecordStockMovementRequest } from '@features/inventory/types/inventory';
 
 const vm = reactive(useStockMovementsView());
-
-async function onMovementSaved(request: RecordStockMovementRequest): Promise<void> {
-  await vm.submitMovement(request);
-}
 </script>

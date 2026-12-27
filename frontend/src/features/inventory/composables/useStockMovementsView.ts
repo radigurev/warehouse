@@ -4,12 +4,11 @@ import { useLayoutStore } from '@shared/stores/layout';
 import { useNotificationStore } from '@shared/stores/notification';
 import { useColumnFilters } from '@shared/composables/useColumnFilters';
 import { buildFilterString } from '@shared/utils/buildFilterString';
-import { searchMovements, recordMovement } from '@features/inventory/api/stock-movements';
+import { searchMovements } from '@features/inventory/api/stock-movements';
 import { getApiErrorMessage } from '@shared/utils/getApiErrorMessage';
 import type {
   StockMovementDto,
   SearchStockMovementsRequest,
-  RecordStockMovementRequest,
 } from '@features/inventory/types/inventory';
 
 export function useStockMovementsView() {
@@ -96,13 +95,6 @@ export function useStockMovementsView() {
     showFormDialog.value = true;
   }
 
-  async function submitMovement(request: RecordStockMovementRequest): Promise<void> {
-    await recordMovement(request);
-    notification.success(t('stockMovements.record') + ' \u2713');
-    showFormDialog.value = false;
-    await loadMovements();
-  }
-
   function handlePageChange(newPage: number): void {
     searchParams.value = { ...searchParams.value, page: newPage };
     loadMovements();
@@ -128,7 +120,6 @@ export function useStockMovementsView() {
     formatDate,
     translateReason,
     handleRecordMovement,
-    submitMovement,
     handlePageChange,
     handlePageSizeChange,
   };

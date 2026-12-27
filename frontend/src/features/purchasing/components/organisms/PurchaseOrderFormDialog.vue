@@ -176,6 +176,7 @@ import { useNotificationStore } from '@shared/stores/notification';
 import { useLayoutStore } from '@shared/stores/layout';
 import { useFormGrid } from '@shared/composables/useFormGrid';
 import { getApiErrorMessage } from '@shared/utils/getApiErrorMessage';
+import { toDateOnly } from '@shared/utils/formatDate';
 import FormWrapper from '@shared/components/molecules/FormWrapper.vue';
 import {
   createPurchaseOrder,
@@ -198,7 +199,6 @@ import type { AxiosError } from 'axios';
 import type { ProblemDetails } from '@shared/types/api';
 
 interface OrderLineForm {
-  id: number | null;
   productId: number | null;
   orderedQuantity: number;
   unitPrice: number;
@@ -231,6 +231,7 @@ const warehouses = ref<WarehouseDto[]>([]);
 const warehousesLoading = ref(false);
 const products = ref<ProductDto[]>([]);
 const productsLoading = ref(false);
+/** The order's lines as last confirmed by the API; `saveLines` keeps them in step, so a retry continues where it stopped. */
 const originalLines = ref<PurchaseOrderLineDto[]>([]);
 
 const deliveryDateMenu = ref(false);
@@ -286,7 +287,6 @@ async function populateForm(): Promise<void> {
       form.notes = detail.notes ?? '';
       originalLines.value = [...detail.lines];
       form.lines = detail.lines.map((l) => ({
-        id: l.id,
         productId: l.productId,
         orderedQuantity: l.orderedQuantity,
         unitPrice: l.unitPrice,
@@ -294,6 +294,7 @@ async function populateForm(): Promise<void> {
       }));
     } catch (err) {
       notification.error(getApiErrorMessage(err, t));
+      cancel();
     }
   } else if (visible.value) {
     isEdit.value = false;
@@ -307,11 +308,11 @@ async function populateForm(): Promise<void> {
   fieldErrors.supplierId = [];
 }
 
-watch(visible, populateForm);
+watch(visible, populateForm, { immediate: true });
 watch(() => props.poId, populateForm);
 
 function addLine(): void {
-  form.lines.push({ id: null, productId: null, orderedQuantity: 1, unitPrice: 0, notes: '' });
+  form.lines.push({ productId: null, orderedQuantity: 1, unitPrice: 0, notes: '' });
 }
 
 function removeLine(index: number): void {
@@ -320,7 +321,7 @@ function removeLine(index: number): void {
 
 function onDeliveryDatePicked(value: unknown): void {
   if (value instanceof Date) {
-    form.expectedDeliveryDate = value.toISOString().split('T')[0];
+    form.expectedDeliveryDate = toDateOnly(value);
   } else {
     form.expectedDeliveryDate = '';
   }
@@ -347,6 +348,11 @@ async function handleSubmit(): Promise<void> {
     return;
   }
 
+  if (new Set(form.lines.map((l) => l.productId)).size < form.lines.length) {
+    notification.error(t('errors.DUPLICATE_PO_LINE'));
+    return;
+  }
+
   loading.value = true;
   try {
     if (isEdit.value && props.poId) {
@@ -356,30 +362,7 @@ async function handleSubmit(): Promise<void> {
         notes: form.notes || null,
       });
 
-      const originalIds = new Set(originalLines.value.map((l) => l.id));
-      const currentIds = new Set(form.lines.filter((l) => l.id !== null).map((l) => l.id!));
-
-      const deletedLineIds = [...originalIds].filter((id) => !currentIds.has(id));
-      for (const lineId of deletedLineIds) {
-        await deletePurchaseOrderLine(props.poId, lineId);
-      }
-
-      for (const line of form.lines) {
-        if (line.id !== null) {
-          await updatePurchaseOrderLine(props.poId, line.id, {
-            orderedQuantity: line.orderedQuantity,
-            unitPrice: line.unitPrice,
-            notes: line.notes || null,
-          });
-        } else {
-          await addPurchaseOrderLine(props.poId, {
-            productId: line.productId!,
-            orderedQuantity: line.orderedQuantity,
-            unitPrice: line.unitPrice,
-            notes: line.notes || null,
-          });
-        }
-      }
+      await saveLines(props.poId, form.lines, originalLines.value);
 
       notification.success(t('purchaseOrders.edit') + ' \u2713');
     } else {
@@ -403,6 +386,29 @@ async function handleSubmit(): Promise<void> {
     handleApiError(err as AxiosError<ProblemDetails>);
   } finally {
     loading.value = false;
+  }
+}
+
+/** Saves line changes, matched by product; deletes run last because the API refuses to remove an order's only line. */
+async function saveLines(poId: number, lines: OrderLineForm[], stored: PurchaseOrderLineDto[]): Promise<void> {
+  for (const line of lines) {
+    const values = {
+      orderedQuantity: line.orderedQuantity,
+      unitPrice: line.unitPrice,
+      notes: line.notes || null,
+    };
+    const match = stored.find((s) => s.productId === line.productId);
+    if (match) {
+      Object.assign(match, await updatePurchaseOrderLine(poId, match.id, values));
+    } else {
+      stored.push(await addPurchaseOrderLine(poId, { productId: line.productId!, ...values }));
+    }
+  }
+
+  const removed = stored.filter((s) => !lines.some((l) => l.productId === s.productId));
+  for (const line of removed) {
+    await deletePurchaseOrderLine(poId, line.id);
+    stored.splice(stored.indexOf(line), 1);
   }
 }
 

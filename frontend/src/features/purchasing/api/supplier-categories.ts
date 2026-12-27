@@ -9,6 +9,10 @@ export function getAllSupplierCategories(): Promise<SupplierCategoryDto[]> {
   return apiClient.get('/supplier-categories').then((r) => r.data.items ?? r.data);
 }
 
+export function getSupplierCategoryById(id: number): Promise<SupplierCategoryDto> {
+  return apiClient.get<SupplierCategoryDto>(`/supplier-categories/${id}`).then((r) => r.data);
+}
+
 export function createSupplierCategory(request: CreateSupplierCategoryRequest): Promise<SupplierCategoryDto> {
   return apiClient.post<SupplierCategoryDto>('/supplier-categories', request).then((r) => r.data);
 }

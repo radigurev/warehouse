@@ -52,8 +52,7 @@ import { useLayoutStore } from '@shared/stores/layout';
 import { useFormGrid } from '@shared/composables/useFormGrid';
 import { getApiErrorMessage } from '@shared/utils/getApiErrorMessage';
 import FormWrapper from '@shared/components/molecules/FormWrapper.vue';
-import { createSupplierCategory, updateSupplierCategory } from '@features/purchasing/api/supplier-categories';
-import type { SupplierCategoryDto } from '@features/purchasing/types/purchasing';
+import { createSupplierCategory, updateSupplierCategory, getSupplierCategoryById } from '@features/purchasing/api/supplier-categories';
 import type { AxiosError } from 'axios';
 import type { ProblemDetails } from '@shared/types/api';
 
@@ -66,7 +65,6 @@ const visible = defineModel<boolean>({ required: true });
 
 const props = defineProps<{
   categoryId?: number | null;
-  category?: SupplierCategoryDto | null;
   mode?: 'dialog' | 'page';
 }>();
 
@@ -88,11 +86,17 @@ const form = reactive({
   description: '',
 });
 
-function populateForm(): void {
-  if (visible.value && props.category) {
+async function populateForm(): Promise<void> {
+  if (visible.value && props.categoryId) {
     isEdit.value = true;
-    form.name = props.category.name;
-    form.description = props.category.description ?? '';
+    try {
+      const detail = await getSupplierCategoryById(props.categoryId);
+      form.name = detail.name;
+      form.description = detail.description ?? '';
+    } catch (err) {
+      notification.error(getApiErrorMessage(err, t));
+      cancel();
+    }
   } else if (visible.value) {
     isEdit.value = false;
     form.name = '';
@@ -101,8 +105,8 @@ function populateForm(): void {
   fieldErrors.name = [];
 }
 
-watch(visible, populateForm);
-watch(() => props.category, populateForm);
+watch(visible, populateForm, { immediate: true });
+watch(() => props.categoryId, populateForm);
 
 const rules = {
   required: (v: string) => !!v || t('common.required'),
@@ -116,8 +120,8 @@ async function handleSubmit(): Promise<void> {
 
   loading.value = true;
   try {
-    if (isEdit.value && props.category) {
-      await updateSupplierCategory(props.category.id, {
+    if (isEdit.value && props.categoryId) {
+      await updateSupplierCategory(props.categoryId, {
         name: form.name,
         description: form.description || null,
       });

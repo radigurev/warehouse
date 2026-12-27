@@ -192,6 +192,7 @@ async function populateForm(): Promise<void> {
       form.notes = detail.notes ?? '';
     } catch (err) {
       notification.error(getApiErrorMessage(err, t));
+      cancel();
     }
   } else if (visible.value) {
     isEdit.value = false;
@@ -206,7 +207,7 @@ async function populateForm(): Promise<void> {
   fieldErrors.name = [];
 }
 
-watch(visible, populateForm);
+watch(visible, populateForm, { immediate: true });
 watch(() => props.workCenterId, populateForm);
 
 const rules = {

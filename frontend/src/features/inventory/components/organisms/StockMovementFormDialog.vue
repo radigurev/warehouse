@@ -51,12 +51,15 @@
 
           <v-col v-bind="grid.fieldCols">
             <v-text-field
+              ref="quantityField"
               v-model.number="form.quantity"
               :label="t('stockMovements.form.quantity')"
               prepend-inner-icon="mdi-numeric"
               :density="layout.vuetifyDensity"
               type="number"
-              :rules="[rules.required, rules.positiveNumber]"
+              :rules="[rules.required, rules.quantity]"
+              :hint="direction ? t(`stockMovements.form.quantityHint.${direction}`) : undefined"
+              persistent-hint
             />
           </v-col>
 
@@ -68,6 +71,7 @@
               :density="layout.vuetifyDensity"
               :items="reasonOptions"
               :rules="[rules.required]"
+              @update:model-value="revalidateQuantity"
             />
           </v-col>
 
@@ -111,7 +115,7 @@
     <v-card-actions>
       <v-spacer />
       <v-btn variant="text" @click="cancel">{{ t('common.cancel') }}</v-btn>
-      <v-btn color="primary" variant="flat" :loading="submitting" @click="handleSubmit">
+      <v-btn color="primary" variant="flat" :loading="submitting" :disabled="submitting" @click="handleSubmit">
         {{ t('common.save') }}
       </v-btn>
     </v-card-actions>
@@ -128,6 +132,7 @@ import { searchProducts } from '@features/inventory/api/products';
 import { searchWarehouses } from '@features/inventory/api/warehouses';
 import { searchLocations } from '@features/inventory/api/storage-locations';
 import { searchBatches } from '@features/inventory/api/batches';
+import { recordMovement } from '@features/inventory/api/stock-movements';
 import FormWrapper from '@shared/components/molecules/FormWrapper.vue';
 import { getApiErrorMessage } from '@shared/utils/getApiErrorMessage';
 import type {
@@ -151,11 +156,12 @@ defineProps<{
 }>();
 
 const emit = defineEmits<{
-  saved: [request: RecordStockMovementRequest];
+  saved: [];
   cancelled: [];
 }>();
 
 const formRef = ref();
+const quantityField = ref();
 const submitting = ref(false);
 
 const products = ref<ProductDto[]>([]);
@@ -167,14 +173,23 @@ const locationsLoading = ref(false);
 const batches = ref<BatchDto[]>([]);
 const batchesLoading = ref(false);
 
-const reasonCodes: StockMovementReason[] = [
-  'Receipt', 'Shipment', 'Adjustment', 'Transfer',
-  'CustomerReturn', 'SupplierReturn', 'ProductionConsumption',
-  'ProductionOutput', 'WriteOff', 'CountAdjustment', 'Other',
-];
+/** Whether a reason adds stock, takes it out, or follows the typed sign (SDD-INV-002 §2.2.1). */
+const reasonDirections: Record<StockMovementReason, 'in' | 'out' | 'both'> = {
+  Receipt: 'in',
+  Shipment: 'out',
+  Adjustment: 'both',
+  Transfer: 'both',
+  CustomerReturn: 'in',
+  SupplierReturn: 'out',
+  ProductionConsumption: 'out',
+  ProductionOutput: 'in',
+  WriteOff: 'out',
+  CountAdjustment: 'both',
+  Other: 'both',
+};
 
 const reasonOptions = computed(() =>
-  reasonCodes.map((code) => ({
+  Object.keys(reasonDirections).map((code) => ({
     title: t(`stockMovements.reasons.${code}`),
     value: code,
   })),
@@ -185,16 +200,25 @@ const form = reactive({
   warehouseId: null as number | null,
   locationId: null as number | null,
   quantity: null as number | null,
-  reasonCode: null as string | null,
+  reasonCode: null as StockMovementReason | null,
   batchId: null as number | null,
   referenceNumber: '',
   notes: '',
 });
 
+const direction = computed(() => form.reasonCode && reasonDirections[form.reasonCode]);
+
 const rules = {
   required: (v: unknown) => (v !== null && v !== undefined && v !== '') || t('common.required'),
-  positiveNumber: (v: number | null) => (v !== null && v > 0) || t('common.required'),
+  quantity: (v: number) =>
+    direction.value === 'in' || direction.value === 'out'
+      ? v > 0 || t('validation.mustBePositive')
+      : v !== 0 || t('validation.mustNotBeZero'),
 };
+
+function revalidateQuantity(): void {
+  if (form.quantity) quantityField.value.validate();
+}
 
 async function loadDropdowns(): Promise<void> {
   productsLoading.value = true;
@@ -250,13 +274,16 @@ async function handleSubmit(): Promise<void> {
       productId: form.productId!,
       warehouseId: form.warehouseId!,
       locationId: form.locationId ?? undefined,
-      quantity: form.quantity!,
+      quantity: direction.value === 'out' ? -form.quantity! : form.quantity!,
       reasonCode: form.reasonCode!,
       batchId: form.batchId ?? undefined,
       referenceNumber: form.referenceNumber || undefined,
       notes: form.notes || undefined,
     };
-    emit('saved', request);
+    await recordMovement(request);
+    notification.success(t('stockMovements.record') + ' \u2713');
+    visible.value = false;
+    emit('saved');
   } catch (err) {
     notification.error(getApiErrorMessage(err, t));
   } finally {

@@ -357,6 +357,7 @@ import { useNotificationStore } from '@shared/stores/notification';
 import { useLayoutStore } from '@shared/stores/layout';
 import { useFormGrid } from '@shared/composables/useFormGrid';
 import { getApiErrorMessage } from '@shared/utils/getApiErrorMessage';
+import { toDateOnly } from '@shared/utils/formatDate';
 import FormWrapper from '@shared/components/molecules/FormWrapper.vue';
 import NomenclatureAddressFields from '@shared/components/molecules/NomenclatureAddressFields.vue';
 import {
@@ -711,10 +712,7 @@ function removeLine(index: number): void {
 
 function onShipDatePicked(value: unknown): void {
   if (value instanceof Date) {
-    const y = value.getFullYear();
-    const m = String(value.getMonth() + 1).padStart(2, '0');
-    const d = String(value.getDate()).padStart(2, '0');
-    form.requestedShipDate = `${y}-${m}-${d}`;
+    form.requestedShipDate = toDateOnly(value);
   } else {
     form.requestedShipDate = '';
   }

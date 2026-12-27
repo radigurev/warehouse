@@ -181,6 +181,7 @@ import { useNotificationStore } from '@shared/stores/notification';
 import { useLayoutStore } from '@shared/stores/layout';
 import { useFormGrid } from '@shared/composables/useFormGrid';
 import { getApiErrorMessage } from '@shared/utils/getApiErrorMessage';
+import { toDateOnly } from '@shared/utils/formatDate';
 import FormWrapper from '@shared/components/molecules/FormWrapper.vue';
 import { createGoodsReceipt } from '@features/purchasing/api/goods-receipts';
 import { searchPurchaseOrders, getPurchaseOrderById } from '@features/purchasing/api/purchase-orders';
@@ -208,7 +209,7 @@ interface ReceiptLineForm {
 
 function formatDateValue(date: unknown): string {
   if (date instanceof Date) {
-    return date.toISOString().split('T')[0];
+    return toDateOnly(date);
   }
   return '';
 }

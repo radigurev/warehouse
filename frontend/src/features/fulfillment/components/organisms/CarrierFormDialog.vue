@@ -139,6 +139,7 @@ const form = reactive({
   websiteUrl: '',
   trackingUrlTemplate: '',
   notes: '',
+  isActive: true,
 });
 
 async function populateForm(): Promise<void> {
@@ -153,8 +154,10 @@ async function populateForm(): Promise<void> {
       form.websiteUrl = detail.websiteUrl ?? '';
       form.trackingUrlTemplate = detail.trackingUrlTemplate ?? '';
       form.notes = detail.notes ?? '';
+      form.isActive = detail.isActive;
     } catch (err) {
       notification.error(getApiErrorMessage(err, t));
+      cancel();
     }
   } else if (visible.value) {
     isEdit.value = false;
@@ -169,7 +172,7 @@ async function populateForm(): Promise<void> {
   fieldErrors.code = [];
 }
 
-watch(visible, populateForm);
+watch(visible, populateForm, { immediate: true });
 watch(() => props.carrierId, populateForm);
 
 const rules = {
@@ -195,6 +198,7 @@ async function handleSubmit(): Promise<void> {
         websiteUrl: form.websiteUrl || null,
         trackingUrlTemplate: form.trackingUrlTemplate || null,
         notes: form.notes || null,
+        isActive: form.isActive,
       });
       notification.success(t('carriers.edit') + ' \u2713');
     } else {

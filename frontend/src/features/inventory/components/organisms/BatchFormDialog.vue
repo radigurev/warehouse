@@ -88,6 +88,7 @@ import { getBatchById, createBatch, updateBatch } from '@features/inventory/api/
 import FormWrapper from '@shared/components/molecules/FormWrapper.vue';
 import type { ProductDto, BatchDto } from '@features/inventory/types/inventory';
 import { getApiErrorMessage } from '@shared/utils/getApiErrorMessage';
+import { toDateOnly } from '@shared/utils/formatDate';
 
 const { t } = useI18n();
 const notification = useNotificationStore();
@@ -127,7 +128,7 @@ const rules = {
 
 function onExpiryDatePicked(value: unknown): void {
   if (value instanceof Date) {
-    form.expiryDate = value.toISOString().split('T')[0];
+    form.expiryDate = toDateOnly(value);
   } else {
     form.expiryDate = '';
   }

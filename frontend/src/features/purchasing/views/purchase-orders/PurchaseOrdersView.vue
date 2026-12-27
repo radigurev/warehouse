@@ -83,7 +83,7 @@
       </v-data-table-server>
     </v-card>
 
-    <PurchaseOrderFormDialog v-model="vm.showFormDialog" :purchase-order="vm.selectedOrder" @saved="vm.loadOrders" />
+    <PurchaseOrderFormDialog v-model="vm.showFormDialog" :po-id="vm.selectedOrder?.id ?? null" @saved="vm.loadOrders" />
 
     <ConfirmDialog
       v-model="vm.showConfirmDialog"

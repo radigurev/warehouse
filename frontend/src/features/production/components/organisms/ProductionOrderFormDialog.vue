@@ -171,6 +171,7 @@ import { useNotificationStore } from '@shared/stores/notification';
 import { useLayoutStore } from '@shared/stores/layout';
 import { useFormGrid } from '@shared/composables/useFormGrid';
 import { getApiErrorMessage } from '@shared/utils/getApiErrorMessage';
+import { toDateOnly } from '@shared/utils/formatDate';
 import FormWrapper from '@shared/components/molecules/FormWrapper.vue';
 import {
   createProductionOrder,
@@ -284,6 +285,7 @@ async function populateForm(): Promise<void> {
       form.notes = detail.notes ?? '';
     } catch (err) {
       notification.error(getApiErrorMessage(err, t));
+      cancel();
     }
   } else if (visible.value) {
     isEdit.value = false;
@@ -299,12 +301,12 @@ async function populateForm(): Promise<void> {
   }
 }
 
-watch(visible, populateForm);
+watch(visible, populateForm, { immediate: true });
 watch(() => props.moId, populateForm);
 
 function onStartDatePicked(value: unknown): void {
   if (value instanceof Date) {
-    form.plannedStartDate = value.toISOString().split('T')[0];
+    form.plannedStartDate = toDateOnly(value);
   } else {
     form.plannedStartDate = '';
   }
@@ -313,7 +315,7 @@ function onStartDatePicked(value: unknown): void {
 
 function onEndDatePicked(value: unknown): void {
   if (value instanceof Date) {
-    form.plannedEndDate = value.toISOString().split('T')[0];
+    form.plannedEndDate = toDateOnly(value);
   } else {
     form.plannedEndDate = '';
   }

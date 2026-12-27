@@ -564,6 +564,7 @@ export interface UpdateCarrierRequest {
   websiteUrl?: string | null;
   trackingUrlTemplate?: string | null;
   notes?: string | null;
+  isActive: boolean;
 }
 
 export interface SearchCarriersRequest {

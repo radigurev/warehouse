@@ -460,6 +460,11 @@ export default {
       batch: 'Batch',
       referenceNumber: 'Reference Number',
       notes: 'Notes',
+      quantityHint: {
+        in: 'This quantity will be added to stock.',
+        out: 'This quantity will be taken out of stock.',
+        both: 'A positive number adds to stock, a negative number takes out of stock.',
+      },
     },
     reasons: {
       Receipt: 'Receipt',
@@ -759,6 +764,7 @@ export default {
     emailFormat: 'Please enter a valid email address.',
     reasonLength: 'Reason must be 1-500 characters.',
     mustBePositive: 'Value must be positive.',
+    mustNotBeZero: 'Value must not be zero.',
     nameLength: 'Name must be 1-100 characters.',
   },
   errors: {

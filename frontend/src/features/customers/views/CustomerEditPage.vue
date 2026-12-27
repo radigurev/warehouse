@@ -6,7 +6,7 @@
         <v-btn variant="text" @click="goBack">{{ t('pageTitle.back') }}</v-btn>
       </template>
     </v-alert>
-    <CustomerFormDialog v-else v-model="visible" :customer="customer" mode="page" @saved="goBack" @cancelled="goBack" @back="goBack" />
+    <CustomerFormDialog v-else-if="customer" v-model="visible" :customer="customer" mode="page" @saved="goBack" @cancelled="goBack" @back="goBack" />
   </div>
 </template>
 

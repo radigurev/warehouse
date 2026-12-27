@@ -37,7 +37,7 @@
       </v-data-table-server>
     </v-card>
 
-    <SupplierCategoryFormDialog v-model="vm.showFormDialog" :category="vm.selectedCategory" @saved="vm.loadCategories" />
+    <SupplierCategoryFormDialog v-model="vm.showFormDialog" :category-id="vm.selectedCategory?.id ?? null" @saved="vm.loadCategories" />
 
     <ConfirmDialog
       v-model="vm.showDeleteDialog"
