@@ -11,6 +11,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
@@ -85,6 +86,8 @@ public abstract class ProductionApiTestBase
                     services.Configure<Microsoft.Extensions.Diagnostics.HealthChecks.HealthCheckServiceOptions>(
                         opts => opts.Registrations.Clear());
                     services.AddMassTransitTestHarness();
+                    services.RemoveAll<IDistributedCache>();
+                    services.AddDistributedMemoryCache();
 
                     services.RemoveAll<IUserPermissionService>();
                     services.AddSingleton<IHttpContextAccessor, HttpContextAccessor>();

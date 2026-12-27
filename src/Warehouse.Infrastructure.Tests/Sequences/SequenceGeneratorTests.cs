@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Warehouse.Infrastructure.Sequences;
 
 namespace Warehouse.Infrastructure.Tests.Sequences;
@@ -12,12 +13,14 @@ namespace Warehouse.Infrastructure.Tests.Sequences;
 /// </summary>
 [TestFixture]
 [Category("SDD-INFRA-003")]
+[Category("Integration")]
 public sealed class SequenceGeneratorTests
 {
     private const string ConnectionString =
         "Server=localhost,1433;Database=Warehouse;User Id=sa;Password=Warehouse@Dev123;TrustServerCertificate=True";
 
     private TestSequenceDbContext _context = null!;
+    private IDbContextTransaction? _transaction;
     private IReadOnlyDictionary<string, SequenceDefinition> _definitions = null!;
     private SequenceGenerator _sut = null!;
 
@@ -29,18 +32,35 @@ public sealed class SequenceGeneratorTests
             .Options;
 
         _context = new TestSequenceDbContext(options);
-        _definitions = SequenceDefinitions.GetBuiltInDefinitions();
+        _transaction = _context.Database.BeginTransaction();
+        _definitions = CreateTestDefinitions();
         _sut = new SequenceGenerator(_context, _definitions);
-
-        // Clean test data — delete rows created by previous test runs
-        _context.Database.ExecuteSqlRaw(
-            "DELETE FROM [infrastructure].[Sequences] WHERE [SequenceKey] IN ('PO','GR','SR','SO','PL','PKG','SHP','CR','SUPP','PROD','CUST','BATCH')");
     }
 
     [TearDown]
     public void TearDown()
     {
+        _transaction?.Rollback();
+        _transaction?.Dispose();
         _context.Dispose();
+    }
+
+    /// <summary>
+    /// Copies the built-in definitions with every sequence key prefixed with TEST-, which no real counter row uses.
+    /// </summary>
+    internal static IReadOnlyDictionary<string, SequenceDefinition> CreateTestDefinitions()
+    {
+        return SequenceDefinitions.GetBuiltInDefinitions().ToDictionary(
+            pair => pair.Key,
+            pair => new SequenceDefinition
+            {
+                SequenceKey = $"TEST-{pair.Key}",
+                Prefix = pair.Value.Prefix,
+                ResetPolicy = pair.Value.ResetPolicy,
+                Padding = pair.Value.Padding,
+                IncludesDateSegment = pair.Value.IncludesDateSegment,
+                DateFormat = pair.Value.DateFormat
+            });
     }
 
     [Test]
@@ -109,11 +129,11 @@ public sealed class SequenceGeneratorTests
     {
         // Arrange — insert a row for yesterday's composite key with a high counter
         string yesterday = DateTime.UtcNow.AddDays(-1).ToString("yyyyMMdd", CultureInfo.InvariantCulture);
-        string yesterdayKey = $"PL:{yesterday}";
+        string yesterdayKey = $"TEST-PL:{yesterday}";
 
         _context.Database.ExecuteSqlRaw(
             "INSERT INTO [infrastructure].[Sequences] (CompositeKey, SequenceKey, CurrentValue, ResetPolicy) VALUES ({0}, {1}, {2}, {3})",
-            yesterdayKey, "PL", 99, "Daily");
+            yesterdayKey, "TEST-PL", 99, "Daily");
 
         // Act — today's call should start at 1 (new composite key for today)
         string result = await _sut.NextAsync("PL", CancellationToken.None);
@@ -128,14 +148,14 @@ public sealed class SequenceGeneratorTests
         // Arrange — insert a row for last month's BATCH composite key
         DateTime lastMonth = DateTime.UtcNow.AddMonths(-1);
         string lastMonthSegment = lastMonth.ToString("yyyyMM", CultureInfo.InvariantCulture);
-        string lastMonthKey = $"BATCH:TESTPROD:{lastMonthSegment}";
+        string lastMonthKey = $"BATCH:TEST-PROD:{lastMonthSegment}";
 
         _context.Database.ExecuteSqlRaw(
             "INSERT INTO [infrastructure].[Sequences] (CompositeKey, SequenceKey, CurrentValue, ResetPolicy) VALUES ({0}, {1}, {2}, {3})",
-            lastMonthKey, "BATCH", 50, "Monthly");
+            lastMonthKey, "TEST-BATCH", 50, "Monthly");
 
         // Act — this month's call should start at 1
-        string result = await _sut.NextBatchNumberAsync("TESTPROD", CancellationToken.None);
+        string result = await _sut.NextBatchNumberAsync("TEST-PROD", CancellationToken.None);
 
         // Assert
         Assert.That(result, Does.EndWith("-001"));

@@ -1,9 +1,11 @@
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using MassTransit;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -68,6 +70,9 @@ public abstract class AuthApiTestBase
                         options.UseInMemoryDatabase(DatabaseName));
 
                     services.RemoveAll<IHealthCheck>();
+                    services.AddMassTransitTestHarness();
+                    services.RemoveAll<IDistributedCache>();
+                    services.AddDistributedMemoryCache();
                 });
             });
 
