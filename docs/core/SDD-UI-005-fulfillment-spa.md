@@ -1,7 +1,7 @@
 # SDD-UI-005 — Fulfillment Operations SPA
 
 > Status: Active
-> Last updated: 2026-04-09
+> Last updated: 2026-12-27
 > Owner: TBD
 > Category: Core
 
@@ -430,7 +430,7 @@ Client-side validation mirrors the backend validation defined in `SDD-FULF-001` 
 |---|---|---|---|
 | V14 | ProductId | Required. | Please select a product. |
 | V15 | OrderedQuantity | Required. Must be > 0. | Quantity must be greater than zero. |
-| V16 | UnitPrice | Required. Must be >= 0. | Unit price must be zero or greater. |
+| V16 | UnitPrice | Required. Must be >= 0. An empty price is refused: the form MUST NOT fall back to the catalog price that the API applies (`SDD-FULF-001` §2.1.2). | Unit price must be zero or greater. |
 | V17 | Notes | Optional. Max 500 characters. | Notes must be under 500 characters. |
 
 ### 3.3 Pick Confirmation Forms
@@ -620,6 +620,7 @@ All error handling maps to the ProblemDetails responses defined in `SDD-FULF-001
   - StatusChip display for all status-driven entities
   - Form display mode support per `SDD-UI-002`
   - i18n: English and Bulgarian
+- **v1.1 — Empty unit price (2026-12-27)**: V16. The create form refuses an empty unit price, so an order is never saved at a price the form did not show.
 
 ---
 
@@ -663,6 +664,7 @@ All error handling maps to the ProblemDetails responses defined in `SDD-FULF-001
 - `salesOrderCreate_NoLines_ShowsValidationError` [Unit]
 - `salesOrderCreate_LineMissingProduct_ShowsError` [Unit]
 - `salesOrderCreate_LineZeroQuantity_ShowsError` [Unit]
+- `salesOrderCreate_LineEmptyUnitPrice_ShowsError` [Manual]
 - `salesOrderCreate_CalculatesLineTotals` [Unit]
 - `salesOrderCreate_CalculatesGrandTotal` [Unit]
 - `salesOrderCreate_DuplicateProduct_ShowsError` [Unit]

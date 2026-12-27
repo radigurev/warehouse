@@ -734,7 +734,7 @@ async function handleSubmit(): Promise<void> {
 
   if (!isEdit.value) {
     const invalidLines = form.lines.some(
-      (l) => !l.productId || !l.orderedQuantity || l.orderedQuantity <= 0 || l.unitPrice < 0,
+      (l) => !l.productId || !l.orderedQuantity || l.orderedQuantity <= 0 || l.unitPrice === null || l.unitPrice < 0,
     );
     if (invalidLines) {
       notification.error(t('errors.VALIDATION_ERROR'));
