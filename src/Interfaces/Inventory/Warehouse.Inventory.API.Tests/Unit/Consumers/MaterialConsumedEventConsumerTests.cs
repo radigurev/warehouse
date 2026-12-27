@@ -114,8 +114,8 @@ public sealed class MaterialConsumedEventConsumerTests
         RecordStockMovementRequest? captured = null;
         int capturedUserId = 0;
         _mockService
-            .Setup(s => s.RecordAsync(It.IsAny<RecordStockMovementRequest>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
-            .Callback<RecordStockMovementRequest, int, CancellationToken>((r, u, _) => { captured = r; capturedUserId = u; })
+            .Setup(s => s.RecordAsync(It.IsAny<RecordStockMovementRequest>(), It.IsAny<int>(), It.IsAny<CancellationToken>(), true))
+            .Callback<RecordStockMovementRequest, int, CancellationToken, bool>((r, u, _, _) => { captured = r; capturedUserId = u; })
             .ReturnsAsync(Result<StockMovementDto>.Success(BuildDto()));
 
         // Act
@@ -143,8 +143,8 @@ public sealed class MaterialConsumedEventConsumerTests
         MaterialConsumedEvent evt = BuildValidEvent(batchId: 555, locationId: 77);
         RecordStockMovementRequest? captured = null;
         _mockService
-            .Setup(s => s.RecordAsync(It.IsAny<RecordStockMovementRequest>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
-            .Callback<RecordStockMovementRequest, int, CancellationToken>((r, _, _) => captured = r)
+            .Setup(s => s.RecordAsync(It.IsAny<RecordStockMovementRequest>(), It.IsAny<int>(), It.IsAny<CancellationToken>(), true))
+            .Callback<RecordStockMovementRequest, int, CancellationToken, bool>((r, _, _, _) => captured = r)
             .ReturnsAsync(Result<StockMovementDto>.Success(BuildDto()));
 
         // Act
@@ -163,8 +163,8 @@ public sealed class MaterialConsumedEventConsumerTests
         MaterialConsumedEvent evt = BuildValidEvent(locationId: null);
         RecordStockMovementRequest? captured = null;
         _mockService
-            .Setup(s => s.RecordAsync(It.IsAny<RecordStockMovementRequest>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
-            .Callback<RecordStockMovementRequest, int, CancellationToken>((r, _, _) => captured = r)
+            .Setup(s => s.RecordAsync(It.IsAny<RecordStockMovementRequest>(), It.IsAny<int>(), It.IsAny<CancellationToken>(), true))
+            .Callback<RecordStockMovementRequest, int, CancellationToken, bool>((r, _, _, _) => captured = r)
             .ReturnsAsync(Result<StockMovementDto>.Success(BuildDto()));
 
         // Act
@@ -186,7 +186,7 @@ public sealed class MaterialConsumedEventConsumerTests
         MaterialConsumedEvent evt = BuildValidEvent();
         StockMovementDto existing = BuildDto(id: 200);
         _mockService
-            .Setup(s => s.RecordAsync(It.IsAny<RecordStockMovementRequest>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .Setup(s => s.RecordAsync(It.IsAny<RecordStockMovementRequest>(), It.IsAny<int>(), It.IsAny<CancellationToken>(), true))
             .ReturnsAsync(Result<StockMovementDto>.Success(existing));
 
         // Act
@@ -197,7 +197,7 @@ public sealed class MaterialConsumedEventConsumerTests
         // Two deliveries produce two service calls (idempotency is enforced inside the service, not the consumer).
         // The consumer must not throw and must not call any other service method.
         _mockService.Verify(
-            s => s.RecordAsync(It.IsAny<RecordStockMovementRequest>(), It.IsAny<int>(), It.IsAny<CancellationToken>()),
+            s => s.RecordAsync(It.IsAny<RecordStockMovementRequest>(), It.IsAny<int>(), It.IsAny<CancellationToken>(), true),
             Times.Exactly(2));
         _mockService.VerifyNoOtherCalls();
     }
@@ -208,7 +208,7 @@ public sealed class MaterialConsumedEventConsumerTests
         // Arrange — Covers CHG-FEAT-008 §2.6 Rules B18, B19.
         MaterialConsumedEvent evt = BuildValidEvent();
         _mockService
-            .Setup(s => s.RecordAsync(It.IsAny<RecordStockMovementRequest>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .Setup(s => s.RecordAsync(It.IsAny<RecordStockMovementRequest>(), It.IsAny<int>(), It.IsAny<CancellationToken>(), true))
             .ReturnsAsync(Result<StockMovementDto>.Failure("INVALID_PRODUCT", "Product not found.", 400));
 
         // Act
@@ -230,7 +230,7 @@ public sealed class MaterialConsumedEventConsumerTests
         // includes the event's CorrelationId.
         MaterialConsumedEvent evt = BuildValidEvent();
         _mockService
-            .Setup(s => s.RecordAsync(It.IsAny<RecordStockMovementRequest>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .Setup(s => s.RecordAsync(It.IsAny<RecordStockMovementRequest>(), It.IsAny<int>(), It.IsAny<CancellationToken>(), true))
             .ReturnsAsync(Result<StockMovementDto>.Success(BuildDto()));
 
         // Act
@@ -286,7 +286,7 @@ public sealed class MaterialConsumedEventConsumerTests
         MaterialConsumedEvent evt = BuildValidEvent();
         await SeedStockLevelAsync(evt.ProductId, evt.WarehouseId, evt.LocationId, evt.BatchId, quantityOnHand: 10m).ConfigureAwait(false);
         _mockService
-            .Setup(s => s.RecordAsync(It.IsAny<RecordStockMovementRequest>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .Setup(s => s.RecordAsync(It.IsAny<RecordStockMovementRequest>(), It.IsAny<int>(), It.IsAny<CancellationToken>(), true))
             .ReturnsAsync(Result<StockMovementDto>.Success(BuildDto()));
 
         // Act
@@ -304,7 +304,7 @@ public sealed class MaterialConsumedEventConsumerTests
         MaterialConsumedEvent evt = BuildValidEvent();
         await SeedStockLevelAsync(evt.ProductId, evt.WarehouseId, evt.LocationId, evt.BatchId, quantityOnHand: 0m).ConfigureAwait(false);
         _mockService
-            .Setup(s => s.RecordAsync(It.IsAny<RecordStockMovementRequest>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .Setup(s => s.RecordAsync(It.IsAny<RecordStockMovementRequest>(), It.IsAny<int>(), It.IsAny<CancellationToken>(), true))
             .ReturnsAsync(Result<StockMovementDto>.Success(BuildDto()));
 
         // Act
@@ -323,7 +323,7 @@ public sealed class MaterialConsumedEventConsumerTests
         MaterialConsumedEvent evt = BuildValidEvent();
         await SeedStockLevelAsync(evt.ProductId, evt.WarehouseId, evt.LocationId, evt.BatchId, quantityOnHand: -3m).ConfigureAwait(false);
         _mockService
-            .Setup(s => s.RecordAsync(It.IsAny<RecordStockMovementRequest>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .Setup(s => s.RecordAsync(It.IsAny<RecordStockMovementRequest>(), It.IsAny<int>(), It.IsAny<CancellationToken>(), true))
             .ReturnsAsync(Result<StockMovementDto>.Success(BuildDto()));
 
         // Act
@@ -395,7 +395,7 @@ public sealed class MaterialConsumedEventConsumerTests
         MaterialConsumedEvent evt = BuildValidEvent();
         // Intentionally do NOT seed a StockLevel row — the post-record query will return null.
         _mockService
-            .Setup(s => s.RecordAsync(It.IsAny<RecordStockMovementRequest>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .Setup(s => s.RecordAsync(It.IsAny<RecordStockMovementRequest>(), It.IsAny<int>(), It.IsAny<CancellationToken>(), true))
             .ReturnsAsync(Result<StockMovementDto>.Success(BuildDto()));
 
         // Act
@@ -423,7 +423,7 @@ public sealed class MaterialConsumedEventConsumerTests
         // We force the query to throw by disposing the in-memory DbContext before the consumer runs.
         MaterialConsumedEvent evt = BuildValidEvent();
         _mockService
-            .Setup(s => s.RecordAsync(It.IsAny<RecordStockMovementRequest>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .Setup(s => s.RecordAsync(It.IsAny<RecordStockMovementRequest>(), It.IsAny<int>(), It.IsAny<CancellationToken>(), true))
             .ReturnsAsync(Result<StockMovementDto>.Success(BuildDto()));
         _db.Dispose();
 
@@ -455,7 +455,7 @@ public sealed class MaterialConsumedEventConsumerTests
         await SeedStockLevelAsync(evt.ProductId, evt.WarehouseId, evt.LocationId, batchId: 555, quantityOnHand: -2m).ConfigureAwait(false);
         await SeedStockLevelAsync(evt.ProductId, evt.WarehouseId, evt.LocationId, batchId: 999, quantityOnHand: 50m).ConfigureAwait(false);
         _mockService
-            .Setup(s => s.RecordAsync(It.IsAny<RecordStockMovementRequest>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .Setup(s => s.RecordAsync(It.IsAny<RecordStockMovementRequest>(), It.IsAny<int>(), It.IsAny<CancellationToken>(), true))
             .ReturnsAsync(Result<StockMovementDto>.Success(BuildDto()));
 
         // Act
@@ -484,7 +484,7 @@ public sealed class MaterialConsumedEventConsumerTests
         await SeedStockLevelAsync(evt.ProductId, evt.WarehouseId, locationId: null, batchId: evt.BatchId, quantityOnHand: -1m).ConfigureAwait(false);
         await SeedStockLevelAsync(evt.ProductId, evt.WarehouseId, locationId: 42, batchId: evt.BatchId, quantityOnHand: 100m).ConfigureAwait(false);
         _mockService
-            .Setup(s => s.RecordAsync(It.IsAny<RecordStockMovementRequest>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .Setup(s => s.RecordAsync(It.IsAny<RecordStockMovementRequest>(), It.IsAny<int>(), It.IsAny<CancellationToken>(), true))
             .ReturnsAsync(Result<StockMovementDto>.Success(BuildDto()));
 
         // Act

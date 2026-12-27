@@ -14,7 +14,7 @@ public interface IStockMovementService
     /// <summary>
     /// Records a new stock movement and updates the stock level.
     /// </summary>
-    Task<Result<StockMovementDto>> RecordAsync(RecordStockMovementRequest request, int userId, CancellationToken cancellationToken);
+    Task<Result<StockMovementDto>> RecordAsync(RecordStockMovementRequest request, int userId, CancellationToken cancellationToken, bool allowNegativeStock = false);
 
     /// <summary>
     /// Searches stock movements with filters and pagination.

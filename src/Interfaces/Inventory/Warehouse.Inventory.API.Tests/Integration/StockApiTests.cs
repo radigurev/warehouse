@@ -75,6 +75,45 @@ public sealed class StockApiTests : InventoryApiTestBase
     }
 
     [Test]
+    public async Task RecordMovement_ReasonCodeByName_BooksTheMovement()
+    {
+        // Arrange
+        await SeedStockAsync();
+        HttpClient client = CreateAuthenticatedClient("stock-movements:create");
+        object request = new { productId = 101, warehouseId = 201, locationId = 301, quantity = -5m, reasonCode = "WriteOff" };
+
+        // Act
+        HttpResponseMessage response = await client.PostAsJsonAsync(Movements, request);
+
+        // Assert
+        JsonNode movement = await ReadJsonAsync(response, HttpStatusCode.Created);
+        Assert.That((string?)movement["reasonCode"], Is.EqualTo("WriteOff"));
+    }
+
+    [Test]
+    public async Task RecordMovement_LooksLikeProductionConsumption_StillNeedsStock()
+    {
+        // Arrange
+        await SeedStockAsync();
+        HttpClient client = CreateAuthenticatedClient("stock-movements:create");
+        object request = new
+        {
+            productId = 101,
+            warehouseId = 201,
+            locationId = 301,
+            quantity = -101m,
+            reasonCode = "ProductionConsumption",
+            sourceEventId = "MaterialConsumption:501"
+        };
+
+        // Act
+        HttpResponseMessage response = await client.PostAsJsonAsync(Movements, request);
+
+        // Assert
+        await AssertProblemAsync(response, HttpStatusCode.Conflict, "INSUFFICIENT_STOCK");
+    }
+
+    [Test]
     public async Task StockLevels_SeveralLocations_ReadEndpointsAgree()
     {
         // Arrange

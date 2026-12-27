@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Warehouse.Common.Enums;
 
 namespace Warehouse.ServiceModel.Requests.Inventory;
@@ -30,6 +31,7 @@ public sealed record RecordStockMovementRequest
     /// <summary>
     /// Gets the reason code per ISA-95 terminology. Required.
     /// </summary>
+    [JsonConverter(typeof(JsonStringEnumConverter<StockMovementReason>))]
     public required StockMovementReason ReasonCode { get; init; }
 
     /// <summary>

@@ -65,16 +65,13 @@ public sealed class ConsumerCorrelationAndWarningIntegrationTests : InventoryTes
         services.AddSingleton<IMutableCorrelationIdAccessor>(_mutableAccessor);
         _consumeScopeProvider = services.BuildServiceProvider();
 
-        // The SufficientStockValidator is intentionally omitted here to simulate the
-        // CHG-ENH-008 §2.3 B20 "concurrent consumers race the validator" scenario in which
-        // the row legitimately ends up negative after a successful RecordAsync — the spec
-        // requires that the warning fire in exactly this case.
         ValidationChain<Warehouse.ServiceModel.Requests.Inventory.RecordStockMovementRequest> validationChain =
             new(new IChainValidator<Warehouse.ServiceModel.Requests.Inventory.RecordStockMovementRequest>[]
             {
                 new ProductExistsValidator(Context),
                 new BatchTrackingValidator(Context),
-                new WarehouseExistsValidator(Context)
+                new WarehouseExistsValidator(Context),
+                new SufficientStockValidator(Context)
             });
 
         _service = new StockMovementService(

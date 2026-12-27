@@ -52,7 +52,7 @@ public sealed class MaterialConsumedEventConsumer : IConsumer<MaterialConsumedEv
         RecordStockMovementRequest request = BuildRequest(evt);
 
         Result<StockMovementDto> result = await _stockMovements
-            .RecordAsync(request, userId: evt.ConsumedByUserId, context.CancellationToken)
+            .RecordAsync(request, userId: evt.ConsumedByUserId, context.CancellationToken, allowNegativeStock: true)
             .ConfigureAwait(false);
 
         if (!result.IsSuccess)

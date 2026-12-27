@@ -94,8 +94,8 @@ public sealed class ProductionOutputEventConsumerTests
         RecordStockMovementRequest? captured = null;
         int capturedUserId = 0;
         _mockService
-            .Setup(s => s.RecordAsync(It.IsAny<RecordStockMovementRequest>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
-            .Callback<RecordStockMovementRequest, int, CancellationToken>((r, u, _) => { captured = r; capturedUserId = u; })
+            .Setup(s => s.RecordAsync(It.IsAny<RecordStockMovementRequest>(), It.IsAny<int>(), It.IsAny<CancellationToken>(), false))
+            .Callback<RecordStockMovementRequest, int, CancellationToken, bool>((r, u, _, _) => { captured = r; capturedUserId = u; })
             .ReturnsAsync(Result<StockMovementDto>.Success(BuildDto()));
 
         // Act
@@ -123,8 +123,8 @@ public sealed class ProductionOutputEventConsumerTests
         ProductionOutputEvent evt = BuildValidEvent(batchId: 909);
         RecordStockMovementRequest? captured = null;
         _mockService
-            .Setup(s => s.RecordAsync(It.IsAny<RecordStockMovementRequest>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
-            .Callback<RecordStockMovementRequest, int, CancellationToken>((r, _, _) => captured = r)
+            .Setup(s => s.RecordAsync(It.IsAny<RecordStockMovementRequest>(), It.IsAny<int>(), It.IsAny<CancellationToken>(), false))
+            .Callback<RecordStockMovementRequest, int, CancellationToken, bool>((r, _, _, _) => captured = r)
             .ReturnsAsync(Result<StockMovementDto>.Success(BuildDto()));
 
         // Act
@@ -142,7 +142,7 @@ public sealed class ProductionOutputEventConsumerTests
         ProductionOutputEvent evt = BuildValidEvent();
         StockMovementDto existing = BuildDto(id: 401);
         _mockService
-            .Setup(s => s.RecordAsync(It.IsAny<RecordStockMovementRequest>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .Setup(s => s.RecordAsync(It.IsAny<RecordStockMovementRequest>(), It.IsAny<int>(), It.IsAny<CancellationToken>(), false))
             .ReturnsAsync(Result<StockMovementDto>.Success(existing));
 
         // Act
@@ -151,7 +151,7 @@ public sealed class ProductionOutputEventConsumerTests
 
         // Assert
         _mockService.Verify(
-            s => s.RecordAsync(It.IsAny<RecordStockMovementRequest>(), It.IsAny<int>(), It.IsAny<CancellationToken>()),
+            s => s.RecordAsync(It.IsAny<RecordStockMovementRequest>(), It.IsAny<int>(), It.IsAny<CancellationToken>(), false),
             Times.Exactly(2));
         _mockService.VerifyNoOtherCalls();
     }
@@ -162,7 +162,7 @@ public sealed class ProductionOutputEventConsumerTests
         // Arrange — Covers CHG-FEAT-008 §2.6 Rules B18, B19.
         ProductionOutputEvent evt = BuildValidEvent();
         _mockService
-            .Setup(s => s.RecordAsync(It.IsAny<RecordStockMovementRequest>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .Setup(s => s.RecordAsync(It.IsAny<RecordStockMovementRequest>(), It.IsAny<int>(), It.IsAny<CancellationToken>(), false))
             .ReturnsAsync(Result<StockMovementDto>.Failure("INVALID_WAREHOUSE", "Warehouse not found.", 400));
 
         // Act

@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Warehouse.Common.ErrorCodes;
 using Warehouse.Common.Models;
 using Warehouse.Common.Validation;
 using Warehouse.Inventory.DBModel;
@@ -44,7 +45,7 @@ public sealed class SufficientStockValidator : IChainValidator<RecordStockMoveme
         decimal available = stockLevel?.QuantityOnHand ?? 0;
 
         if (available < Math.Abs(request.Quantity))
-            return Result.Failure("INSUFFICIENT_STOCK", "Insufficient stock for this movement.", 409);
+            return Result.Failure(CommonErrorCodes.InsufficientStock, "Insufficient stock for this movement.", 409);
 
         return null;
     }

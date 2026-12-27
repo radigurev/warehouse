@@ -52,15 +52,17 @@ public sealed class StockMovementService : BaseInventoryEntityService, IStockMov
     public async Task<Result<StockMovementDto>> RecordAsync(
         RecordStockMovementRequest request,
         int userId,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool allowNegativeStock = false)
     {
-        Result? validation = await _validationChain.ExecuteAsync(request, cancellationToken).ConfigureAwait(false);
-        if (validation is not null)
-            return Result<StockMovementDto>.Failure(validation.ErrorCode!, validation.ErrorMessage!, validation.StatusCode!.Value);
-
         Result<StockMovementDto>? duplicate = await TryGetExistingBySourceEventIdAsync(request.SourceEventId, cancellationToken).ConfigureAwait(false);
         if (duplicate is not null)
             return duplicate;
+
+        Result? validation = await _validationChain.ExecuteAsync(request, cancellationToken).ConfigureAwait(false);
+        bool isAllowedShortage = allowNegativeStock && validation?.ErrorCode == CommonErrorCodes.InsufficientStock;
+        if (validation is not null && !isAllowedShortage)
+            return Result<StockMovementDto>.Failure(validation.ErrorCode!, validation.ErrorMessage!, validation.StatusCode!.Value);
 
         StockMovement movement = CreateMovementEntity(request, userId);
         Context.StockMovements.Add(movement);

@@ -160,13 +160,14 @@ public sealed class ProductionEventConsumersIntegrationTests : InventoryTestBase
         }
     }
 
-    [Test]
-    public async Task ProductionConsumption_DuplicateDelivery_IsIdempotent()
+    [TestCase(100, 85)]
+    [TestCase(15, 0)]
+    public async Task ProductionConsumption_DuplicateDelivery_IsIdempotent(decimal onHand, decimal expectedOnHand)
     {
         // Arrange — Covers CHG-FEAT-008 §2.5 B15 and §2.7 B23.
         WarehouseEntity warehouse = await SeedWarehouseAsync().ConfigureAwait(false);
         Product product = await SeedProductAsync().ConfigureAwait(false);
-        await SeedStockLevelAsync(product.Id, warehouse.Id, quantityOnHand: 100m).ConfigureAwait(false);
+        await SeedStockLevelAsync(product.Id, warehouse.Id, quantityOnHand: onHand).ConfigureAwait(false);
 
         MaterialConsumedEvent evt = new()
         {
@@ -196,7 +197,7 @@ public sealed class ProductionEventConsumersIntegrationTests : InventoryTestBase
         using (new FluentAssertions.Execution.AssertionScope())
         {
             rowCount.Should().Be(1);
-            stockLevel!.QuantityOnHand.Should().Be(85m);
+            stockLevel!.QuantityOnHand.Should().Be(expectedOnHand);
         }
     }
 

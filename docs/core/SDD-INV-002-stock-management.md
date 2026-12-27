@@ -1,7 +1,7 @@
 # SDD-INV-002 — Stock Management
 
 > Status: Implemented
-> Last updated: 2026-05-22
+> Last updated: 2026-12-27
 > Owner: TBD
 > Category: Core
 
@@ -77,8 +77,10 @@ This spec defines the Stock Management sub-domain for the Warehouse Inventory sy
 #### 2.2.1 Record Stock Movement
 
 - The system MUST support recording stock movements with: product ID, warehouse ID, location ID, quantity (positive for inbound, negative for outbound), reason code, and optional reference (e.g., order ID, adjustment ID).
+- The reason code is sent by name, e.g. `"reasonCode": "Receipt"`. Its numeric value MUST be accepted as well.
 - The system MUST update the corresponding stock level after recording a movement.
 - The system MUST prevent movements that would result in a negative stock level. This MUST return a 409 Conflict error.
+- **Exception:** a consumption reported by production (`MaterialConsumedEvent`, §2.5) MUST be recorded even when it takes the stock level below zero (`CHG-FEAT-008` B22). API callers MUST NOT be able to request this.
 - The system MUST record `CreatedAtUtc` and `CreatedByUserId` on every movement.
 - Stock movements are immutable -- they MUST NOT be updated or deleted after creation.
 - If a product has `RequiresBatchTracking = true` (see SDD-INV-001), the movement MUST include a `BatchId`. Omitting it MUST return a 400 error with code `BATCH_REQUIRED`.
@@ -86,7 +88,7 @@ This spec defines the Stock Management sub-domain for the Warehouse Inventory sy
 **Edge cases:**
 - Recording a movement for a non-existent product MUST return a 400 Validation error with code `INVALID_PRODUCT`.
 - Recording a movement for a non-existent warehouse or location MUST return a 400 Validation error with code `INVALID_WAREHOUSE` or `INVALID_LOCATION`.
-- Recording a movement that would make stock negative MUST return a 409 Conflict error with code `INSUFFICIENT_STOCK`.
+- Recording a movement that would make stock negative MUST return a 409 Conflict error with code `INSUFFICIENT_STOCK` (production consumption excepted, see above).
 
 #### 2.2.2 Search Stock Movements
 
@@ -197,7 +199,7 @@ Inventory hosts two MassTransit consumers that subscribe to domain events publis
 **Idempotency (`SourceEventId`):**
 
 - `StockMovement` carries an optional `SourceEventId nvarchar(100) NULL` column backed by a unique filtered index `IX_StockMovement_SourceEventId_Unique WHERE [SourceEventId] IS NOT NULL`.
-- `RecordAsync` pre-checks for an existing movement with the same `SourceEventId`; on hit it short-circuits to `Result.Success(existingDto)` without inserting or publishing.
+- `RecordAsync` looks for an existing movement with the same `SourceEventId` before any other check; on hit it short-circuits to `Result.Success(existingDto)` without inserting or publishing.
 - A concurrent insert race is caught by `DbUpdateException` whose inner message references the unique-index name; the service re-queries by `SourceEventId` and returns the winning row.
 - Movements written by paths with no source event (manual adjustments, goods-receipt consumers, etc.) leave `SourceEventId` null and are unaffected by the index.
 
@@ -440,6 +442,11 @@ All error responses MUST use ProblemDetails (RFC 7807) format.
   - Added `SourceStocktakeSessionId` column to InventoryAdjustments schema
   - Renumbered validation rules V8-V21 → V9-V22
 
+- **v4 — Reason code by name, production consumption below zero (2026-12-27)** (non-breaking)
+  - §2.2.1: the reason code is accepted by name. Before, only its number was, so the app could not record a movement.
+  - §2.2.1: production consumption may take the stock level below zero, as `CHG-FEAT-008` B22 requires. Before, it was refused and the message ended in the error queue.
+  - §2.5: the `SourceEventId` lookup runs before all other checks (`CHG-FEAT-008` B15, B23), so a redelivered event is accepted even if its first delivery used up the stock.
+
 ---
 
 ## 8. Test Plan
@@ -503,6 +510,8 @@ All error responses MUST use ProblemDetails (RFC 7807) format.
 
 - `RecordMovement_ValidPayload_Returns201` [Integration]
 - `RecordMovement_InsufficientStock_Returns409` [Integration]
+- `RecordMovement_ReasonCodeByName_BooksTheMovement` [Integration]
+- `RecordMovement_LooksLikeProductionConsumption_StillNeedsStock` [Integration]
 - `SearchMovements_Returns200` [Integration]
 - `GetMovement_ExistingId_Returns200` [Integration]
 

@@ -122,8 +122,9 @@ public sealed class StockMovementServiceTests : InventoryTestBase
         result.StatusCode.Should().Be(400);
     }
 
-    [Test]
-    public async Task RecordAsync_InvalidWarehouse_ReturnsError()
+    [TestCase(10, false)]
+    [TestCase(-10, true)]
+    public async Task RecordAsync_InvalidWarehouse_ReturnsError(decimal quantity, bool allowNegativeStock)
     {
         // Arrange
         Product product = await SeedProductAsync().ConfigureAwait(false);
@@ -131,12 +132,12 @@ public sealed class StockMovementServiceTests : InventoryTestBase
         {
             ProductId = product.Id,
             WarehouseId = 9999,
-            Quantity = 10m,
+            Quantity = quantity,
             ReasonCode = StockMovementReason.Receipt
         };
 
         // Act
-        Result<StockMovementDto> result = await _sut.RecordAsync(request, 1, CancellationToken.None).ConfigureAwait(false);
+        Result<StockMovementDto> result = await _sut.RecordAsync(request, 1, CancellationToken.None, allowNegativeStock).ConfigureAwait(false);
 
         // Assert
         result.IsSuccess.Should().BeFalse();
@@ -173,7 +174,7 @@ public sealed class StockMovementServiceTests : InventoryTestBase
         // Arrange — Covers CHG-FEAT-008 §2.5 Rule B15.
         WarehouseEntity warehouse = await SeedWarehouseAsync().ConfigureAwait(false);
         Product product = await SeedProductAsync().ConfigureAwait(false);
-        await SeedStockLevelAsync(product.Id, warehouse.Id, quantityOnHand: 50m).ConfigureAwait(false);
+        await SeedStockLevelAsync(product.Id, warehouse.Id, quantityOnHand: 0m).ConfigureAwait(false);
         const string sourceEventId = "MaterialConsumption:42";
         StockMovement seeded = new()
         {
