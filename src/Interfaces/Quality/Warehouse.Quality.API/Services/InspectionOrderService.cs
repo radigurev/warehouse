@@ -128,7 +128,7 @@ public sealed class InspectionOrderService : BaseQualityEntityService, IInspecti
 
         await _publishWrapper.PublishInspectionCreatedAsync(order, userId, cancellationToken).ConfigureAwait(false);
 
-        return await GetByIdAsync(order.Id, cancellationToken).ConfigureAwait(false);
+        return Result<InspectionOrderDetailDto>.Success(Mapper.Map<InspectionOrderDetailDto>(order));
     }
 
     /// <inheritdoc />

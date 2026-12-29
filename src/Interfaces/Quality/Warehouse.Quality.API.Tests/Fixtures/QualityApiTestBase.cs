@@ -19,6 +19,7 @@ using Microsoft.IdentityModel.Tokens;
 using Moq;
 using Warehouse.Common.Models;
 using Warehouse.Auth.AspNetCore.Authorization;
+using Warehouse.Infrastructure.Correlation;
 using Warehouse.Infrastructure.Sequences;
 using Warehouse.Quality.API.Constants;
 using Warehouse.Quality.DBModel;
@@ -91,7 +92,11 @@ public abstract class QualityApiTestBase
 
                     services.RemoveAll<IHealthCheck>();
                     services.Configure<HealthCheckServiceOptions>(opts => opts.Registrations.Clear());
-                    services.AddMassTransitTestHarness();
+                    services.AddMassTransitTestHarness(bus => bus.UsingInMemory((context, cfg) =>
+                    {
+                        cfg.UseConsumeFilter(typeof(InboundCorrelationFilter<>), context);
+                        cfg.ConfigureEndpoints(context);
+                    }));
                     services.RemoveAll<IDistributedCache>();
                     services.AddDistributedMemoryCache();
 
@@ -122,6 +127,8 @@ public abstract class QualityApiTestBase
                                 ClockSkew = TimeSpan.Zero
                             };
                         });
+
+                    ConfigureServices(services);
                 });
             });
 
@@ -137,6 +144,13 @@ public abstract class QualityApiTestBase
     public virtual void TearDown()
     {
         _factory?.Dispose();
+    }
+
+    /// <summary>
+    /// Lets a test class replace services of the test host.
+    /// </summary>
+    protected virtual void ConfigureServices(IServiceCollection services)
+    {
     }
 
     /// <summary>

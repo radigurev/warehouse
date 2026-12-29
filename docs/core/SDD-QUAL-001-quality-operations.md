@@ -168,7 +168,7 @@ The list of required tests per product (`quality.ProductQualityTestRequirements`
 - Otherwise the consumer MUST create **one** order. Goods receipt: `TriggerSource = GoodsReceipt`, `SourceReferenceType = GoodsReceipt`, `SourceReferenceId = GoodsReceiptId`, `SourceEventId = "GoodsReceipt:{GoodsReceiptId}"`. Production output: `TriggerSource = ProductionOutput`, `SourceReferenceType = ProductionOrder`, `SourceReferenceId = ProductionOrderId`, `SourceEventId = "ProductionOutput:{ProductionOutputId}"`. `WarehouseId` comes from the event.
 - When `Quality:AutoStartConsumerOrders` is true (default), the order is created in `InProgress`.
 - The order, its lines, its status and its audit events (`InspectionLineAdded` per line, `InspectionOrderCreated`, `InspectionOrderStarted` when started) MUST be saved in one database transaction.
-- The messages of an attempt (`QualityEventOccurredEvent`, `QualityInspectionCreatedEvent`) MUST be sent only after the transaction is committed. A failed attempt MUST NOT send any.
+- The messages of an attempt (`QualityEventOccurredEvent`, `QualityInspectionCreatedEvent`) MUST be sent only after the transaction is committed. A failed attempt MUST NOT send any, and the attempt that creates the order MUST send all of them. When sending fails after the commit, the order stays, the next attempt finds it and succeeds, and the unsent messages are lost (`CLAUDE.md` §4 item 4).
 - When creation fails, the message MUST fail. It is tried again after 1, 5 and 15 seconds and then goes to the error queue. Each attempt MUST start with nothing left over from the previous one.
 
 #### 2.2.5 Consumer Idempotency
@@ -764,6 +764,7 @@ Every MUST and SHOULD rule above maps to at least one test below. Tests MUST ref
 - `ProductionOutputInspectionConsumer_PropagatesCorrelationIdToCreatedEvent` [Integration]
 - `Consumers_InventoryRefusesCalls_CreateStartedInspectionOrders` [Integration]
 - `GoodsReceiptCompletedEventConsumer_LaterAuditSaveFailed_RetriesAndPublishesNothing` [Integration]
+- `GoodsReceiptCompletedEventConsumer_FirstAttemptFailed_RetryPublishesEveryMessage` [Integration]
 
 ### 6.14 Integration Tests — Migration / Schema
 

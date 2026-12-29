@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Moq;
 using Warehouse.Common.Models;
+using Warehouse.Infrastructure.Sequences;
 using Warehouse.Quality.API.Constants;
 using Warehouse.Quality.API.Tests.Fixtures;
 using Warehouse.Quality.DBModel;
@@ -24,6 +25,21 @@ namespace Warehouse.Quality.API.Tests.Integration;
 [Category("Integration")]
 public sealed class ConsumerIntegrationTests : QualityApiTestBase
 {
+    private int _failingAttempts;
+
+    /// <inheritdoc />
+    protected override void ConfigureServices(IServiceCollection services)
+    {
+        _failingAttempts = 0;
+        Mock<ISequenceGenerator> sequence = new();
+        sequence
+            .Setup(s => s.NextAsync("QI", It.IsAny<CancellationToken>()))
+            .Returns(() => Interlocked.Decrement(ref _failingAttempts) >= 0
+                ? Task.FromException<string>(new TimeoutException())
+                : Task.FromResult($"QI-{Guid.NewGuid():N}"));
+        services.AddSingleton(sequence.Object);
+    }
+
     private async Task SeedActiveQualityTestAsync()
     {
         await WithDbContextAsync(async ctx =>
@@ -420,6 +436,35 @@ public sealed class ConsumerIntegrationTests : QualityApiTestBase
             savedAuditRows.Should().Be(1);
             harness.Published.Select<QualityEventOccurredEvent>().Should().BeEmpty();
             harness.Published.Select<Fault<GoodsReceiptCompletedEvent>>().Should().BeEmpty();
+        }
+    }
+
+    [Test]
+    public async Task GoodsReceiptCompletedEventConsumer_FirstAttemptFailed_RetryPublishesEveryMessage()
+    {
+        // Arrange — Covers SDD-QUAL-001 §2.2.4 (nothing is left over from the failed attempt).
+        await SeedTestAndRequirementAsync(productId: 100);
+        ITestHarness harness = await GetHarnessAsync();
+        GoodsReceiptCompletedEvent evt = BuildGoodsReceipt(receiptId: 1300, productId: 100);
+        evt.CorrelationId = "corr-int-002";
+        _failingAttempts = 1;
+
+        // Act
+        await harness.Bus.Publish(evt);
+        await harness.Consumed.Any<GoodsReceiptCompletedEvent>();
+        await harness.InactivityTask;
+
+        // Assert
+        int orderCount = await ReadDbContextAsync(async ctx =>
+            await ctx.InspectionOrders.CountAsync(o => o.SourceEventId == "GoodsReceipt:1300", CancellationToken.None));
+        using (new FluentAssertions.Execution.AssertionScope())
+        {
+            _failingAttempts.Should().Be(-1);
+            orderCount.Should().Be(1);
+            harness.Published.Select<QualityEventOccurredEvent>().Select(m => m.Context.Message.CorrelationId)
+                .Should().Equal("corr-int-002", "corr-int-002", "corr-int-002");
+            harness.Published.Select<QualityInspectionCreatedEvent>().Select(m => m.Context.Message.CorrelationId)
+                .Should().Equal("corr-int-002");
         }
     }
 

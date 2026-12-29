@@ -63,15 +63,12 @@ static void ConfigureServices(WebApplicationBuilder builder)
     services.AddWarehouseRedisCache(configuration);
     services.AddWarehouseMessageBus(configuration, bus =>
     {
-        bus.AddConsumer<GoodsReceiptCompletedEventConsumer>((context, consumer) =>
+        bus.AddConsumer<GoodsReceiptCompletedEventConsumer>();
+        bus.AddConsumer<ProductionOutputInspectionConsumer>();
+        bus.AddConfigureEndpointsCallback((context, _, endpoint) =>
         {
-            consumer.UseMessageRetry(ConfigureRetry);
-            consumer.UseInMemoryOutbox(context);
-        });
-        bus.AddConsumer<ProductionOutputInspectionConsumer>((context, consumer) =>
-        {
-            consumer.UseMessageRetry(ConfigureRetry);
-            consumer.UseInMemoryOutbox(context);
+            endpoint.UseMessageRetry(ConfigureRetry);
+            endpoint.UseInMemoryOutbox(context);
         });
     });
     services.AddSequenceGenerator<QualityDbContext>();
