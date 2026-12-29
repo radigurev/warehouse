@@ -408,7 +408,7 @@ public sealed class PickListService : BaseFulfillmentEntityService, IPickListSer
     {
         return Context.PickListLines
             .Where(pll => pll.SalesOrderLineId == soLineId && pll.PickList.Status != nameof(PickListStatus.Cancelled))
-            .Sum(pll => pll.RequestedQuantity);
+            .Sum(pll => pll.ActualQuantity ?? pll.RequestedQuantity);
     }
 
     /// <summary>

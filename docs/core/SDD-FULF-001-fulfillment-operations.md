@@ -1,7 +1,7 @@
 # SDD-FULF-001 -- Fulfillment Operations
 
 > Status: Implemented
-> Last updated: 2026-12-27
+> Last updated: 2026-12-29
 > Owner: TBD
 > Category: Core
 
@@ -153,6 +153,7 @@ The SO status machine defines the following valid transitions:
 - A pick list MUST reference an SO that is in `Confirmed` or `Picking` status. Generating a pick list against an SO in any other status MUST return a 409 Conflict error with code `SO_NOT_PICKABLE`.
 - The system MUST auto-generate a unique pick list number following the format `PL-{YYYYMMDD}-{sequential number padded to 4 digits}` (e.g., `PL-20260406-0001`).
 - The system MUST create pick list lines for each SO line specifying: the product, the warehouse, the source storage location (recommended location based on FIFO or available stock), and the quantity to pick.
+- The quantity to pick MUST be the SO line's ordered quantity minus its allocated quantity. The allocated quantity is summed over the line's pick list lines on pick lists that are not `Cancelled`: the actual picked quantity for a picked line, the requested quantity for a line not picked yet. A line with nothing left to allocate MUST NOT appear on the new pick list. The quantity missing after a short pick (§2.2.2) is therefore asked for again.
 - The system MUST set the initial status to `Pending`.
 - The system MUST reserve stock for each pick list line by publishing a `StockReservationRequestedEvent` or directly updating `QuantityReserved` on the corresponding `StockLevel` via MassTransit. The reservation MUST increase `QuantityReserved` by the pick quantity.
 - The system MUST validate that sufficient available stock (QuantityOnHand - QuantityReserved) exists at the specified location for each line. If insufficient stock exists for any line, the system MUST return a 409 Conflict error with code `INSUFFICIENT_STOCK`.
@@ -1124,6 +1125,9 @@ All error responses MUST use ProblemDetails (RFC 7807) format:
   - §2.2.1: the stock check counts what the SO itself still has reserved as available. Without this, that reservation could refuse the SO's next pick list for good. This extends the check of `CHG-ENH-007` B13.
   - §2.2.2: a short pick publishes its release after the pick is saved. Before, a failed save released stock that was never picked.
 
+- **v1.5 -- The next pick list asks for what a short pick left missing (2026-12-29)** (non-breaking)
+  - §2.2.1: a picked line counts as allocated with its picked quantity. Before, its requested quantity counted, so the SO got `SO_FULLY_ALLOCATED` and could be neither packed in full nor shipped.
+
 ---
 
 ## 8. Test Plan
@@ -1177,6 +1181,8 @@ All error responses MUST use ProblemDetails (RFC 7807) format:
 - `GenerateAsync_InsufficientStock_ReturnsConflictError` [Unit]
 - `GenerateAsync_FullyAllocatedSO_ReturnsConflictError` [Unit]
 - `GenerateAsync_PickedLineOnCancelledList_CountsAsAvailable` [Unit]
+- `GenerateAsync_ShortPick_AsksForMissingQuantity` [Unit]
+- `GenerateAsync_ShortPickOnOpenList_AsksOnlyForMissingQuantity` [Unit]
 - `GenerateAsync_GeneratesPickListNumber` [Unit]
 - `GenerateAsync_PublishesStockReservationRequestedEvent` [Unit]
 - `GenerateAsync_TransitionsSOToPicking` [Unit]

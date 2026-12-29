@@ -243,6 +243,49 @@ public sealed class PickListServiceTests : FulfillmentTestBase
     }
 
     [Test]
+    public async Task GenerateAsync_ShortPick_AsksForMissingQuantity()
+    {
+        // Arrange
+        SalesOrder so = await SeedSalesOrderAsync(status: nameof(SalesOrderStatus.Confirmed), orderedQuantity: 2.5m);
+        GeneratePickListRequest request = new() { SalesOrderId = so.Id };
+        PickListDetailDto firstList = (await _sut.GenerateAsync(request, 1, CancellationToken.None)).Value!;
+        await _sut.ConfirmPickAsync(firstList.Id, firstList.Lines.Single().Id, new ConfirmPickRequest { ActualQuantity = 1.05m }, 1, CancellationToken.None);
+
+        // Act
+        Result<PickListDetailDto> second = await _sut.GenerateAsync(request, 1, CancellationToken.None);
+
+        // Assert
+        Assert.That((second.IsSuccess, second.ErrorCode), Is.EqualTo((true, (string?)null)));
+        PickListLineDto missingLine = second.Value!.Lines.Single();
+        Assert.That(missingLine.RequestedQuantity, Is.EqualTo(1.45m));
+
+        await _sut.ConfirmPickAsync(second.Value.Id, missingLine.Id, new ConfirmPickRequest { ActualQuantity = 1.45m }, 1, CancellationToken.None);
+        Result<PickListDetailDto> third = await _sut.GenerateAsync(request, 1, CancellationToken.None);
+        Assert.That(third.ErrorCode, Is.EqualTo("SO_FULLY_ALLOCATED"));
+    }
+
+    [Test]
+    public async Task GenerateAsync_ShortPickOnOpenList_AsksOnlyForMissingQuantity()
+    {
+        // Arrange
+        SalesOrder so = await SeedSalesOrderAsync(status: nameof(SalesOrderStatus.Confirmed), productId: 100, orderedQuantity: 2.5m);
+        so.Lines.Add(new SalesOrderLine { ProductId = 200, OrderedQuantity = 1m, UnitPrice = 30m, LineTotal = 30m });
+        await Context.SaveChangesAsync(CancellationToken.None);
+        GeneratePickListRequest request = new() { SalesOrderId = so.Id };
+        PickListDetailDto firstList = (await _sut.GenerateAsync(request, 1, CancellationToken.None)).Value!;
+        int pickedLineId = firstList.Lines.Single(l => l.ProductId == 100).Id;
+        await _sut.ConfirmPickAsync(firstList.Id, pickedLineId, new ConfirmPickRequest { ActualQuantity = 1.05m }, 1, CancellationToken.None);
+
+        // Act
+        Result<PickListDetailDto> result = await _sut.GenerateAsync(request, 1, CancellationToken.None);
+
+        // Assert
+        Assert.That((result.IsSuccess, result.ErrorCode), Is.EqualTo((true, (string?)null)));
+        PickListLineDto missingLine = result.Value!.Lines.Single();
+        Assert.That((missingLine.ProductId, missingLine.RequestedQuantity), Is.EqualTo((100, 1.45m)));
+    }
+
+    [Test]
     public async Task ConfirmPickAsync_ValidRequest_SetsLineAsPicked()
     {
         // Arrange
