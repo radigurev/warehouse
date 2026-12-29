@@ -362,6 +362,31 @@ public sealed class ConsumerIntegrationTests : QualityApiTestBase
         orderCount.Should().Be(0);
     }
 
+    [Test]
+    public async Task Consumers_InventoryRefusesCalls_CreateStartedInspectionOrders()
+    {
+        // Arrange — Covers SDD-QUAL-001 §2.2.4 (the required tests alone decide).
+        InventoryMock
+            .Setup(c => c.GetProductByIdAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Result<ProductDetailDto>.Failure("SERVICE_UNAVAILABLE", "Inventory unavailable.", 503));
+        await SeedTestAndRequirementAsync(productId: 100);
+        ITestHarness harness = await GetHarnessAsync();
+
+        // Act
+        await harness.Bus.Publish(BuildGoodsReceipt(receiptId: 1100, productId: 100));
+        await harness.Bus.Publish(BuildProductionOutput(outputId: 1101, productId: 100));
+        await harness.InactivityTask;
+
+        // Assert
+        List<InspectionOrder> orders = await ReadDbContextAsync(async ctx =>
+            await ctx.InspectionOrders.AsNoTracking().Include(o => o.Lines).ToListAsync(CancellationToken.None));
+        using (new FluentAssertions.Execution.AssertionScope())
+        {
+            orders.Select(o => o.SourceEventId).Should().BeEquivalentTo(new[] { "GoodsReceipt:1100", "ProductionOutput:1101" });
+            orders.Should().OnlyContain(o => o.Status == InspectionOrderStatus.InProgress && o.Lines.Count == 1);
+        }
+    }
+
     private async Task<ITestHarness> GetHarnessAsync()
     {
         ITestHarness harness = Services.GetRequiredService<ITestHarness>();

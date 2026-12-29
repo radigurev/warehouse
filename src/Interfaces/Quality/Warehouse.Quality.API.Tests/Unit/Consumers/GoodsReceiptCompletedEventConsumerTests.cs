@@ -10,8 +10,6 @@ using Warehouse.Quality.API.Consumers;
 using Warehouse.Quality.API.Interfaces;
 using Warehouse.Quality.DBModel;
 using Warehouse.Quality.DBModel.Models;
-using Warehouse.ServiceModel.Clients;
-using Warehouse.ServiceModel.DTOs.Inventory;
 using Warehouse.ServiceModel.DTOs.Quality;
 using Warehouse.ServiceModel.Events;
 using Warehouse.ServiceModel.Requests.Quality;
@@ -26,7 +24,6 @@ namespace Warehouse.Quality.API.Tests.Unit.Consumers;
 public sealed class GoodsReceiptCompletedEventConsumerTests
 {
     private Mock<IInspectionOrderService> _mockOrderService = null!;
-    private Mock<IInventoryClient> _mockInventoryClient = null!;
     private Mock<IConfiguration> _mockConfiguration = null!;
     private Mock<ILogger<GoodsReceiptCompletedEventConsumer>> _mockLogger = null!;
     private QualityDbContext _db = null!;
@@ -36,7 +33,6 @@ public sealed class GoodsReceiptCompletedEventConsumerTests
     public void SetUp()
     {
         _mockOrderService = new Mock<IInspectionOrderService>();
-        _mockInventoryClient = new Mock<IInventoryClient>(MockBehavior.Loose);
         _mockConfiguration = new Mock<IConfiguration>();
         _mockLogger = new Mock<ILogger<GoodsReceiptCompletedEventConsumer>>();
 
@@ -72,7 +68,6 @@ public sealed class GoodsReceiptCompletedEventConsumerTests
 
         _sut = new GoodsReceiptCompletedEventConsumer(
             _mockOrderService.Object,
-            _mockInventoryClient.Object,
             _db,
             _mockConfiguration.Object,
             _mockLogger.Object);
@@ -116,24 +111,6 @@ public sealed class GoodsReceiptCompletedEventConsumerTests
         return ctx.Object;
     }
 
-    private void ConfigureProductInspection(int productId, bool requiresInspection)
-    {
-        _mockInventoryClient
-            .Setup(c => c.GetProductByIdAsync(productId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(Result<ProductDetailDto>.Success(new ProductDetailDto
-            {
-                Id = productId,
-                Code = $"P-{productId}",
-                Name = "Product",
-                UnitOfMeasureId = 1,
-                UnitOfMeasureName = "EA",
-                RequiresBatchTracking = false,
-                RequiresInspection = requiresInspection,
-                IsActive = true,
-                CreatedAtUtc = DateTime.UtcNow
-            }));
-    }
-
     /// <summary>
     /// Seeds an Active <c>QualityTest</c> plus a matching active
     /// <c>ProductQualityTestRequirement</c> (RequiredOn = Both) for the supplied product
@@ -170,29 +147,33 @@ public sealed class GoodsReceiptCompletedEventConsumerTests
     }
 
     [Test]
-    public async Task GoodsReceiptCompletedEventConsumer_ProductWithoutInspectionFlag_ExitsSilently()
+    public async Task GoodsReceiptCompletedEventConsumer_RepeatedProductLines_OneLinePerProductAndTest()
     {
-        // Arrange — Covers SDD-QUAL-001 §2.2.4 (no inspectable -> no order).
-        ConfigureProductInspection(100, requiresInspection: false);
+        // Arrange — Covers SDD-QUAL-001 §2.2.4 (a repeated product does not repeat a line).
+        await SeedTestRequirementForProductAsync(100);
+        GoodsReceiptCompletedEvent evt = BuildEvent(lines: new[]
+        {
+            new GoodsReceiptCompletedLine { GoodsReceiptLineId = 1, ProductId = 100, Quantity = 1m },
+            new GoodsReceiptCompletedLine { GoodsReceiptLineId = 2, ProductId = 100, Quantity = 2m }
+        });
 
         // Act
-        await _sut.Consume(BuildContext(BuildEvent()));
+        await _sut.Consume(BuildContext(evt));
 
         // Assert
         _mockOrderService.Verify(s => s.CreateFromConsumerAsync(
             It.IsAny<CreateInspectionOrderRequest>(), It.IsAny<string>(),
-            It.IsAny<IReadOnlyList<AddInspectionLineRequest>>(), It.IsAny<bool>(),
+            It.Is<IReadOnlyList<AddInspectionLineRequest>>(lines => lines.Count == 1), It.IsAny<bool>(),
             It.IsAny<int>(), It.IsAny<CancellationToken>()),
-            Times.Never);
+            Times.Once);
     }
 
     [Test]
-    public async Task GoodsReceiptCompletedEventConsumer_ProductWithInspectionFlag_CreatesInspectionOrderWithGoodsReceiptTrigger()
+    public async Task GoodsReceiptCompletedEventConsumer_ProductWithRequiredTest_CreatesInspectionOrderWithGoodsReceiptTrigger()
     {
         // Arrange — Covers SDD-QUAL-001 §2.2.4 (inspectable -> order).
         // Per CHG-FEAT-010 B22/B27 a per-product requirement row is needed so the new
         // short-circuit does not suppress the order.
-        ConfigureProductInspection(100, requiresInspection: true);
         await SeedTestRequirementForProductAsync(100);
         CreateInspectionOrderRequest? captured = null;
         _mockOrderService
@@ -227,8 +208,6 @@ public sealed class GoodsReceiptCompletedEventConsumerTests
         // Arrange — Covers SDD-QUAL-001 §2.2.4 (one order with multiple lines).
         // Per CHG-FEAT-010 B22 each product needs its own requirement row to contribute
         // an inspection line.
-        ConfigureProductInspection(100, requiresInspection: true);
-        ConfigureProductInspection(200, requiresInspection: true);
         int testId = await SeedTestRequirementForProductAsync(100, code: "QT-A");
         _db.ProductQualityTestRequirements.Add(new ProductQualityTestRequirement
         {
@@ -282,7 +261,6 @@ public sealed class GoodsReceiptCompletedEventConsumerTests
         // the service indicates success on the second call.
         // Per CHG-FEAT-010 B22 a per-product requirement row is needed to bypass the new
         // empty-requirements short-circuit.
-        ConfigureProductInspection(100, requiresInspection: true);
         await SeedTestRequirementForProductAsync(100);
 
         // Act
@@ -304,7 +282,6 @@ public sealed class GoodsReceiptCompletedEventConsumerTests
         // Arrange — Covers SDD-QUAL-001 §2.2.5 (race -> success). The consumer relies on the
         // service to absorb DbUpdateException internally; here we assert that when the service
         // returns success, the consumer completes normally without throwing.
-        ConfigureProductInspection(100, requiresInspection: true);
 
         // Act
         Func<Task> act = async () => await _sut.Consume(BuildContext(BuildEvent()));
@@ -318,7 +295,6 @@ public sealed class GoodsReceiptCompletedEventConsumerTests
     {
         // Arrange — Covers SDD-QUAL-001 §2.2.4 (autoStart=true).
         // Per CHG-FEAT-010 B22 a per-product requirement row is needed.
-        ConfigureProductInspection(100, requiresInspection: true);
         await SeedTestRequirementForProductAsync(100);
         bool? capturedAutoStart = null;
         _mockOrderService
@@ -347,7 +323,6 @@ public sealed class GoodsReceiptCompletedEventConsumerTests
     {
         // Arrange — Covers SDD-QUAL-001 §2.2.4 (autoStart=false honored).
         // Per CHG-FEAT-010 B22 a per-product requirement row is needed.
-        ConfigureProductInspection(100, requiresInspection: true);
         await SeedTestRequirementForProductAsync(100);
         Mock<IConfigurationSection> autoStartSection = new();
         autoStartSection.SetupGet(s => s.Value).Returns("false");
@@ -379,7 +354,6 @@ public sealed class GoodsReceiptCompletedEventConsumerTests
     public async Task GoodsReceiptCompletedEventConsumer_BuildInitialLines_NoRequirementsForProduct_OrderNotCreated()
     {
         // Arrange — Covers CHG-FEAT-010 §2.4 / B27 (no requirements -> no InspectionOrder).
-        ConfigureProductInspection(100, requiresInspection: true);
 
         // Act
         await _sut.Consume(BuildContext(BuildEvent()));
@@ -397,8 +371,6 @@ public sealed class GoodsReceiptCompletedEventConsumerTests
     public async Task GoodsReceiptCompletedEventConsumer_BuildInitialLines_SomeLinesHaveRequirements_OrderCreatedWithMatched()
     {
         // Arrange — Covers CHG-FEAT-010 B22 / B25 (mixed lines: matched + unmatched).
-        ConfigureProductInspection(100, requiresInspection: true);
-        ConfigureProductInspection(200, requiresInspection: true);
         int firstTestId = await SeedTestRequirementForProductAsync(100, code: "QT-MIX-A");
         // Add a second requirement for product 100 only.
         QualityTest secondTest = new()
@@ -458,7 +430,6 @@ public sealed class GoodsReceiptCompletedEventConsumerTests
     public async Task GoodsReceiptCompletedEventConsumer_BuildInitialLines_BothScopeMatches_GoodsReceiptTrigger()
     {
         // Arrange — Covers CHG-FEAT-010 B22 (RequiredOn = Both matches the GoodsReceipt trigger).
-        ConfigureProductInspection(100, requiresInspection: true);
         await SeedTestRequirementForProductAsync(100, code: "QT-BOTH-GR", requiredOn: QualityTestRequirementScope.Both);
         IReadOnlyList<AddInspectionLineRequest>? capturedLines = null;
         _mockOrderService
@@ -488,7 +459,6 @@ public sealed class GoodsReceiptCompletedEventConsumerTests
     public async Task GoodsReceiptCompletedEventConsumer_BuildInitialLines_ProductionOutputScopeExcluded()
     {
         // Arrange — Covers CHG-FEAT-010 B22 (ProductionOutput scope excluded from GoodsReceipt consumer).
-        ConfigureProductInspection(100, requiresInspection: true);
         await SeedTestRequirementForProductAsync(100, code: "QT-PO-ONLY", requiredOn: QualityTestRequirementScope.ProductionOutput);
 
         // Act
@@ -507,7 +477,6 @@ public sealed class GoodsReceiptCompletedEventConsumerTests
     public async Task GoodsReceiptCompletedEventConsumer_BuildInitialLines_InactiveRequirementExcluded()
     {
         // Arrange — Covers CHG-FEAT-010 V13 (IsActive = false excluded).
-        ConfigureProductInspection(100, requiresInspection: true);
         QualityTest test = new()
         {
             Code = "QT-INACT-1", Version = 1, Name = "Inactive req test",
@@ -543,7 +512,6 @@ public sealed class GoodsReceiptCompletedEventConsumerTests
     public async Task GoodsReceiptCompletedEventConsumer_BuildInitialLines_RetiredTestExcluded()
     {
         // Arrange — Covers CHG-FEAT-010 B33 case 1 (qt.Status filter excludes retired test).
-        ConfigureProductInspection(100, requiresInspection: true);
         QualityTest retired = new()
         {
             Code = "QT-RET-USED", Version = 1, Name = "Retired test",
@@ -581,7 +549,6 @@ public sealed class GoodsReceiptCompletedEventConsumerTests
         // outbound publishing relies on the MassTransit InboundCorrelationFilter which is wired
         // by the host pipeline (not invoked in this isolated unit test). We assert the consumer
         // does not strip or rewrite the correlation id when delegating to the service.
-        ConfigureProductInspection(100, requiresInspection: true);
         GoodsReceiptCompletedEvent evt = BuildEvent(correlationId: "corr-xyz-987");
 
         // Act

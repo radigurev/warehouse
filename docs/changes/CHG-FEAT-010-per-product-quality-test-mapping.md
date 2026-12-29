@@ -5,6 +5,7 @@
 > Owner: TBD
 > Priority: P2
 > Version: v1
+> 2026-12-30: the `RequiresInspection` pre-check (B36, B37) is superseded by SDD-QUAL-001 §2.2.4. The requirement rows alone decide.
 
 ## 1. Context & Scope
 

@@ -767,7 +767,7 @@ This document provides a bidirectional mapping between SDD specifications and so
 | `SDD-QUAL-001` | System spec | Authoritative — Quality test definitions, inspection orders, test executions, quality holds, quality events |
 | `SDD-INFRA-003` §2.1 | System spec | Reflective — added `QI` (`QI-{yyyyMMdd}-{nnnn}`) and `QT` (`QT-{nnnnnn}`) sequence keys |
 | `SDD-EVTLOG-001` §2.2.7 | System spec | Reflective — new `QualityEventOccurredEvent` consumption + TPT `eventlog.QualityEvents` table |
-| `SDD-INV-001` §3.1 V10b | System spec | Reflective — new `Product.RequiresInspection` flag (default false) consumed by Quality.API consumers |
+| `SDD-INV-001` §3.1 V10b | System spec | `Product.RequiresInspection` flag (default false); no longer read by Quality.API |
 | `SDD-AUTH-001` | System spec | Reflective — 11 quality permissions seeded (`quality-tests:{read,create,update,delete}`, `quality-inspections:{read,create,update,cancel}`, `quality-holds:{read,create,release}`, `quality-events:read`) |
 | `CHG-ENH-005` | Sibling change spec | All Quality error codes constants in `QualityErrorCodes.cs`; matching i18n entries in `errors.QUAL_*` |
 | `CHG-ENH-006` | Sibling change spec | Every published Quality event carries `CorrelationId` via `PublishWithCorrelationAsync` |

@@ -1,4 +1,5 @@
 using FluentAssertions;
+using Microsoft.EntityFrameworkCore;
 using Moq;
 using Warehouse.Common.ErrorCodes;
 using Warehouse.Common.Models;
@@ -706,5 +707,88 @@ public sealed class InspectionOrderServiceTests : QualityTestBase
             List<int> ids = result.Value!.Items.Select(i => i.Id).ToList();
             ids.Should().ContainInOrder(newest.Id, mid.Id, old.Id);
         }
+    }
+
+    [Test]
+    public async Task CreateFromConsumerAsync_LineSaveFailed_NextAttemptCreatesOneCompleteOrder()
+    {
+        // Arrange — Covers SDD-QUAL-001 §2.2.4 (all or nothing, clean retry).
+        QualityTest test = await SeedQualityTestAsync();
+        IReadOnlyList<AddInspectionLineRequest> lines = [BuildConsumerLine(test.Id)];
+        bool hasFailed = false;
+        Context.SavingChanges += (_, _) =>
+        {
+            if (hasFailed || !Context.ChangeTracker.Entries<InspectionLine>().Any(e => e.State == EntityState.Added))
+                return;
+
+            hasFailed = true;
+            throw new DbUpdateException("Connection lost");
+        };
+        Func<Task> attempt = () => _sut.CreateFromConsumerAsync(
+            BuildConsumerRequest(), "GoodsReceipt:42", lines, autoStart: true, userId: 7, CancellationToken.None);
+
+        // Act
+        await attempt.Should().ThrowAsync<DbUpdateException>();
+        await attempt();
+
+        // Assert
+        InspectionOrder order = await Context.InspectionOrders.AsNoTracking().Include(o => o.Lines).SingleAsync();
+        using (new FluentAssertions.Execution.AssertionScope())
+        {
+            order.Status.Should().Be(InspectionOrderStatus.InProgress);
+            order.Lines.Should().ContainSingle();
+        }
+    }
+
+    [TestCase(true, InspectionOrderStatus.InProgress)]
+    [TestCase(false, InspectionOrderStatus.Draft)]
+    public async Task CreateFromConsumerAsync_LinesWithoutBatch_CreatesOrderWithoutInventory(bool autoStart, string expectedStatus)
+    {
+        // Arrange — Covers SDD-QUAL-001 §2.2.4 (lines, status and audit events, no Inventory call).
+        QualityTest numeric = await SeedQualityTestAsync(code: "QT-NUM", version: 3);
+        QualityTest visual = await SeedQualityTestAsync(code: "QT-VIS", measurementKind: QualityMeasurementKind.Visual);
+        List<string> expectedEvents =
+        [
+            QualityEventTypes.InspectionLineAdded, QualityEventTypes.InspectionLineAdded, QualityEventTypes.InspectionOrderCreated
+        ];
+        if (autoStart)
+            expectedEvents.Add(QualityEventTypes.InspectionOrderStarted);
+
+        // Act
+        Result<InspectionOrderDetailDto> result = await _sut.CreateFromConsumerAsync(
+            BuildConsumerRequest(), "GoodsReceipt:42", [BuildConsumerLine(numeric.Id), BuildConsumerLine(visual.Id)],
+            autoStart, userId: 7, CancellationToken.None);
+
+        // Assert
+        InspectionOrder order = await Context.InspectionOrders.AsNoTracking().Include(o => o.Lines).SingleAsync();
+        using (new FluentAssertions.Execution.AssertionScope())
+        {
+            result.IsSuccess.Should().BeTrue();
+            order.Status.Should().Be(expectedStatus);
+            order.Lines.Select(l => (l.QualityTestCode, l.QualityTestVersion, l.MeasurementKind)).Should().BeEquivalentTo(new[]
+            {
+                ("QT-NUM", 3, QualityMeasurementKind.Numeric),
+                ("QT-VIS", 1, QualityMeasurementKind.Visual)
+            });
+            _mockEventService.Invocations.Select(i => (string)i.Arguments[0]).Should().Equal(expectedEvents);
+        }
+
+        _mockInventoryClient.VerifyNoOtherCalls();
+    }
+
+    private static CreateInspectionOrderRequest BuildConsumerRequest()
+    {
+        return new CreateInspectionOrderRequest
+        {
+            TriggerSource = InspectionTriggerSource.GoodsReceipt,
+            SourceReferenceType = InspectionSourceReferenceType.GoodsReceipt,
+            SourceReferenceId = 42,
+            WarehouseId = 1
+        };
+    }
+
+    private static AddInspectionLineRequest BuildConsumerLine(int qualityTestId)
+    {
+        return new AddInspectionLineRequest { QualityTestId = qualityTestId, ProductId = 100, BatchId = null, SampledQuantity = 0m };
     }
 }

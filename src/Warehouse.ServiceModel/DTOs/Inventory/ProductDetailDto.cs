@@ -66,7 +66,7 @@ public sealed record ProductDetailDto
     public required bool RequiresBatchTracking { get; init; }
 
     /// <summary>
-    /// Gets whether this product requires a quality inspection on goods receipt and production output.
+    /// Gets the product's inspection flag; Quality does not read it.
     /// </summary>
     public bool RequiresInspection { get; init; }
 

@@ -4,8 +4,6 @@ using Warehouse.Common.Models;
 using Warehouse.Quality.API.Constants;
 using Warehouse.Quality.API.Interfaces;
 using Warehouse.Quality.DBModel;
-using Warehouse.ServiceModel.Clients;
-using Warehouse.ServiceModel.DTOs.Inventory;
 using Warehouse.ServiceModel.DTOs.Quality;
 using Warehouse.ServiceModel.Events;
 using Warehouse.ServiceModel.Requests.Quality;
@@ -14,14 +12,13 @@ namespace Warehouse.Quality.API.Consumers;
 
 /// <summary>
 /// Consumes <see cref="ProductionOutputEvent"/> from Production.API and creates one
-/// <c>InspectionOrder</c> per production output where the produced product carries
-/// <c>RequiresInspection = true</c>. Idempotent via <c>SourceEventId</c>.
+/// <c>InspectionOrder</c> per production output where the produced product has an active
+/// required test. Idempotent via <c>SourceEventId</c>.
 /// <para>Specification: SDD-QUAL-001 §2.2.4, §2.2.5.</para>
 /// </summary>
 public sealed class ProductionOutputInspectionConsumer : IConsumer<ProductionOutputEvent>
 {
     private readonly IInspectionOrderService _orderService;
-    private readonly IInventoryClient _inventoryClient;
     private readonly QualityDbContext _db;
     private readonly IConfiguration _configuration;
     private readonly ILogger<ProductionOutputInspectionConsumer> _logger;
@@ -31,13 +28,11 @@ public sealed class ProductionOutputInspectionConsumer : IConsumer<ProductionOut
     /// </summary>
     public ProductionOutputInspectionConsumer(
         IInspectionOrderService orderService,
-        IInventoryClient inventoryClient,
         QualityDbContext db,
         IConfiguration configuration,
         ILogger<ProductionOutputInspectionConsumer> logger)
     {
         _orderService = orderService;
-        _inventoryClient = inventoryClient;
         _db = db;
         _configuration = configuration;
         _logger = logger;
@@ -49,20 +44,6 @@ public sealed class ProductionOutputInspectionConsumer : IConsumer<ProductionOut
         ProductionOutputEvent evt = context.Message;
 
         using IDisposable? scope = _logger.BeginScope(BuildLogScope(evt));
-
-        Result<ProductDetailDto> productResult = await _inventoryClient
-            .GetProductByIdAsync(evt.ProductId, context.CancellationToken).ConfigureAwait(false);
-        if (!productResult.IsSuccess)
-        {
-            _logger.LogWarning("Failed to resolve product {ProductId} for inspection check: {ErrorCode}", evt.ProductId, productResult.ErrorCode);
-            return;
-        }
-
-        if (!productResult.Value!.RequiresInspection)
-        {
-            _logger.LogDebug("Product {ProductId} does not require inspection; skipping.", evt.ProductId);
-            return;
-        }
 
         CreateInspectionOrderRequest orderRequest = new()
         {

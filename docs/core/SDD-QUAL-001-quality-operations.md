@@ -1,7 +1,7 @@
 # SDD-QUAL-001 — Quality Operations
 
 > Status: Implemented
-> Last updated: 2026-12-27
+> Last updated: 2026-12-30
 > Owner: TBD
 > Category: Core
 > Source of truth: Authoritative (this spec defines target behavior; the implementator MUST match it)
@@ -25,8 +25,8 @@ This spec defines the Quality Operations domain for the Warehouse system. It cov
 - **Test Execution** — `TestExecution`: records the result of one inspection line (numeric value, boolean value, or pass/fail). Auto-evaluated against the acceptance criteria carried on the linked `QualityTest`. **Immutable** — re-tests create new `TestExecution` rows; existing rows are never updated.
 - **Quality Holds** — `QualityHold` entity placing a hold on a `(ProductId, BatchId, WarehouseId?, LocationId?)` tuple to block picking / shipping. Hold publish/release are emitted as `QualityHoldPlacedEvent` / `QualityHoldReleasedEvent`. **Consumer-side blocking** (Inventory / Fulfillment reacting to the events to actually reject picks or deduct from `available`) is OUT of scope for v1 — see "Out of scope" below.
 - **Quality Events** — `QualityEvent` immutable audit log persisted to `quality.QualityEvents` and republished as `QualityEventOccurredEvent` for the EventLog service (mirrors `ProductionEventOccurredEvent` and `PurchaseEventOccurredEvent` per `SDD-EVTLOG-001`).
-- **Goods-receipt inspection trigger** — `GoodsReceiptCompletedEventConsumer` MUST create a "receiving" `InspectionOrder` automatically when any line on the completed receipt references a `Product` with `RequiresInspection = true` (see Open Question OQ-2 — v1 ships the consumer; product-side `RequiresInspection` is a Phase 2 reflective update to `SDD-INV-001`).
-- **Production output inspection trigger** — `ProductionOutputInspectionConsumer` MUST create an "in-process / final" `InspectionOrder` automatically when the produced product carries `RequiresInspection = true`.
+- **Goods-receipt inspection trigger** — `GoodsReceiptCompletedEventConsumer` MUST create a "receiving" `InspectionOrder` automatically when at least one product on the completed receipt has an active required test for goods receipts (§2.2.4).
+- **Production output inspection trigger** — `ProductionOutputInspectionConsumer` MUST create an "in-process / final" `InspectionOrder` automatically when the produced product has an active required test for production output (§2.2.4).
 - **Document number generation** via `ISequenceGenerator` with two new sequence keys: `QI` (Quality Inspection) and `QT` (Quality Test code, only when auto-generated — see V1). Added reflectively to `SDD-INFRA-003` in Phase 2.
 - **Cross-cutting compliance** — correlation-ID propagation on every published event (CHG-ENH-006), ProblemDetails error responses with codes from a new `QualityErrorCodes.cs` constants file (CHG-ENH-005), JWT/RBAC authorization with permission constants `quality-tests:{read,create,update,delete}`, `quality-inspections:{read,create,update}`, `quality-holds:{read,create,release}`, `quality-events:read`, NLog structured logging, liveness/readiness health checks, Polly resilience on outbound HttpClients.
 - **Optional typed-HttpClient outbound** — `IInventoryClient` extension for `GetBatchByIdAsync` to validate batch references at inspection-order creation time (Phase 2 may opt for "validate the tuple only at hold time" instead — flagged as Open Question OQ-1).
@@ -48,7 +48,7 @@ This spec defines the Quality Operations domain for the Warehouse system. It cov
 ### Related specs (cross-references)
 
 - `SDD-AUTH-001` — JWT authentication and `[RequirePermission("resource:action")]` authorization apply to every Quality endpoint.
-- `SDD-INV-001` — `Product` provides the `RequiresInspection` flag (Phase 2 reflective add) and the source of product metadata; `BillOfMaterials` is NOT referenced from Quality v1.
+- `SDD-INV-001` — `Product` is the source of product metadata. The consumers do not read it, and `Product.RequiresInspection` no longer counts (§2.2.4). `BillOfMaterials` is NOT referenced from Quality v1.
 - `SDD-INV-002` — `Batch` is the canonical lot record; `QualityHold` tuples include `BatchId`; the consumer-side hold enforcement (deferred) will read here.
 - `SDD-INV-003` — `Warehouse` and `StorageLocation` are referenced by `QualityHold` tuples (cross-schema, plain integer FKs without enforced cross-DB FK constraint).
 - `SDD-PURCH-001` — Quality consumes `GoodsReceiptCompletedEvent` published by Purchasing.
@@ -135,7 +135,7 @@ The acceptance criteria are stored as a single discriminated JSON column on `Qua
 
 #### 2.2.2 Inspection Lines
 
-- Each `InspectionLine` MUST specify: `QualityTestId` (a `QualityTest` in status `Active` at creation time — see §2.1.4), `ProductId` (cross-service Inventory ref), optional `BatchId` (required when the linked product has `RequiresBatchTracking = true` per `SDD-INV-001`), optional `LocationId`, `SampledQuantity` (decimal, ≥ 0; 0 represents "100% inspection — no destructive sample"), and optional notes.
+- Each `InspectionLine` MUST specify: `QualityTestId` (a `QualityTest` in status `Active` at creation time — see §2.1.4), `ProductId` (cross-service Inventory ref), optional `BatchId` (required when the linked product has `RequiresBatchTracking = true` per `SDD-INV-001`), optional `LocationId`, `SampledQuantity` (decimal, ≥ 0; 0 represents "100% inspection — no destructive sample"), and optional notes. Lines created by the consumers are the exception: they are not checked against Inventory (§2.2.4).
 - The system MUST permit adding, updating, and removing inspection lines only while the order is in `Draft` status. Attempting any line modification on a non-`Draft` order MUST return HTTP 409 with code `INSPECTION_ORDER_NOT_EDITABLE`.
 - The system MUST require ≥ 1 inspection line before the order can transition to `InProgress`.
 - The system MUST enforce that a single `InspectionOrder` does NOT contain duplicate `(QualityTestId, ProductId, BatchId)` tuples; duplicates MUST return HTTP 409 with code `DUPLICATE_INSPECTION_LINE`.
@@ -158,27 +158,17 @@ The acceptance criteria are stored as a single discriminated JSON column on `Qua
 
 #### 2.2.4 Consumer-Driven Creation (Goods Receipt + Production Output)
 
-> **Updated by CHG-FEAT-010 (2026-05-26).** The line-population step now joins the new
-> `quality.ProductQualityTestRequirements` table to determine which tests apply to each
-> product, replacing the v1 "associate every currently-Active QualityTest" Cartesian default.
-> When zero requirement rows match for ALL inspectable lines on a goods-receipt event (or for
-> the single produced product on a production-output event), the consumer MUST NOT create an
-> `InspectionOrder` and MUST log an Information message with the source event identifier.
+The list of required tests per product (`quality.ProductQualityTestRequirements`) alone decides what is inspected.
 
-- A `GoodsReceiptCompletedEventConsumer` MUST consume `GoodsReceiptCompletedEvent` (existing event in `Warehouse.ServiceModel/Events/`, see `SDD-PURCH-001`). On each consumed event the consumer MUST:
-  1. Identify all received lines whose `ProductId` corresponds to a `Product` with `RequiresInspection = true` (resolved via the typed `IInventoryClient` — note: `Product.RequiresInspection` is a Phase 2 reflective add to `SDD-INV-001`; OQ-2).
-  2. If **no** matching lines exist, the consumer MUST exit silently (no inspection order is created).
-  3. For each remaining inspectable line, query `ProductQualityTestRequirements` joined to `QualityTests` with the predicate `pqtr.ProductId == line.ProductId AND pqtr.IsActive == true AND (pqtr.RequiredOn == GoodsReceipt OR pqtr.RequiredOn == Both) AND qt.Status == Active`. The result set determines the `(ProductId, QualityTestId)` pairs to materialise as inspection lines (one line per matched `(ProductId, QualityTestId)` tuple, `BatchId = null` for the goods-receipt path).
-  4. If the union of matched requirements across **all** inspectable receipt lines is empty, the consumer MUST log Information `"No active quality-test requirements for any inspectable line on GoodsReceipt {GoodsReceiptNumber}; skipping inspection order."` and exit without creating an `InspectionOrder`. (CHG-FEAT-010 B27.)
-  5. Otherwise create **one** `InspectionOrder` with `TriggerSource = GoodsReceipt`, `SourceReferenceType = GoodsReceipt`, `SourceReferenceId = GoodsReceiptId`, `SourceEventId = "GoodsReceipt:{GoodsReceiptId}"` (used for idempotency — see §2.2.5), `WarehouseId` from the receipt, and the matched inspection lines.
-  6. The consumer MUST automatically start the order (transition to `InProgress`) on the same database transaction if a configurable flag `Quality:AutoStartConsumerOrders` (default: `true`) is set.
-- A `ProductionOutputInspectionConsumer` MUST consume `ProductionOutputEvent` (existing event, `SDD-PROD-001` §2.7.2). On each consumed event the consumer MUST:
-  1. Resolve the `Product` via `IInventoryClient` and check `RequiresInspection`.
-  2. If false, exit silently.
-  3. Query `ProductQualityTestRequirements` joined to `QualityTests` with the predicate `pqtr.ProductId == evt.ProductId AND pqtr.IsActive == true AND (pqtr.RequiredOn == ProductionOutput OR pqtr.RequiredOn == Both) AND qt.Status == Active`.
-  4. If no rows match, the consumer MUST log Information `"No active quality-test requirements for Product {ProductId} on ProductionOutput {ProductionOutputId}; skipping inspection order."` and exit without creating an `InspectionOrder`. (CHG-FEAT-010 B26.)
-  5. Otherwise create **one** `InspectionOrder` with `TriggerSource = ProductionOutput`, `SourceReferenceType = ProductionOrder`, `SourceReferenceId = ProductionOrderId`, `SourceEventId = "ProductionOutput:{ProductionOutputId}"`, `WarehouseId` from the event, and **one** `InspectionLine` per matched `QualityTestId` (each with the produced `(ProductId, BatchId)`).
-  6. The consumer MUST automatically start the order under the same flag as above.
+- A requirement applies when `ProductId` matches, `IsActive = true`, `RequiredOn` is the trigger (`GoodsReceipt` or `ProductionOutput`) or `Both`, and the test's `Status = Active`.
+- The consumers MUST NOT call Inventory or any other service and MUST NOT read `Product.RequiresInspection`. Product, warehouse, location and batch are taken from the event and are not checked again (V19-V21 apply to lines added over the API).
+- `GoodsReceiptCompletedEventConsumer` MUST create one line per product on the receipt and applicable test, with `BatchId = null`, also for batch-tracked products. Several receipt lines with the same product MUST NOT repeat a line.
+- `ProductionOutputInspectionConsumer` MUST create one line per applicable test, with the produced `ProductId` and `BatchId`.
+- When no requirement applies, the consumer MUST NOT create an `InspectionOrder` and MUST log Information: `"No active quality-test requirements for any line on GoodsReceipt {GoodsReceiptNumber}; skipping inspection order."` or `"No active quality-test requirements for Product {ProductId} on ProductionOutput {ProductionOutputId}; skipping inspection order."`
+- Otherwise the consumer MUST create **one** order. Goods receipt: `TriggerSource = GoodsReceipt`, `SourceReferenceType = GoodsReceipt`, `SourceReferenceId = GoodsReceiptId`, `SourceEventId = "GoodsReceipt:{GoodsReceiptId}"`. Production output: `TriggerSource = ProductionOutput`, `SourceReferenceType = ProductionOrder`, `SourceReferenceId = ProductionOrderId`, `SourceEventId = "ProductionOutput:{ProductionOutputId}"`. `WarehouseId` comes from the event.
+- When `Quality:AutoStartConsumerOrders` is true (default), the order is created in `InProgress`.
+- The order, its lines, its status and its audit events (`InspectionLineAdded` per line, `InspectionOrderCreated`, `InspectionOrderStarted` when started) MUST be saved in one database transaction.
+- When creation fails, the message MUST fail. It is tried again after 1, 5 and 15 seconds and then goes to the error queue. Each attempt MUST start with nothing left over from the previous one.
 
 #### 2.2.5 Consumer Idempotency
 
@@ -196,7 +186,7 @@ The acceptance criteria are stored as a single discriminated JSON column on `Qua
 
 **Edge cases:**
 - Creating an inspection order with zero lines MUST be permitted in `Draft` status, but transitioning to `InProgress` MUST return HTTP 409 with code `INSPECTION_ORDER_REQUIRES_LINES`.
-- Creating an inspection order with `BatchId` omitted on a `RequiresBatchTracking = true` product MUST return HTTP 400 with code `BATCH_REQUIRED`.
+- Adding a line over the API with `BatchId` omitted on a `RequiresBatchTracking = true` product MUST return HTTP 400 with code `BATCH_REQUIRED`.
 - Cancelling an `InProgress` order that already has a recorded `TestExecution` MUST return HTTP 409 with code `INVALID_INSPECTION_STATUS_TRANSITION`.
 - Completing an `InProgress` order with any line missing a `TestExecution` MUST return HTTP 409 with code `INSPECTION_LINE_MISSING_EXECUTION`.
 - Closing an already-closed order MUST return HTTP 409 with code `INVALID_INSPECTION_STATUS_TRANSITION`.
@@ -531,6 +521,7 @@ ProblemDetails envelope:
   - New event contracts in `src/Warehouse.ServiceModel/Events/`: `QualityInspectionCreatedEvent`, `QualityInspectionCompletedEvent`, `QualityInspectionFailedEvent`, `QualityHoldPlacedEvent`, `QualityHoldReleasedEvent`, `QualityEventOccurredEvent`.
   - ProblemDetails error responses, JWT/RBAC authorization with permissions `quality-tests:{read,create,update,delete}`, `quality-inspections:{read,create,update}`, `quality-holds:{read,create,release}`, `quality-events:read`. Correlation-ID propagation on every published event.
   - **Non-breaking** (new service, no existing surface). Any future change that renames event fields, removes a status, or changes the acceptance-criteria envelope is **breaking** and MUST bump to `v2`.
+- **2026-12-30 — Inspections from events.** The consumers asked Inventory without a login, got a 401 and dropped the event. The list of required tests is now the only gate, no other service is called, creation is all-or-nothing and a failed event is retried (§2.2.4).
 
 ---
 
@@ -597,6 +588,8 @@ Every MUST and SHOULD rule above maps to at least one test below. Tests MUST ref
 - `GetByIdAsync_NonExistent_ReturnsInspectionOrderNotFound` [Unit]
 - `SearchAsync_FilterByStatusAndTrigger_ReturnsMatchingOrders` [Unit]
 - `SearchAsync_DefaultSort_SortsByCreatedDateDescending` [Unit]
+- `CreateFromConsumerAsync_LineSaveFailed_NextAttemptCreatesOneCompleteOrder` [Unit]
+- `CreateFromConsumerAsync_LinesWithoutBatch_CreatesOrderWithoutInventory` [Unit]
 
 ### 6.3 Unit Tests — `TestExecutionServiceTests`
 
@@ -652,16 +645,15 @@ Every MUST and SHOULD rule above maps to at least one test below. Tests MUST ref
 
 ### 6.6 Unit Tests — Consumers
 
-- `GoodsReceiptCompletedEventConsumer_ProductWithoutInspectionFlag_ExitsSilently` [Unit]
-- `GoodsReceiptCompletedEventConsumer_ProductWithInspectionFlag_CreatesInspectionOrderWithGoodsReceiptTrigger` [Unit]
+- `GoodsReceiptCompletedEventConsumer_RepeatedProductLines_OneLinePerProductAndTest` [Unit]
+- `GoodsReceiptCompletedEventConsumer_ProductWithRequiredTest_CreatesInspectionOrderWithGoodsReceiptTrigger` [Unit]
 - `GoodsReceiptCompletedEventConsumer_MultipleInspectableLines_CreatesSingleOrderWithMultipleLines` [Unit]
 - `GoodsReceiptCompletedEventConsumer_DuplicateSourceEventId_TreatedAsSuccess_NoDuplicateOrder` [Unit]
 - `GoodsReceiptCompletedEventConsumer_DbUpdateExceptionOnSourceEventIdRace_TreatedAsSuccess` [Unit]
 - `GoodsReceiptCompletedEventConsumer_AutoStartFlagTrue_TransitionsCreatedOrderToInProgress` [Unit]
 - `GoodsReceiptCompletedEventConsumer_AutoStartFlagFalse_LeavesOrderAsDraft` [Unit]
 - `GoodsReceiptCompletedEventConsumer_PropagatesInboundCorrelationId` [Unit]
-- `ProductionOutputInspectionConsumer_ProductWithoutInspectionFlag_ExitsSilently` [Unit]
-- `ProductionOutputInspectionConsumer_ProductWithInspectionFlag_CreatesOrderWithProductionOutputTrigger` [Unit]
+- `ProductionOutputInspectionConsumer_ProductWithRequiredTest_CreatesOrderWithProductionOutputTrigger` [Unit]
 - `ProductionOutputInspectionConsumer_DuplicateSourceEventId_TreatedAsSuccess_NoDuplicateOrder` [Unit]
 - `ProductionOutputInspectionConsumer_PropagatesInboundCorrelationId` [Unit]
 
@@ -769,6 +761,7 @@ Every MUST and SHOULD rule above maps to at least one test below. Tests MUST ref
 - `ProductionOutputInspectionConsumer_HappyPath_CreatesInspectionOrderAndStartsIt` [Integration]
 - `ProductionOutputInspectionConsumer_DuplicateSourceEventId_NoDuplicateOrder` [Integration]
 - `ProductionOutputInspectionConsumer_PropagatesCorrelationIdToCreatedEvent` [Integration]
+- `Consumers_InventoryRefusesCalls_CreateStartedInspectionOrders` [Integration]
 
 ### 6.14 Integration Tests — Migration / Schema
 
@@ -853,7 +846,7 @@ The composition root MUST register:
 - AutoMapper profile `QualityMappingProfile` in `src/Warehouse.Mapping/Profiles/Quality/`.
 - FluentValidation registration via assembly scan.
 - Typed HttpClient `IInventoryClient` via `AddWarehouseHttpClient` with `forwardBearerToken: true` per `SDD-INFRA-001` §2.12 and `CHG-ENH-007`.
-- MassTransit with two consumers (`GoodsReceiptCompletedEventConsumer`, `ProductionOutputInspectionConsumer`) and the standard publish endpoint.
+- MassTransit with two consumers (`GoodsReceiptCompletedEventConsumer`, `ProductionOutputInspectionConsumer`), each retried per §2.2.4, and the standard publish endpoint.
 - Health checks: `AddDbContextCheck<QualityDbContext>()` and `AddRabbitMQ(...)` for readiness; liveness has no checks.
 - `UseWarehousePipeline(...)` for correlation-ID middleware, ProblemDetails, JWT auth.
 
@@ -863,7 +856,7 @@ The Quality service uses the existing `IInventoryClient` typed client for cross-
 
 - `GetWarehouseByIdAsync` — called when creating inspection orders and holds.
 - `GetLocationByIdAsync` (already exists) — for line/hold location validation.
-- `GetProductByIdAsync` (already exists) — to read `RequiresBatchTracking` and (new in Phase 2) `RequiresInspection` on the product.
+- `GetProductByIdAsync` — to read `RequiresBatchTracking` when a line is added over the API, and to check the product when a required test is linked.
 - `GetBatchByIdAsync` (NEW — extension to `IInventoryClient`, Phase 2 reflective update to `SDD-INFRA-001` §2.12 and `CHG-ENH-007`) — to verify a batch belongs to the supplied product and is not deleted. **OQ-1: this method may be deferred if Phase 2 chooses to do `(product, batch)` validation only at hold-place time via `GetProductByIdAsync` + a lighter `BatchExistsAsync` call. The decision is left to the implementator.**
 
 All outbound calls go through Polly resilience pipelines (retry + circuit breaker + timeout) registered in `Warehouse.Infrastructure` per `SDD-INFRA-001`. A circuit-open or `5xx` failure MUST surface as HTTP 503 `SERVICE_UNAVAILABLE` to the API caller.
@@ -910,7 +903,7 @@ All outbound calls go through Polly resilience pipelines (retry + circuit breake
 ## 9. Open Questions
 
 1. **OQ-1 — Batch validation. RESOLVED (2026-05-26).** `IInventoryClient.GetBatchByIdAsync` is implemented (proxies `GET /api/v1/batches/{id}` on Inventory.API). `QualityHoldService.PlaceAsync` validates the batch exists AND its `ProductId` matches the request's `ProductId` — returns HTTP 400 `INVALID_BATCH` otherwise. `InspectionOrderService.AddLineAsync` performs the same validation when `BatchId` is supplied (batch-tracked products) — returns HTTP 400 `INVALID_BATCH` on missing batch or product mismatch.
-2. **OQ-2 — `Product.RequiresInspection` flag. RESOLVED (2026-05-23).** Added to `Inventory.DBModel.Models.Product` with EF Core migration `AddRequiresInspectionToProduct`; default `false`; exposed via `ProductDetailDto.RequiresInspection`. Reflective update to `SDD-INV-001` §3.1 V10b shipped in Phase 2.
+2. **OQ-2 — `Product.RequiresInspection` flag. RESOLVED (2026-05-23).** Added to `Inventory.DBModel.Models.Product` with EF Core migration `AddRequiresInspectionToProduct`; default `false`; exposed via `ProductDetailDto.RequiresInspection`. Reflective update to `SDD-INV-001` §3.1 V10b shipped in Phase 2. Superseded 2026-12-30: Quality no longer reads the flag (§2.2.4).
 3. **OQ-3 — Acceptance-criteria storage shape. RESOLVED (2026-05-23).** v1 stores acceptance criteria as a single JSON column (`QualityTest.AcceptanceCriteriaJson`). `AcceptanceCriteriaEvaluator` parses and validates per measurement kind at activate/record time. A future CHG may introduce discriminated child entities if reporting needs index-friendly query shapes. **Consumer-driven inspection-line auto-population: RESOLVED (2026-05-26) by CHG-FEAT-010.** Per-product mapping landed as `quality.ProductQualityTestRequirements`; the consumer queries the table joined to `QualityTests` filtering by `IsActive`, `RequiredOn` scope, and `QualityTest.Status = Active`. Behavior is a tightening — no inspection order is created when zero requirements match. Operators populate the table via the three new endpoints under `/api/v1/products/{productId}/quality-tests` and the admin bulk endpoint `POST /api/v1/admin/quality-test-requirements/bulk`.
 4. **OQ-4 — Hold semantics in v1. RESOLVED (2026-05-26) for the pick-list flow by CHG-FEAT-009.** `QualityHoldPlacedEvent` / `QualityHoldReleasedEvent` continue to be published to the bus. Fulfillment's `PickListService.GenerateAsync` now consults the new `GET /api/v1/quality-holds/active-check` endpoint via `IQualityClient` and refuses pick-list generation with HTTP 409 / `PRODUCT_ON_QUALITY_HOLD` when an active hold is detected for the SO's `(WarehouseId, ProductId)` pair. Other downstream consumers (Shipment release, Customer Return inbound, Inventory reservation pipeline) remain out of scope; further CHGs may extend the pattern. The `QualityHoldDto.AdvisoryOnly` flag is retained for backwards compatibility but no longer accurately reflects pick-list enforcement.
 5. **OQ-5 — Idempotency on `TestExecution`. RESOLVED (2026-05-23).** NOT in v1. The immutable append-only model permits duplicates; the UI surfaces "latest". Revisit if customers report duplicate-submit bugs.

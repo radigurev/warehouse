@@ -4,8 +4,6 @@ using Warehouse.Common.Models;
 using Warehouse.Quality.API.Constants;
 using Warehouse.Quality.API.Interfaces;
 using Warehouse.Quality.DBModel;
-using Warehouse.ServiceModel.Clients;
-using Warehouse.ServiceModel.DTOs.Inventory;
 using Warehouse.ServiceModel.DTOs.Quality;
 using Warehouse.ServiceModel.Events;
 using Warehouse.ServiceModel.Requests.Quality;
@@ -14,14 +12,13 @@ namespace Warehouse.Quality.API.Consumers;
 
 /// <summary>
 /// Consumes <see cref="GoodsReceiptCompletedEvent"/> from Purchasing.API and creates one
-/// <c>InspectionOrder</c> per receipt when one or more receipt lines reference a product flagged
-/// <c>RequiresInspection = true</c>. Idempotent via <c>SourceEventId</c>.
+/// <c>InspectionOrder</c> per receipt when one or more received products have an active
+/// required test. Idempotent via <c>SourceEventId</c>.
 /// <para>Specification: SDD-QUAL-001 §2.2.4, §2.2.5. Mirrors the CHG-FEAT-008 pattern.</para>
 /// </summary>
 public sealed class GoodsReceiptCompletedEventConsumer : IConsumer<GoodsReceiptCompletedEvent>
 {
     private readonly IInspectionOrderService _orderService;
-    private readonly IInventoryClient _inventoryClient;
     private readonly QualityDbContext _db;
     private readonly IConfiguration _configuration;
     private readonly ILogger<GoodsReceiptCompletedEventConsumer> _logger;
@@ -31,13 +28,11 @@ public sealed class GoodsReceiptCompletedEventConsumer : IConsumer<GoodsReceiptC
     /// </summary>
     public GoodsReceiptCompletedEventConsumer(
         IInspectionOrderService orderService,
-        IInventoryClient inventoryClient,
         QualityDbContext db,
         IConfiguration configuration,
         ILogger<GoodsReceiptCompletedEventConsumer> logger)
     {
         _orderService = orderService;
-        _inventoryClient = inventoryClient;
         _db = db;
         _configuration = configuration;
         _logger = logger;
@@ -49,15 +44,6 @@ public sealed class GoodsReceiptCompletedEventConsumer : IConsumer<GoodsReceiptC
         GoodsReceiptCompletedEvent evt = context.Message;
 
         using IDisposable? scope = _logger.BeginScope(BuildLogScope(evt));
-
-        IReadOnlyList<GoodsReceiptCompletedLine> inspectableLines =
-            await ResolveInspectableLinesAsync(evt.Lines, context.CancellationToken).ConfigureAwait(false);
-
-        if (inspectableLines.Count == 0)
-        {
-            _logger.LogDebug("No inspectable products on GoodsReceipt {GoodsReceiptNumber}; skipping.", evt.GoodsReceiptNumber);
-            return;
-        }
 
         CreateInspectionOrderRequest orderRequest = new()
         {
@@ -71,12 +57,12 @@ public sealed class GoodsReceiptCompletedEventConsumer : IConsumer<GoodsReceiptC
 
         string sourceEventId = $"GoodsReceipt:{evt.GoodsReceiptId}";
         IReadOnlyList<AddInspectionLineRequest> initialLines = await BuildInitialLinesAsync(
-            inspectableLines, evt.LocationId, context.CancellationToken).ConfigureAwait(false);
+            evt.Lines, evt.LocationId, context.CancellationToken).ConfigureAwait(false);
 
         if (initialLines.Count == 0)
         {
             _logger.LogInformation(
-                "No active quality-test requirements for any inspectable line on GoodsReceipt {GoodsReceiptNumber}; skipping inspection order.",
+                "No active quality-test requirements for any line on GoodsReceipt {GoodsReceiptNumber}; skipping inspection order.",
                 evt.GoodsReceiptNumber);
             return;
         }
@@ -110,44 +96,15 @@ public sealed class GoodsReceiptCompletedEventConsumer : IConsumer<GoodsReceiptC
     }
 
     /// <summary>
-    /// Filters the receipt lines down to those whose product carries <c>RequiresInspection = true</c>.
-    /// </summary>
-    private async Task<IReadOnlyList<GoodsReceiptCompletedLine>> ResolveInspectableLinesAsync(
-        IReadOnlyList<GoodsReceiptCompletedLine> lines,
-        CancellationToken cancellationToken)
-    {
-        List<GoodsReceiptCompletedLine> inspectable = new();
-        foreach (GoodsReceiptCompletedLine line in lines)
-        {
-            Result<ProductDetailDto> productResult = await _inventoryClient.GetProductByIdAsync(line.ProductId, cancellationToken).ConfigureAwait(false);
-            if (!productResult.IsSuccess)
-            {
-                _logger.LogWarning("Failed to resolve product {ProductId} for inspection check: {ErrorCode}", line.ProductId, productResult.ErrorCode);
-                continue;
-            }
-
-            if (productResult.Value!.RequiresInspection)
-                inspectable.Add(line);
-        }
-
-        return inspectable;
-    }
-
-    /// <summary>
-    /// Builds the initial inspection-line payload by joining each inspectable receipt
-    /// line against <c>ProductQualityTestRequirements</c> (active + scope matches
-    /// <c>GoodsReceipt</c> or <c>Both</c>) to <c>QualityTests</c> (<c>Status == Active</c>).
-    /// Lines whose product has zero matching requirements are skipped silently; the
-    /// caller decides whether to short-circuit the whole order when the result is empty.
-    /// Per CHG-FEAT-010 B22/B24/B25/B27.
+    /// Builds one inspection line per received product and active required test for goods receipts.
     /// </summary>
     private async Task<IReadOnlyList<AddInspectionLineRequest>> BuildInitialLinesAsync(
-        IReadOnlyList<GoodsReceiptCompletedLine> inspectableLines,
+        IReadOnlyList<GoodsReceiptCompletedLine> lines,
         int? locationId,
         CancellationToken cancellationToken)
     {
         List<AddInspectionLineRequest> initial = new();
-        foreach (GoodsReceiptCompletedLine line in inspectableLines)
+        foreach (GoodsReceiptCompletedLine line in lines.DistinctBy(l => l.ProductId))
         {
             List<int> matchedTestIds = await _db.ProductQualityTestRequirements
                 .Where(r => r.ProductId == line.ProductId

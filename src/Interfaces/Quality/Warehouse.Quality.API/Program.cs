@@ -1,5 +1,6 @@
 using FluentValidation;
 using FluentValidation.AspNetCore;
+using MassTransit;
 using Microsoft.EntityFrameworkCore;
 using NLog;
 using NLog.Web;
@@ -62,8 +63,8 @@ static void ConfigureServices(WebApplicationBuilder builder)
     services.AddWarehouseRedisCache(configuration);
     services.AddWarehouseMessageBus(configuration, bus =>
     {
-        bus.AddConsumer<GoodsReceiptCompletedEventConsumer>();
-        bus.AddConsumer<ProductionOutputInspectionConsumer>();
+        bus.AddConsumer<GoodsReceiptCompletedEventConsumer>((_, consumer) => consumer.UseMessageRetry(ConfigureRetry));
+        bus.AddConsumer<ProductionOutputInspectionConsumer>((_, consumer) => consumer.UseMessageRetry(ConfigureRetry));
     });
     services.AddSequenceGenerator<QualityDbContext>();
     services.AddWarehouseTracing(configuration, "warehouse-quality-api");
@@ -74,6 +75,11 @@ static void ConfigureServices(WebApplicationBuilder builder)
     services.AddControllers();
     services.AddWarehouseModelBindingProblemDetails();
     services.AddEndpointsApiExplorer();
+}
+
+static void ConfigureRetry(IRetryConfigurator retry)
+{
+    retry.Intervals(TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(15));
 }
 
 static void ConfigureDatabase(IServiceCollection services, IConfiguration configuration)

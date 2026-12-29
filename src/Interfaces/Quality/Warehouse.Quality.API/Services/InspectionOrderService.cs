@@ -1,5 +1,6 @@
 using AutoMapper;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Warehouse.Common.ErrorCodes;
 using Warehouse.Common.Models;
 using Warehouse.Infrastructure.Sequences;
@@ -91,6 +92,8 @@ public sealed class InspectionOrderService : BaseQualityEntityService, IInspecti
         int userId,
         CancellationToken cancellationToken)
     {
+        Context.ChangeTracker.Clear();
+
         InspectionOrder? existing = await Context.InspectionOrders
             .FirstOrDefaultAsync(o => o.SourceEventId == sourceEventId, cancellationToken)
             .ConfigureAwait(false);
@@ -99,6 +102,11 @@ public sealed class InspectionOrderService : BaseQualityEntityService, IInspecti
 
         string inspectionNumber = await _sequenceGenerator.NextAsync("QI", cancellationToken).ConfigureAwait(false);
         InspectionOrder order = BuildOrder(request, inspectionNumber, sourceEventId, userId);
+        await AddConsumerLinesAsync(order, initialLines, userId, cancellationToken).ConfigureAwait(false);
+        if (autoStart && order.Lines.Count > 0)
+            MarkStarted(order, userId);
+
+        await using IDbContextTransaction transaction = await Context.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
 
         Context.InspectionOrders.Add(order);
         try
@@ -115,22 +123,10 @@ public sealed class InspectionOrderService : BaseQualityEntityService, IInspecti
             throw;
         }
 
-        foreach (AddInspectionLineRequest lineRequest in initialLines)
-        {
-            Result<InspectionLineDto> lineResult = await AddLineAsync(order.Id, lineRequest, userId, cancellationToken).ConfigureAwait(false);
-            if (!lineResult.IsSuccess)
-                return Result<InspectionOrderDetailDto>.Failure(lineResult.ErrorCode!, lineResult.ErrorMessage!, lineResult.StatusCode!.Value);
-        }
-
-        await _eventService.RecordEventAsync(
-            QualityEventTypes.InspectionOrderCreated, QualityEntityTypes.InspectionOrder,
-            order.Id, userId, payload: null, cancellationToken,
-            inspectionOrderNumber: order.InspectionOrderNumber).ConfigureAwait(false);
+        await RecordConsumerCreationAsync(order, userId, cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
 
         await _publishWrapper.PublishInspectionCreatedAsync(order, userId, cancellationToken).ConfigureAwait(false);
-
-        if (autoStart && initialLines.Count > 0)
-            await StartAsync(order.Id, userId, cancellationToken).ConfigureAwait(false);
 
         return await GetByIdAsync(order.Id, cancellationToken).ConfigureAwait(false);
     }
@@ -314,11 +310,7 @@ public sealed class InspectionOrderService : BaseQualityEntityService, IInspecti
         if (order.Lines.Count == 0)
             return Result<InspectionOrderDetailDto>.Failure(QualityErrorCodes.InspectionOrderRequiresLines, "Inspection order must have at least one line before it can be started.", 409);
 
-        order.Status = InspectionOrderStatus.InProgress;
-        order.StartedAtUtc = DateTime.UtcNow;
-        order.StartedByUserId = userId;
-        order.ModifiedAtUtc = DateTime.UtcNow;
-        order.ModifiedByUserId = userId;
+        MarkStarted(order, userId);
         await SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 
         await _eventService.RecordEventAsync(
@@ -502,6 +494,59 @@ public sealed class InspectionOrderService : BaseQualityEntityService, IInspecti
             CreatedAtUtc = DateTime.UtcNow,
             CreatedByUserId = userId
         };
+    }
+
+    /// <summary>
+    /// Adds one line per requested quality test to a consumer-created order.
+    /// </summary>
+    private async Task AddConsumerLinesAsync(InspectionOrder order, IReadOnlyList<AddInspectionLineRequest> lines, int userId, CancellationToken cancellationToken)
+    {
+        List<int> testIds = lines.Select(l => l.QualityTestId).Distinct().ToList();
+        Dictionary<int, QualityTest> tests = await Context.QualityTests
+            .Where(t => testIds.Contains(t.Id))
+            .ToDictionaryAsync(t => t.Id, cancellationToken).ConfigureAwait(false);
+
+        foreach (AddInspectionLineRequest line in lines)
+            order.Lines.Add(BuildInspectionLine(order.Id, tests[line.QualityTestId], line, userId));
+    }
+
+    /// <summary>
+    /// Records the audit events of a consumer-created order.
+    /// </summary>
+    private async Task RecordConsumerCreationAsync(InspectionOrder order, int userId, CancellationToken cancellationToken)
+    {
+        foreach (InspectionLine line in order.Lines)
+        {
+            await _eventService.RecordEventAsync(
+                QualityEventTypes.InspectionLineAdded, QualityEntityTypes.InspectionLine,
+                line.Id, userId, payload: null, cancellationToken,
+                inspectionOrderNumber: order.InspectionOrderNumber, qualityTestCode: line.QualityTestCode).ConfigureAwait(false);
+        }
+
+        await _eventService.RecordEventAsync(
+            QualityEventTypes.InspectionOrderCreated, QualityEntityTypes.InspectionOrder,
+            order.Id, userId, payload: null, cancellationToken,
+            inspectionOrderNumber: order.InspectionOrderNumber).ConfigureAwait(false);
+
+        if (order.Status != InspectionOrderStatus.InProgress)
+            return;
+
+        await _eventService.RecordEventAsync(
+            QualityEventTypes.InspectionOrderStarted, QualityEntityTypes.InspectionOrder,
+            order.Id, userId, payload: null, cancellationToken,
+            inspectionOrderNumber: order.InspectionOrderNumber).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Sets the status and audit fields of a started order.
+    /// </summary>
+    private static void MarkStarted(InspectionOrder order, int userId)
+    {
+        order.Status = InspectionOrderStatus.InProgress;
+        order.StartedAtUtc = DateTime.UtcNow;
+        order.StartedByUserId = userId;
+        order.ModifiedAtUtc = DateTime.UtcNow;
+        order.ModifiedByUserId = userId;
     }
 
     /// <summary>
