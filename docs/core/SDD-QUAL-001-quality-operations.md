@@ -168,6 +168,7 @@ The list of required tests per product (`quality.ProductQualityTestRequirements`
 - Otherwise the consumer MUST create **one** order. Goods receipt: `TriggerSource = GoodsReceipt`, `SourceReferenceType = GoodsReceipt`, `SourceReferenceId = GoodsReceiptId`, `SourceEventId = "GoodsReceipt:{GoodsReceiptId}"`. Production output: `TriggerSource = ProductionOutput`, `SourceReferenceType = ProductionOrder`, `SourceReferenceId = ProductionOrderId`, `SourceEventId = "ProductionOutput:{ProductionOutputId}"`. `WarehouseId` comes from the event.
 - When `Quality:AutoStartConsumerOrders` is true (default), the order is created in `InProgress`.
 - The order, its lines, its status and its audit events (`InspectionLineAdded` per line, `InspectionOrderCreated`, `InspectionOrderStarted` when started) MUST be saved in one database transaction.
+- The messages of an attempt (`QualityEventOccurredEvent`, `QualityInspectionCreatedEvent`) MUST be sent only after the transaction is committed. A failed attempt MUST NOT send any.
 - When creation fails, the message MUST fail. It is tried again after 1, 5 and 15 seconds and then goes to the error queue. Each attempt MUST start with nothing left over from the previous one.
 
 #### 2.2.5 Consumer Idempotency
@@ -762,6 +763,7 @@ Every MUST and SHOULD rule above maps to at least one test below. Tests MUST ref
 - `ProductionOutputInspectionConsumer_DuplicateSourceEventId_NoDuplicateOrder` [Integration]
 - `ProductionOutputInspectionConsumer_PropagatesCorrelationIdToCreatedEvent` [Integration]
 - `Consumers_InventoryRefusesCalls_CreateStartedInspectionOrders` [Integration]
+- `GoodsReceiptCompletedEventConsumer_LaterAuditSaveFailed_RetriesAndPublishesNothing` [Integration]
 
 ### 6.14 Integration Tests — Migration / Schema
 
@@ -846,7 +848,7 @@ The composition root MUST register:
 - AutoMapper profile `QualityMappingProfile` in `src/Warehouse.Mapping/Profiles/Quality/`.
 - FluentValidation registration via assembly scan.
 - Typed HttpClient `IInventoryClient` via `AddWarehouseHttpClient` with `forwardBearerToken: true` per `SDD-INFRA-001` §2.12 and `CHG-ENH-007`.
-- MassTransit with two consumers (`GoodsReceiptCompletedEventConsumer`, `ProductionOutputInspectionConsumer`), each retried per §2.2.4, and the standard publish endpoint.
+- MassTransit with two consumers (`GoodsReceiptCompletedEventConsumer`, `ProductionOutputInspectionConsumer`), each retried and holding its messages per §2.2.4, and the standard publish endpoint.
 - Health checks: `AddDbContextCheck<QualityDbContext>()` and `AddRabbitMQ(...)` for readiness; liveness has no checks.
 - `UseWarehousePipeline(...)` for correlation-ID middleware, ProblemDetails, JWT auth.
 

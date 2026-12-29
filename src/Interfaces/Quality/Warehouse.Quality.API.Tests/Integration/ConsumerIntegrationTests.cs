@@ -384,6 +384,42 @@ public sealed class ConsumerIntegrationTests : QualityApiTestBase
         {
             orders.Select(o => o.SourceEventId).Should().BeEquivalentTo(new[] { "GoodsReceipt:1100", "ProductionOutput:1101" });
             orders.Should().OnlyContain(o => o.Status == InspectionOrderStatus.InProgress && o.Lines.Count == 1);
+            harness.Published.Select<QualityEventOccurredEvent>().Should().HaveCount(6);
+        }
+    }
+
+    [Test]
+    public async Task GoodsReceiptCompletedEventConsumer_LaterAuditSaveFailed_RetriesAndPublishesNothing()
+    {
+        // Arrange — Covers SDD-QUAL-001 §2.2.4 (a failed attempt sends no message and is retried).
+        // The seeded id leaves one free int id, so the second audit row of the attempt cannot be saved.
+        await SeedTestAndRequirementAsync(productId: 100);
+        await WithDbContextAsync(async ctx =>
+        {
+            ctx.QualityEvents.Add(new QualityEvent
+            {
+                Id = int.MaxValue - 1,
+                EventType = QualityEventTypes.QualityTestCreated,
+                EntityType = QualityEntityTypes.QualityTest
+            });
+            await ctx.SaveChangesAsync(CancellationToken.None);
+        });
+        ITestHarness harness = await GetHarnessAsync();
+
+        // Act
+        await harness.Bus.Publish(BuildGoodsReceipt(receiptId: 1200, productId: 100));
+        bool isConsumed = await harness.Consumed.Any<GoodsReceiptCompletedEvent>();
+        await harness.InactivityTask;
+
+        // Assert
+        int savedAuditRows = await ReadDbContextAsync(async ctx =>
+            await ctx.QualityEvents.CountAsync(e => e.EventType == QualityEventTypes.InspectionLineAdded, CancellationToken.None));
+        using (new FluentAssertions.Execution.AssertionScope())
+        {
+            isConsumed.Should().BeTrue();
+            savedAuditRows.Should().Be(1);
+            harness.Published.Select<QualityEventOccurredEvent>().Should().BeEmpty();
+            harness.Published.Select<Fault<GoodsReceiptCompletedEvent>>().Should().BeEmpty();
         }
     }
 

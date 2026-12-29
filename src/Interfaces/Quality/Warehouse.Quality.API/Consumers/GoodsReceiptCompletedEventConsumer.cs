@@ -13,8 +13,8 @@ namespace Warehouse.Quality.API.Consumers;
 /// <summary>
 /// Consumes <see cref="GoodsReceiptCompletedEvent"/> from Purchasing.API and creates one
 /// <c>InspectionOrder</c> per receipt when one or more received products have an active
-/// required test. Idempotent via <c>SourceEventId</c>.
-/// <para>Specification: SDD-QUAL-001 §2.2.4, §2.2.5. Mirrors the CHG-FEAT-008 pattern.</para>
+/// required test.
+/// <para>Specification: SDD-QUAL-001 §2.2.4, §2.2.5.</para>
 /// </summary>
 public sealed class GoodsReceiptCompletedEventConsumer : IConsumer<GoodsReceiptCompletedEvent>
 {

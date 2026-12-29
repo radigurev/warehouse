@@ -13,7 +13,7 @@ namespace Warehouse.Quality.API.Consumers;
 /// <summary>
 /// Consumes <see cref="ProductionOutputEvent"/> from Production.API and creates one
 /// <c>InspectionOrder</c> per production output where the produced product has an active
-/// required test. Idempotent via <c>SourceEventId</c>.
+/// required test.
 /// <para>Specification: SDD-QUAL-001 §2.2.4, §2.2.5.</para>
 /// </summary>
 public sealed class ProductionOutputInspectionConsumer : IConsumer<ProductionOutputEvent>
