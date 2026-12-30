@@ -643,7 +643,7 @@ Warehouse/
 │   └── src/
 │       ├── app/            ← Shell, router (6 route files)
 │       ├── features/       ← auth, customers, inventory, purchasing, fulfillment
-│       └── shared/         ← Components, stores, composables (useGoBack, useNavigationStrategy, useSearchParams), i18n (EN/BG)
+│       └── shared/         ← Components, stores, composables (useGoBack), i18n (EN/BG)
 └── src/
     ├── Warehouse.slnx
     ├── Databases/

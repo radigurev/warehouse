@@ -51,7 +51,6 @@ The service itself lives in the `auth-service` repo and is mapped in `docs/cross
 | `frontend/src/views/permissions/PermissionsView.vue` | View | Mode-aware action chip routing |
 | `frontend/src/views/users/UserCreatePage.vue` | View | Page-mode wrapper for user creation |
 | `frontend/src/views/users/UserEditPage.vue` | View | Page-mode wrapper for user editing |
-| `frontend/src/views/users/UserPasswordPage.vue` | View | Page-mode wrapper for password change |
 | `frontend/src/views/users/UserRolesPage.vue` | View | Page-mode wrapper for role assignment |
 | `frontend/src/views/roles/RoleCreatePage.vue` | View | Page-mode wrapper for role creation |
 | `frontend/src/views/roles/RoleEditPage.vue` | View | Page-mode wrapper for role editing |
@@ -411,7 +410,6 @@ The service itself lives in the `auth-service` repo and is mapped in `docs/cross
 | `frontend/src/i18n/locales/bg.ts` | SDD-UI-001, SDD-UI-002, SDD-UI-003 |
 | `frontend/src/views/users/UserCreatePage.vue` | SDD-UI-002 |
 | `frontend/src/views/users/UserEditPage.vue` | SDD-UI-002 |
-| `frontend/src/views/users/UserPasswordPage.vue` | SDD-UI-002 |
 | `frontend/src/views/users/UserRolesPage.vue` | SDD-UI-002 |
 | `frontend/src/views/roles/RoleCreatePage.vue` | SDD-UI-002 |
 | `frontend/src/views/roles/RoleEditPage.vue` | SDD-UI-002 |

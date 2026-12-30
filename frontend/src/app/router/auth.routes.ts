@@ -26,12 +26,6 @@ export const authRoutes: RouteRecordRaw[] = [
     meta: { titleKey: 'pageTitle.editUser', icon: 'mdi-account-edit' },
   },
   {
-    path: 'users/:id/password',
-    name: 'user-password',
-    component: () => import('@features/auth/views/users/UserPasswordPage.vue'),
-    meta: { titleKey: 'pageTitle.changePassword', icon: 'mdi-lock-reset' },
-  },
-  {
     path: 'users/:id/roles',
     name: 'user-roles',
     component: () => import('@features/auth/views/users/UserRolesPage.vue'),

@@ -760,8 +760,6 @@ All error handling maps to the ProblemDetails responses defined in `SDD-PURCH-00
 - `frontend/src/features/purchasing/components/organisms/SupplierFormDialog.vue` (new)
 - `frontend/src/features/purchasing/components/organisms/SupplierCategoryFormDialog.vue` (new)
 - `frontend/src/features/purchasing/components/organisms/GoodsReceiptFormDialog.vue` (new)
-- `frontend/src/features/purchasing/components/organisms/InspectionDialog.vue` (new)
-- `frontend/src/features/purchasing/components/organisms/QuarantineResolveDialog.vue` (new)
 - `frontend/src/features/purchasing/components/organisms/SupplierReturnFormDialog.vue` (new)
 - `frontend/src/features/purchasing/components/organisms/SupplierAddressFormDialog.vue` (new)
 - `frontend/src/features/purchasing/components/organisms/SupplierPhoneFormDialog.vue` (new)

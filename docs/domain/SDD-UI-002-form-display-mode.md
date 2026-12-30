@@ -1,7 +1,7 @@
 # SDD-UI-002 — Form Display Mode (Modal vs Page)
 
 > Status: Implemented
-> Last updated: 2026-04-03
+> Last updated: 2026-12-30
 > Owner: TBD
 > Category: Domain
 
@@ -15,7 +15,7 @@ The modal mode preserves the existing behavior defined in `SDD-UI-001` and imple
 - Form display mode setting (`modal` or `page`) in the Pinia layout store
 - Persistence of the selected mode to `localStorage`
 - Toggle control in the user profile dropdown menu (Display section)
-- New routes for all form pages (create, edit, password, role assignment, permission assignment)
+- New routes for all form pages (create, edit, role assignment, permission assignment)
 - Page wrapper components that embed existing form organisms in a `v-card` layout
 - Refactoring form organisms to work in both dialog and page contexts
 - Back button navigation on page-mode form views
@@ -95,7 +95,6 @@ The following routes MUST be registered for page-mode form views:
 |---|---|---|---|
 | `/users/create` | `UserCreatePage` | `UserFormDialog` (create mode) | Yes |
 | `/users/:id/edit` | `UserEditPage` | `UserFormDialog` (edit mode) | Yes |
-| `/users/:id/password` | `UserPasswordPage` | `ChangePasswordDialog` | Yes |
 | `/users/:id/roles` | `UserRolesPage` | `UserRolesDialog` | Yes |
 | `/roles/create` | `RoleCreatePage` | `RoleFormDialog` (create mode) | Yes |
 | `/roles/:id/edit` | `RoleEditPage` | `RoleFormDialog` (edit mode) | Yes |
@@ -185,6 +184,9 @@ All error rules from `SDD-UI-001` Section 4 (E1 through E17) remain in effect an
 
 ## 5. Versioning Notes
 
+- **v3 -- Unused password page removed (2026-12-30)**
+  - §2.5: removed the route `/users/:id/password` and `UserPasswordPage`. No screen linked to them.
+  - Changing your own password stays at `/settings/change-password` (`SDD-UI-003`).
 - **v2 -- Page mode layout refinements (2026-04-03)** (non-breaking)
   - Page mode: full-width flat card, no border-radius, hidden card title
   - Back button moved to top bar above form fields (not in footer)
@@ -247,7 +249,6 @@ All error rules from `SDD-UI-001` Section 4 (E1 through E17) remain in effect an
 - `RoleCreatePage_RendersFormOrganismInPageMode` [Unit]
 - `RoleEditPage_BackButton_NavigatesToRolesList` [Unit]
 - `PermissionCreatePage_RendersFormOrganismInPageMode` [Unit]
-- `UserPasswordPage_RendersChangePasswordInPageMode` [Unit]
 - `UserRolesPage_RendersUserRolesDialogInPageMode` [Unit]
 - `RolePermissionsPage_RendersRolePermissionsInPageMode` [Unit]
 
@@ -277,7 +278,6 @@ All error rules from `SDD-UI-001` Section 4 (E1 through E17) remain in effect an
 - `usersPage_PageMode_EditChipNavigatesAndLoadsEntity` [Integration]
 - `usersPage_PageMode_FormSubmit_NavigatesBackToList` [Integration]
 - `usersPage_PageMode_FormCancel_NavigatesBackToList` [Integration]
-- `usersPage_PageMode_ChangePassword_NavigatesAndRendersForm` [Integration]
 - `usersPage_PageMode_ManageRoles_NavigatesAndRendersForm` [Integration]
 - `rolesPage_PageMode_EditChipNavigatesAndLoadsEntity` [Integration]
 - `rolesPage_PageMode_ManagePermissions_NavigatesAndRendersForm` [Integration]
@@ -306,7 +306,6 @@ All error rules from `SDD-UI-001` Section 4 (E1 through E17) remain in effect an
 - `frontend/src/views/permissions/PermissionsView.vue` (modified -- mode-aware action routing)
 - `frontend/src/views/users/UserCreatePage.vue` (new -- page wrapper)
 - `frontend/src/views/users/UserEditPage.vue` (new -- page wrapper)
-- `frontend/src/views/users/UserPasswordPage.vue` (new -- page wrapper)
 - `frontend/src/views/users/UserRolesPage.vue` (new -- page wrapper)
 - `frontend/src/views/roles/RoleCreatePage.vue` (new -- page wrapper)
 - `frontend/src/views/roles/RoleEditPage.vue` (new -- page wrapper)
