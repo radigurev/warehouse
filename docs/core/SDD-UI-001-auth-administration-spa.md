@@ -1,7 +1,7 @@
 # SDD-UI-001 — Auth Administration SPA
 
 > Status: Implemented
-> Last updated: 2026-12-27
+> Last updated: 2026-12-30
 > Owner: TBD
 > Category: Core
 
@@ -65,7 +65,8 @@ This spec defines the Vue.js Single Page Application (SPA) that provides a web-b
 
 - The Users page MUST display a paginated data table of all users with columns: Username, Email, First Name, Last Name, Active status, Created date.
 - The data table MUST support sorting by column headers.
-- The SPA MUST provide a "Create User" action that opens a form dialog with fields: Username, Email, Password, First Name, Last Name.
+- The SPA MUST provide a "Create User" action that opens a form dialog with fields: Username, Email, First Name, Last Name. The form MUST NOT have a password field; auth-service generates the password (`SDD-AUTH-001` §2.1).
+- After a successful create, the SPA MUST show the generated password from the response in a dialog with a copy action, and clear it when the dialog is closed.
 - The SPA MUST provide an "Edit User" action that opens a form dialog pre-filled with the user's current profile (Email, First Name, Last Name). Username MUST NOT be editable.
 - The SPA MUST provide a "Deactivate User" action that shows a confirmation dialog before calling `DELETE /api/v1/users/{id}`.
 - The SPA MUST provide a "Change Password" action that opens a dialog with Current Password and New Password fields.
@@ -174,7 +175,7 @@ Client-side validation mirrors the backend validation defined in `SDD-AUTH-001` 
 |---|---|---|---|
 | V1 | Username | Required. 3–50 characters. Alphanumeric + underscores only. | Username must be 3–50 characters (letters, numbers, underscores). |
 | V2 | Email | Required. Valid email format. Max 256 characters. | Please enter a valid email address. |
-| V3 | Password | Required on create. Min 8 characters. Must contain uppercase, lowercase, and digit. | Password must be at least 8 characters with uppercase, lowercase, and a number. |
+| V3 | Password | Not entered on create: auth-service generates it. | — |
 | V4 | FirstName | Required. 1–100 characters. | First name is required. |
 | V5 | LastName | Required. 1–100 characters. | Last name is required. |
 
@@ -275,6 +276,7 @@ All error handling maps to the ProblemDetails responses defined in `SDD-AUTH-001
   - Layout density toggle (compact / comfortable)
   - Internationalization: English and Bulgarian
 - **v1.1 — Number fields keep the typed value (2026-12-27)**: §2.11. All number fields use `v-number-input`, because `v-model.number` rewrote the text while typing. A decimal comma is read as a point, pasted thousands separators are dropped, and whole-number fields refuse decimals with an error.
+- **v1.2 — No password field on user creation (2026-12-30)**: §2.3, V3. auth-service generates the password and the SPA shows it once.
 
 ---
 
@@ -302,7 +304,7 @@ All error handling maps to the ProblemDetails responses defined in `SDD-AUTH-001
 ### Unit Tests — Validation
 
 - `userForm_EmptyUsername_ShowsError` [Unit]
-- `userForm_ShortPassword_ShowsError` [Unit]
+- `changePasswordForm_ShortPassword_ShowsError` [Unit]
 - `userForm_InvalidEmail_ShowsError` [Unit]
 - `roleForm_EmptyName_ShowsError` [Unit]
 - `permissionForm_InvalidResource_ShowsError` [Unit]
@@ -353,6 +355,9 @@ All error handling maps to the ProblemDetails responses defined in `SDD-AUTH-001
 - [Manual] Typing or pasting `1,05` into a decimal field gives `1.05`
 - [Manual] Pasting `1,234,567`, `1.234,56` and `1,234` into a decimal field gives `1234567`, `1234.56` and `1.234`
 - [Manual] Typing `1.5` into a whole-number field keeps `1.5`, shows "Value must be a whole number." and blocks saving
+
+### Manual Tests — Create User
+- [Manual] Creating a user, in dialog and in page mode, shows the generated password; closing that dialog returns to the users list with the new user
 
 ---
 

@@ -3,7 +3,7 @@
 > The service and its authoritative spec live in the [`auth-service`](https://github.com/radigurev/auth-service) repo: `src/Interfaces/Auth/Warehouse.Auth.API` and `docs/core/SDD-AUTH-001-authentication-and-authorization.md`.
 >
 > Status: Implemented
-> Last updated: 2026-04-19
+> Last updated: 2026-12-30
 > Owner: TBD
 > Category: Infrastructure
 
@@ -34,7 +34,8 @@ This spec defines the authentication and authorization system for all Warehouse 
 
 ### 2.1 User Management
 
-- The system MUST support creating users with username, email, password, first name, and last name.
+- The system MUST support creating users with username, email, first name, last name, and an optional password.
+- When a create request has no password (absent, empty, or only whitespace), the system MUST generate one that satisfies V3 and return it in `generatedPassword` of the create response.
 - The system MUST enforce unique usernames and unique emails across all users.
 - The system MUST hash passwords using BCrypt before storage. Plaintext passwords MUST NOT be stored.
 - The system MUST support soft-delete (deactivation) of users. Deactivated users MUST NOT be able to authenticate.
@@ -119,7 +120,7 @@ The seeder MUST ensure the following permissions exist in the `auth.Permissions`
 |---|---|---|---|
 | V1 | Username | Required. 3–50 characters. Alphanumeric + underscores only. | `INVALID_USERNAME` |
 | V2 | Email | Required. Valid email format (RFC 5322). Max 256 characters. | `INVALID_EMAIL` |
-| V3 | Password | Required on create. Min 8 characters. Must contain at least one uppercase, one lowercase, and one digit. | `INVALID_PASSWORD` |
+| V3 | Password | Optional on create (generated when absent, see 2.1). A password that is sent: min 8 characters, at least one uppercase, one lowercase, and one digit. | `INVALID_PASSWORD` |
 | V4 | FirstName | Required. 1–100 characters. | `INVALID_FIRST_NAME` |
 | V5 | LastName | Required. 1–100 characters. | `INVALID_LAST_NAME` |
 | V6 | Username | Must be unique across active users. | `DUPLICATE_USERNAME` |
@@ -334,6 +335,10 @@ All error responses MUST use ProblemDetails (RFC 7807) format:
   - All four are assigned to the `Admin` role.
   - `product-prices:read` additionally cascades to any role that holds `sales-orders:create`, so sales order creators can preview catalog prices.
   - No schema changes; additions are data-only via `DatabaseSeeder`.
+
+- **v2.2 — Password optional on user creation (2026-12-30)** (non-breaking)
+  - A create request without a password was refused with "Password is required."; the password is now generated (§2.1, V3).
+  - A password that is sent is checked as before.
 
 ---
 
