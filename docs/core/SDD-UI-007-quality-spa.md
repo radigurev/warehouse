@@ -180,13 +180,18 @@ The `QualityHoldFormDialog.vue` accepts `mode: 'dialog' | 'page'`.
 ### 2.6 Product Required Tests Tab (`/products/:id`)
 
 - The product page MUST show two tabs under its header: "Product Information" (default; the information, BOM, accessories and substitutes cards) and "Required Tests". The quick-look product dialog of the product list does not show required tests.
-- The "Required Tests" tab MUST list the product's active requirements from `GET /api/v1/products/{productId}/quality-tests`, each with quality-test code, name and scope, in the order the API returns them. With none it MUST show an empty-state text.
+- The product page MUST NOT wait for the required-tests list: the header and the first tab show once Inventory has answered.
+- The "Required Tests" tab MUST list the product's active requirements from `GET /api/v1/products/{productId}/quality-tests`, each with quality-test code, name and scope, in the order the API returns them. While the list loads it MUST show a progress indicator. The empty-state text MUST show only after a successful load that returned none.
+- When a load of the list fails, the tab MUST say that the list could not be loaded and offer "Try again". Rows already shown MUST stay.
+- Only the answer to the latest list request MUST be applied.
+- "Add Test" MUST be disabled while the list is loading or its last load failed.
 - "Add Test" MUST open a dialog (in both form display modes, like the page's other add dialogs) with two required fields, neither preselected: Quality Test and Applies To (Goods receipts = `GoodsReceipt`, Production outputs = `ProductionOutput`, Both = `Both`).
-- The Quality Test field MUST offer only `Active` tests not already listed for the product, labelled with code, version and name.
-- Save MUST call `POST /api/v1/products/{productId}/quality-tests` with `{ qualityTestId, requiredOn }`, MUST be disabled while the call runs, and MUST reload the list on success. The dialog MUST NOT be closable while the call runs.
-- Each row MUST have a remove button that calls `DELETE /api/v1/products/{productId}/quality-tests/{qualityTestId}` and reloads the list, without a confirmation, like the page's other lists.
+- Opening the dialog MUST reload the list; the Quality Test field MUST be disabled while the list loads.
+- The Quality Test field MUST offer only `Active` tests not already listed for the product (a test already selected stays shown), labelled with code, version and name.
+- Save MUST call `POST /api/v1/products/{productId}/quality-tests` with `{ qualityTestId, requiredOn }`, MUST be disabled while the call runs, and MUST reload the list afterwards, also when the call fails; after a failure the dialog stays open. The dialog MUST NOT be closable while the call runs.
+- Each row MUST have a remove button that calls `DELETE /api/v1/products/{productId}/quality-tests/{qualityTestId}`, without a confirmation, like the page's other lists. A removed row MUST leave the list when the call succeeds, and the list MUST be reloaded after success and after failure.
 - The scope of a listed test is not editable in place; it is changed by removing the test and adding it again (`CHG-FEAT-010` B6).
-- Every failed call, including the list load, MUST be shown through `getApiErrorMessage(err, t)`. The tab does not hide actions by permission; the API enforces `quality-tests:read` / `quality-tests:update`.
+- Errors MUST be shown through `getApiErrorMessage(err, t)`, at most one message per click: the reload that follows a failed add or remove, or that runs when the dialog opens, reports its failure only in the tab. The tab does not hide actions by permission; the API enforces `quality-tests:read` / `quality-tests:update`.
 
 ---
 
@@ -326,7 +331,7 @@ Frontend test infrastructure (Vitest) is not yet established for the existing SP
   - Quality Tests CRUD: create Numeric / Boolean / Visual tests; activate, retire, new-version transitions.
   - Inspection Orders: create with lines; start → record executions → complete; verify result chip; verify Cancel button disabled when executions exist.
   - Quality Holds: place + release; verify advisory banner; verify status toggle filter.
-  - Product page: add a required test with each scope, remove it, verify the list and both locales.
+  - Product page: add a required test with each scope, remove it, verify the list and both locales; a slow list load; a failed load and "Try again"; a change by another user before an add and before a remove.
   - Quality Events: filter by event type and correlation ID; verify expand-row JSON payload.
   - Both locales render fully — no raw `t('quality.…')` paths visible.
   - Density toggle and form-display-mode toggle propagate to all Quality views.

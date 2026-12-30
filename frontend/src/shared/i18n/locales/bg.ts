@@ -317,6 +317,7 @@ export default {
       requiredTests: 'Задължителни тестове',
       addRequiredTest: 'Добави тест',
       noRequiredTests: 'Няма задължителни тестове.',
+      requiredTestsLoadFailed: 'Задължителните тестове не можаха да бъдат заредени.',
       requiredOn: 'Прилага се за',
       scopes: {
         GoodsReceipt: 'Стокова разписка',
@@ -734,6 +735,7 @@ export default {
     add: 'Добави',
     true: 'Да',
     false: 'Не',
+    retry: 'Опитай отново',
   },
   validation: {
     usernameLength: 'Потребителското име трябва да е 3–50 символа (букви, цифри, долни черти).',

@@ -317,6 +317,7 @@ export default {
       requiredTests: 'Required Tests',
       addRequiredTest: 'Add Test',
       noRequiredTests: 'No required tests.',
+      requiredTestsLoadFailed: 'The required tests could not be loaded.',
       requiredOn: 'Applies to',
       scopes: {
         GoodsReceipt: 'Goods receipts',
@@ -734,6 +735,7 @@ export default {
     add: 'Add',
     true: 'True',
     false: 'False',
+    retry: 'Try again',
   },
   validation: {
     usernameLength: 'Username must be 3–50 characters (letters, numbers, underscores).',

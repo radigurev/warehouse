@@ -157,14 +157,35 @@
               <v-icon icon="mdi-clipboard-check" class="mr-2" />
               {{ vm.t('products.detail.requiredTests') }}
               <v-spacer />
-              <v-btn size="small" color="primary" variant="tonal" prepend-icon="mdi-plus" @click="openRequiredTestForm">
+              <v-btn
+                size="small"
+                color="primary"
+                variant="tonal"
+                prepend-icon="mdi-plus"
+                :disabled="vm.requiredTestsLoading || vm.requiredTestsFailed"
+                @click="openRequiredTestForm"
+              >
                 {{ vm.t('products.detail.addRequiredTest') }}
               </v-btn>
             </v-card-title>
-            <v-card-text v-if="vm.requiredTests.length === 0" class="text-medium-emphasis">
+            <v-progress-linear v-if="vm.requiredTestsLoading" indeterminate color="primary" />
+            <v-card-text v-if="vm.requiredTestsFailed">
+              <v-alert type="error" variant="tonal" :density="vm.layout.vuetifyDensity">
+                {{ vm.t('products.detail.requiredTestsLoadFailed') }}
+                <template #append>
+                  <v-btn variant="text" size="small" :loading="vm.requiredTestsLoading" @click="vm.loadRequiredTests()">
+                    {{ vm.t('common.retry') }}
+                  </v-btn>
+                </template>
+              </v-alert>
+            </v-card-text>
+            <v-card-text
+              v-else-if="vm.requiredTests.length === 0 && !vm.requiredTestsLoading"
+              class="text-medium-emphasis"
+            >
               {{ vm.t('products.detail.noRequiredTests') }}
             </v-card-text>
-            <v-list v-else :density="vm.layout.vuetifyDensity">
+            <v-list v-if="vm.requiredTests.length > 0" :density="vm.layout.vuetifyDensity">
               <v-list-item v-for="req in vm.requiredTests" :key="req.id">
                 <v-list-item-title>{{ req.qualityTestCode }} — {{ req.qualityTestName }}</v-list-item-title>
                 <v-list-item-subtitle>{{ vm.t('products.detail.requiredOn') }}: {{ vm.t(`products.detail.scopes.${req.requiredOn}`) }}</v-list-item-subtitle>
@@ -306,7 +327,8 @@
             :items="availableTests"
             :item-title="(test) => `${test.code} v${test.version} — ${test.name}`"
             item-value="id"
-            :loading="qualityStore.activeTestsLoading"
+            :loading="qualityStore.activeTestsLoading || vm.requiredTestsLoading"
+            :disabled="vm.requiredTestsLoading"
             :density="vm.layout.vuetifyDensity"
             :rules="[requiredSelectRule]"
           />
@@ -562,6 +584,7 @@ function openRequiredTestForm(): void {
   requiredTestForm.qualityTestId = null;
   requiredTestForm.requiredOn = null;
   showRequiredTestForm.value = true;
+  void vm.loadRequiredTests(true);
   qualityStore.loadActiveTests(true).catch((err) => notification.error(getApiErrorMessage(err, vm.t)));
 }
 

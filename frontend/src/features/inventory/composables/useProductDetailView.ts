@@ -37,6 +37,9 @@ export function useProductDetailView() {
   const accessories = ref<ProductAccessoryDto[]>([]);
   const substitutes = ref<ProductSubstituteDto[]>([]);
   const requiredTests = ref<ProductQualityTestRequirementDto[]>([]);
+  const requiredTestsLoading = ref(false);
+  const requiredTestsFailed = ref(false);
+  let latestRequiredTestsCall = 0;
   const loading = ref(false);
   const notFound = ref(false);
   const productId = Number(route.params.id);
@@ -60,7 +63,8 @@ export function useProductDetailView() {
   }
 
   async function loadRelatedData(): Promise<void> {
-    await Promise.all([loadBom(), loadAccessories(), loadSubstitutes(), loadRequiredTests()]);
+    void loadRequiredTests();
+    await Promise.all([loadBom(), loadAccessories(), loadSubstitutes()]);
   }
 
   async function loadBom(): Promise<void> {
@@ -87,12 +91,20 @@ export function useProductDetailView() {
     }
   }
 
-  async function loadRequiredTests(): Promise<void> {
+  async function loadRequiredTests(quiet = false): Promise<void> {
+    const call = ++latestRequiredTestsCall;
+    requiredTestsLoading.value = true;
     try {
-      requiredTests.value = await getProductQualityTests(productId);
+      const rows = await getProductQualityTests(productId);
+      if (call !== latestRequiredTestsCall) return;
+      requiredTests.value = rows;
+      requiredTestsFailed.value = false;
     } catch (err) {
-      requiredTests.value = [];
-      notification.error(getApiErrorMessage(err, t));
+      if (call !== latestRequiredTestsCall) return;
+      requiredTestsFailed.value = true;
+      if (!quiet) notification.error(getApiErrorMessage(err, t));
+    } finally {
+      if (call === latestRequiredTestsCall) requiredTestsLoading.value = false;
     }
   }
 
@@ -168,12 +180,23 @@ export function useProductDetailView() {
   }
 
   async function handleAddRequiredTest(request: LinkProductQualityTestRequest): Promise<void> {
-    await linkProductQualityTest(productId, request);
+    try {
+      await linkProductQualityTest(productId, request);
+    } catch (err) {
+      void loadRequiredTests(true);
+      throw err;
+    }
     await loadRequiredTests();
   }
 
   async function handleRemoveRequiredTest(qualityTestId: number): Promise<void> {
-    await unlinkProductQualityTest(productId, qualityTestId);
+    try {
+      await unlinkProductQualityTest(productId, qualityTestId);
+    } catch (err) {
+      void loadRequiredTests(true);
+      throw err;
+    }
+    requiredTests.value = requiredTests.value.filter((r) => r.qualityTestId !== qualityTestId);
     await loadRequiredTests();
   }
 
@@ -185,10 +208,13 @@ export function useProductDetailView() {
     accessories,
     substitutes,
     requiredTests,
+    requiredTestsLoading,
+    requiredTestsFailed,
     loading,
     notFound,
     productId,
     loadProduct,
+    loadRequiredTests,
     formatDate,
     goBack,
     handleReactivate,
