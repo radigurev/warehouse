@@ -123,8 +123,8 @@ The seeder MUST ensure the following permissions exist in the `auth.Permissions`
 | V3 | Password | Optional on create (generated when absent, see 2.1). A password that is sent: min 8 characters, at least one uppercase, one lowercase, and one digit. | `INVALID_PASSWORD` |
 | V4 | FirstName | Required. 1–100 characters. | `INVALID_FIRST_NAME` |
 | V5 | LastName | Required. 1–100 characters. | `INVALID_LAST_NAME` |
-| V6 | Username | Must be unique across active users. | `DUPLICATE_USERNAME` |
-| V7 | Email | Must be unique across active users. | `DUPLICATE_EMAIL` |
+| V6 | Username | Must be unique across all users, deactivated ones included. | `DUPLICATE_USERNAME` |
+| V7 | Email | Must be unique across all users, deactivated ones included. | `DUPLICATE_EMAIL` |
 
 ### 3.2 Role Management
 
@@ -339,6 +339,8 @@ All error responses MUST use ProblemDetails (RFC 7807) format:
 - **v2.2 — Password optional on user creation (2026-12-30)** (non-breaking)
   - A create request without a password was refused with "Password is required."; the password is now generated (§2.1, V3).
   - A password that is sent is checked as before.
+
+- **v2.3 — Deactivated users keep their username and e-mail (2026-12-30)** (non-breaking): V6, V7. Reusing them answered 500; it now answers 409.
 
 ---
 
