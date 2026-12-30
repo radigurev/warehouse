@@ -183,7 +183,7 @@ The `QualityHoldFormDialog.vue` accepts `mode: 'dialog' | 'page'`.
 - The "Required Tests" tab MUST list the product's active requirements from `GET /api/v1/products/{productId}/quality-tests`, each with quality-test code, name and scope, in the order the API returns them. With none it MUST show an empty-state text.
 - "Add Test" MUST open a dialog (in both form display modes, like the page's other add dialogs) with two required fields, neither preselected: Quality Test and Applies To (Goods receipts = `GoodsReceipt`, Production outputs = `ProductionOutput`, Both = `Both`).
 - The Quality Test field MUST offer only `Active` tests not already listed for the product, labelled with code, version and name.
-- Save MUST call `POST /api/v1/products/{productId}/quality-tests` with `{ qualityTestId, requiredOn }`, MUST be disabled while the call runs, and MUST reload the list on success.
+- Save MUST call `POST /api/v1/products/{productId}/quality-tests` with `{ qualityTestId, requiredOn }`, MUST be disabled while the call runs, and MUST reload the list on success. The dialog MUST NOT be closable while the call runs.
 - Each row MUST have a remove button that calls `DELETE /api/v1/products/{productId}/quality-tests/{qualityTestId}` and reloads the list, without a confirmation, like the page's other lists.
 - The scope of a listed test is not editable in place; it is changed by removing the test and adding it again (`CHG-FEAT-010` B6).
 - Every failed call, including the list load, MUST be shown through `getApiErrorMessage(err, t)`. The tab does not hide actions by permission; the API enforces `quality-tests:read` / `quality-tests:update`.

@@ -247,6 +247,9 @@ The gateway middleware pipeline MUST be registered in the following order:
   - NLog structured logging with Console, File, and Loki targets
   - OpenTelemetry tracing with `warehouse-gateway` service name
   - JWT passthrough (no authentication at gateway level)
+- **v1.1 -- Product quality-tests route (2026-12-30)**
+  - `/api/v1/products/{productId}/quality-tests` is forwarded to `quality-cluster` (§2.1). Until now `products-route` sent it to Inventory, which answered 404
+  - Needed by the "Required Tests" tab (`SDD-UI-007` §2.6). Non-breaking
 
 ---
 

@@ -152,7 +152,7 @@
         </v-window-item>
 
         <v-window-item value="requiredTests">
-          <v-card :class="vm.layout.isCompact ? 'mb-2' : 'mb-4'">
+          <v-card :density="vm.layout.vuetifyDensity" :class="vm.layout.isCompact ? 'mb-2' : 'mb-4'">
             <v-card-title class="text-subtitle-1 font-weight-medium d-flex align-center">
               <v-icon icon="mdi-clipboard-check" class="mr-2" />
               {{ vm.t('products.detail.requiredTests') }}
@@ -291,7 +291,13 @@
     </FormWrapper>
 
     <!-- Add Required Test Dialog -->
-    <FormWrapper v-model="showRequiredTestForm" max-width="500" :title="vm.t('products.detail.addRequiredTest')" icon="mdi-clipboard-check">
+    <FormWrapper
+      :model-value="showRequiredTestForm"
+      max-width="500"
+      :title="vm.t('products.detail.addRequiredTest')"
+      icon="mdi-clipboard-check"
+      @update:model-value="closeRequiredTestForm"
+    >
       <v-card-text>
         <v-form ref="requiredTestFormRef" @submit.prevent="submitAddRequiredTest">
           <v-autocomplete
@@ -315,7 +321,7 @@
       </v-card-text>
       <v-card-actions>
         <v-spacer />
-        <v-btn variant="text" @click="showRequiredTestForm = false">{{ vm.t('common.cancel') }}</v-btn>
+        <v-btn variant="text" :disabled="savingRequiredTest" @click="closeRequiredTestForm">{{ vm.t('common.cancel') }}</v-btn>
         <v-btn color="primary" variant="flat" :loading="savingRequiredTest" @click="submitAddRequiredTest">{{ vm.t('common.save') }}</v-btn>
       </v-card-actions>
     </FormWrapper>
@@ -411,7 +417,9 @@ const requiredTestForm = reactive({
 });
 
 const availableTests = computed(() =>
-  qualityStore.activeTests.filter((test) => !vm.requiredTests.some((req) => req.qualityTestId === test.id)),
+  qualityStore.activeTests.filter(
+    (test) => test.id === requiredTestForm.qualityTestId || !vm.requiredTests.some((req) => req.qualityTestId === test.id),
+  ),
 );
 
 const scopeItems = computed(() => [
@@ -555,6 +563,10 @@ function openRequiredTestForm(): void {
   requiredTestForm.requiredOn = null;
   showRequiredTestForm.value = true;
   qualityStore.loadActiveTests(true).catch((err) => notification.error(getApiErrorMessage(err, vm.t)));
+}
+
+function closeRequiredTestForm(): void {
+  if (!savingRequiredTest.value) showRequiredTestForm.value = false;
 }
 
 async function submitAddRequiredTest(): Promise<void> {
