@@ -22,7 +22,7 @@ This WMS primarily operates at **Level 3** (Operations Management) with Level 4 
 | ISA-95 Domain | Status | WMS Microservice | Scope |
 |---|---|---|---|
 | **Inventory Operations** | Active | `Warehouse.Inventory.API` | Material tracking, movements, adjustments, stocktaking, transfers |
-| **Personnel & Authorization** | Active | `Warehouse.Auth.API` | Personnel, roles, qualifications, audit |
+| **Personnel & Authorization** | Active | `Warehouse.Auth.API` (`auth-service` repo) | Personnel, roles, qualifications, audit |
 | **Business Partner Management** | Active | `Warehouse.Customers.API` | Customers, accounts, contacts |
 | **Production Operations** | Active | `Warehouse.Production.API` | Production orders (manufacturing orders), material consumption, finished goods output, work centers, production event log |
 | **Quality Operations** | Active | `Warehouse.Quality.API` | Quality test definitions, inspection orders, test executions, quality holds (publish-only v1), quality event log |

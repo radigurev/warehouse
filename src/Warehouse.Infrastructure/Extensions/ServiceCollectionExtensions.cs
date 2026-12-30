@@ -15,7 +15,6 @@ using Warehouse.Auth.AspNetCore.Authorization;
 using Warehouse.Correlation;
 using Warehouse.Infrastructure.Caching;
 using Warehouse.Infrastructure.Correlation;
-using Warehouse.Infrastructure.Messaging;
 using Warehouse.Infrastructure.Sequences;
 
 namespace Warehouse.Infrastructure.Extensions;
@@ -138,17 +137,6 @@ public static class ServiceCollectionExtensions
     public static IServiceCollection AddWarehouseCacheService(this IServiceCollection services)
     {
         services.AddSingleton(typeof(ICacheService<>), typeof(DistributedCacheService<>));
-
-        return services;
-    }
-
-    /// <summary>
-    /// Registers <see cref="IResilientPublisher"/> backed by <see cref="ResilientPublisher"/>
-    /// as a scoped service. Must be called after <see cref="AddWarehouseMessageBus"/>.
-    /// </summary>
-    public static IServiceCollection AddWarehouseResilientPublisher(this IServiceCollection services)
-    {
-        services.AddScoped<IResilientPublisher, ResilientPublisher>();
 
         return services;
     }

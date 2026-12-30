@@ -507,7 +507,7 @@ All error responses MUST use ProblemDetails (RFC 7807) format.
   - §2.6: Inventory consumes five events of Fulfillment and Purchasing. Before, nothing listened to them, so these documents never changed stock. Documents completed before this version are not corrected.
   - §2.1.4, §2.2.1: shipments and supplier returns may take stock below zero, so the available total can be negative.
   - §6: new table `StockReservations`. The unique index on product, warehouse and location is no longer listed: it never existed, and one location holds one row per batch.
-  - Divergence from `CHG-REFAC-009`: the consumer changes stock rows itself, as the other services do. No service uses `StockLevelManager`, and it refuses to go below zero.
+  - Divergence from `CHG-REFAC-009`: the consumer changes stock rows itself, as the other services do. `StockLevelManager` was never used and has been removed.
 
 ---
 

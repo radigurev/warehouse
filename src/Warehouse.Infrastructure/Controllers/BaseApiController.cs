@@ -1,9 +1,6 @@
 using System.Security.Claims;
-using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.Extensions.DependencyInjection;
-using Warehouse.Auth.AspNetCore.Authorization;
 using Warehouse.Common.Models;
 
 namespace Warehouse.Infrastructure.Controllers;
@@ -48,14 +45,6 @@ public abstract class BaseApiController : ControllerBase
     }
 
     /// <summary>
-    /// Gets the IP address from the current request.
-    /// </summary>
-    protected string? GetIpAddress()
-    {
-        return HttpContext.Connection.RemoteIpAddress?.ToString();
-    }
-
-    /// <summary>
     /// Gets the authenticated user ID from the JWT claims.
     /// </summary>
     protected int GetCurrentUserId()
@@ -64,16 +53,6 @@ public abstract class BaseApiController : ControllerBase
             ?? User.FindFirstValue("sub");
 
         return int.Parse(sub!);
-    }
-
-    /// <summary>
-    /// Checks whether the current user has the specified permission.
-    /// </summary>
-    protected async Task<bool> HasPermissionAsync(string permission, CancellationToken cancellationToken)
-    {
-        IAuthorizationService authService = HttpContext.RequestServices.GetRequiredService<IAuthorizationService>();
-        AuthorizationResult result = await authService.AuthorizeAsync(User, null, new PermissionRequirement(permission));
-        return result.Succeeded;
     }
 
     /// <summary>

@@ -717,6 +717,6 @@ modelBuilder.Entity<CustomerEvent>().ToTable("CustomerEvents", "eventlog");
 - `src/Warehouse.ServiceModel/DTOs/EventLog/CustomerEventDto.cs` (new — derived DTO)
 - `src/Warehouse.ServiceModel/Requests/EventLog/SearchEventsRequest.cs` (new)
 - `src/Warehouse.Mapping/Profiles/EventLog/EventLogMappingProfile.cs` (new — AutoMapper profile)
-- `src/Interfaces/Auth/Warehouse.Auth.API/Services/AuditService.cs` (modified — publish AuthAuditLoggedEvent)
+- `src/Interfaces/Auth/Warehouse.Auth.API/Services/AuditService.cs` (modified — publish AuthAuditLoggedEvent; in the auth-service repo)
 - `src/Interfaces/Purchasing/Warehouse.Purchasing.API/Services/PurchaseEventService.cs` (modified — publish PurchaseEventOccurredEvent)
 - `src/Interfaces/Fulfillment/Warehouse.Fulfillment.API/Services/FulfillmentEventService.cs` (modified — publish FulfillmentEventOccurredEvent)

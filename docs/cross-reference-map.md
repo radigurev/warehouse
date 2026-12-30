@@ -10,16 +10,11 @@ This document provides a bidirectional mapping between SDD specifications and so
 
 ### SDD-AUTH-001 — Authentication and Authorization
 
+The service itself lives in the `auth-service` repo and is mapped in `docs/cross-reference-map.md` there.
+
 | File | Type | Role |
 |---|---|---|
-| `src/Interfaces/Auth/Warehouse.Auth.API/Controllers/AuthController.cs` | Controller | Login, refresh, logout endpoints |
-| `src/Interfaces/Auth/Warehouse.Auth.API/Controllers/UsersController.cs` | Controller | User CRUD endpoints |
-| `src/Interfaces/Auth/Warehouse.Auth.API/Controllers/RolesController.cs` | Controller | Role CRUD endpoints |
-| `src/Interfaces/Auth/Warehouse.Auth.API/Controllers/PermissionsController.cs` | Controller | Permission endpoints |
-| `src/Interfaces/Auth/Warehouse.Auth.API/Controllers/AuditController.cs` | Controller | Audit log endpoints |
-| `src/Interfaces/Auth/Warehouse.Auth.API/Authorization/PermissionAuthorizationHandler.cs` | Middleware | RBAC permission checks |
-| `src/Databases/Warehouse.Auth.DBModel/Models/` | Entities | All auth database models |
-| `src/Databases/Warehouse.Auth.DBModel/AuthDbContext.cs` | DbContext | Auth EF Core context |
+| `src/Warehouse.Auth.AspNetCore/Authorization/PermissionAuthorizationHandler.cs` | Middleware | RBAC permission checks |
 
 ### SDD-UI-001 — Auth Administration SPA
 
@@ -391,13 +386,7 @@ This document provides a bidirectional mapping between SDD specifications and so
 
 | Source File | Spec ID(s) |
 |---|---|
-| `src/Interfaces/Auth/Warehouse.Auth.API/Controllers/AuthController.cs` | SDD-AUTH-001 |
-| `src/Interfaces/Auth/Warehouse.Auth.API/Controllers/UsersController.cs` | SDD-AUTH-001 |
-| `src/Interfaces/Auth/Warehouse.Auth.API/Controllers/RolesController.cs` | SDD-AUTH-001 |
-| `src/Interfaces/Auth/Warehouse.Auth.API/Controllers/PermissionsController.cs` | SDD-AUTH-001 |
-| `src/Interfaces/Auth/Warehouse.Auth.API/Controllers/AuditController.cs` | SDD-AUTH-001 |
-| `src/Interfaces/Auth/Warehouse.Auth.API/Authorization/PermissionAuthorizationHandler.cs` | SDD-AUTH-001 |
-| `src/Databases/Warehouse.Auth.DBModel/Models/*` | SDD-AUTH-001 |
+| `src/Warehouse.Auth.AspNetCore/Authorization/PermissionAuthorizationHandler.cs` | SDD-AUTH-001 |
 | `src/Databases/Warehouse.Customers.DBModel/Models/*` | SDD-CUST-001 |
 | `src/Interfaces/Customers/Warehouse.Customers.API/Controllers/*` | SDD-CUST-001 |
 | `src/Interfaces/Customers/Warehouse.Customers.API/Services/*` | SDD-CUST-001 |
@@ -501,7 +490,6 @@ This document provides a bidirectional mapping between SDD specifications and so
 | `src/Warehouse.Common/Models/Result.cs` | SDD-INFRA-001 |
 | `src/Warehouse.Common/Models/ResultT.cs` | SDD-INFRA-001 |
 | `src/Warehouse.Common/Interfaces/IEntity.cs` | SDD-INFRA-001 |
-| `src/Interfaces/Auth/Warehouse.Auth.API/nlog.config` | SDD-OBS-001 |
 | `src/Interfaces/Customers/Warehouse.Customers.API/nlog.config` | SDD-OBS-001 |
 | `src/Interfaces/Inventory/Warehouse.Inventory.API/nlog.config` | SDD-OBS-001 |
 | `src/Interfaces/Purchasing/Warehouse.Purchasing.API/nlog.config` | SDD-OBS-001 |
@@ -524,7 +512,6 @@ This document provides a bidirectional mapping between SDD specifications and so
 | `src/Warehouse.Infrastructure/Extensions/ServiceCollectionExtensions.cs` | Extension | `AddWarehouseTracing()` extension method for OpenTelemetry registration |
 | `src/Warehouse.Infrastructure/Middleware/CorrelationIdMiddleware.cs` | Middleware | Sets CorrelationId in NLog scope context for log correlation |
 | `src/Warehouse.Infrastructure/Http/CorrelationIdDelegatingHandler.cs` | Handler | Propagates correlation ID to outbound HTTP calls |
-| `src/Interfaces/Auth/Warehouse.Auth.API/nlog.config` | Configuration | Auth service NLog targets (console, file, Loki) |
 | `src/Interfaces/Customers/Warehouse.Customers.API/nlog.config` | Configuration | Customers service NLog targets |
 | `src/Interfaces/Inventory/Warehouse.Inventory.API/nlog.config` | Configuration | Inventory service NLog targets |
 | `src/Interfaces/Purchasing/Warehouse.Purchasing.API/nlog.config` | Configuration | Purchasing service NLog targets |
@@ -596,18 +583,17 @@ This document provides a bidirectional mapping between SDD specifications and so
 | `src/Databases/Scripts/v1.0.0_AddInfrastructureSequencesTable.sql` | SDD-INFRA-003 |
 | `src/Warehouse.Infrastructure.Tests/Sequences/SequenceGeneratorTests.cs` | SDD-INFRA-003 |
 | `src/Warehouse.Infrastructure.Tests/Sequences/SequenceDefinitionTests.cs` | SDD-INFRA-003 |
-| `src/Interfaces/Auth/Warehouse.Auth.API/Services/AuditService.cs` | SDD-AUTH-001, SDD-EVTLOG-001 |
 | `src/Interfaces/Purchasing/Warehouse.Purchasing.API/Services/PurchaseEventService.cs` | SDD-PURCH-001, SDD-EVTLOG-001 |
 | `src/Interfaces/Fulfillment/Warehouse.Fulfillment.API/Services/FulfillmentEventService.cs` | SDD-FULF-001, SDD-EVTLOG-001 |
 
 ### SDD-COMP-001 — Multi-Company Support (Planned — cross-domain impact)
 
+Paths under `Warehouse.Auth.API` and `Warehouse.Auth.DBModel` are in the `auth-service` repo.
+
 | Source File | Spec ID(s) |
 |---|---|
 | `src/Databases/Warehouse.Auth.DBModel/Models/Company.cs` | SDD-COMP-001 |
 | `src/Databases/Warehouse.Auth.DBModel/Models/UserCompany.cs` | SDD-COMP-001 |
-| `src/Databases/Warehouse.Auth.DBModel/Models/Role.cs` | SDD-AUTH-001, SDD-COMP-001 |
-| `src/Databases/Warehouse.Auth.DBModel/AuthDbContext.cs` | SDD-AUTH-001, SDD-COMP-001 |
 | `src/Interfaces/Auth/Warehouse.Auth.API/Controllers/CompaniesController.cs` | SDD-COMP-001 |
 | `src/Interfaces/Auth/Warehouse.Auth.API/Services/CompanyService.cs` | SDD-COMP-001 |
 | `src/Interfaces/Auth/Warehouse.Auth.API/Services/UserCompanyService.cs` | SDD-COMP-001 |
@@ -650,11 +636,12 @@ This document provides a bidirectional mapping between SDD specifications and so
 
 ### SDD-COMP-001 — Multi-Company Support (Draft — No Implementation Yet)
 
+Paths under `Warehouse.Auth.API` and `Warehouse.Auth.DBModel` are in the `auth-service` repo.
+
 | File | Type | Role |
 |---|---|---|
 | `src/Databases/Warehouse.Auth.DBModel/Models/Company.cs` | Entity | Company entity (ISA-95 Enterprise) (planned) |
 | `src/Databases/Warehouse.Auth.DBModel/Models/UserCompany.cs` | Entity | User-to-company assignment join table (planned) |
-| `src/Databases/Warehouse.Auth.DBModel/AuthDbContext.cs` | DbContext | Add Company, UserCompany DbSets + global query filters (modified) |
 | `src/Interfaces/Auth/Warehouse.Auth.API/Controllers/CompaniesController.cs` | Controller | Company CRUD endpoints (planned) |
 | `src/Interfaces/Auth/Warehouse.Auth.API/Services/CompanyService.cs` | Service | Company business logic (planned) |
 | `src/Interfaces/Auth/Warehouse.Auth.API/Services/UserCompanyService.cs` | Service | User-company assignment logic (planned) |
@@ -807,7 +794,6 @@ This document provides a bidirectional mapping between SDD specifications and so
 | `src/Warehouse.Mapping/Profiles/Quality/QualityMappingProfile.cs` | Mapping profile (NEW) | Entity ↔ DTO mapping |
 | `src/Databases/Warehouse.Inventory.DBModel/Models/Product.cs` | Entity (MODIFIED) | New `RequiresInspection` bool column (default false) |
 | `src/Databases/Warehouse.Inventory.DBModel/Migrations/*_AddRequiresInspectionToProduct.cs` | Migration (NEW) | Adds `RequiresInspection` column |
-| `src/Interfaces/Auth/Warehouse.Auth.API/Services/DatabaseSeeder.cs` | Seeder (MODIFIED) | Seeds 11 quality permissions |
 | `docker-compose.infrastructure.yml` | Compose (MODIFIED) | Adds `quality-api` service (port 5009) + Gateway route wiring |
 | `src/Infrastructure/Gateway/Warehouse.Gateway/appsettings.json` | Gateway config (MODIFIED) | Routes `/api/v1/quality-tests`, `/inspection-orders`, `/quality-holds`, `/quality-events` to `quality-cluster` |
 | `frontend/src/shared/i18n/locales/en.ts` | i18n | 33 new `errors.QUAL_*` entries |

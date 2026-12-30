@@ -1,5 +1,7 @@
 # SDD-AUTH-001 — Authentication and Authorization
 
+> The service and its authoritative spec live in the [`auth-service`](https://github.com/radigurev/auth-service) repo: `src/Interfaces/Auth/Warehouse.Auth.API` and `docs/core/SDD-AUTH-001-authentication-and-authorization.md`.
+>
 > Status: Implemented
 > Last updated: 2026-04-19
 > Owner: TBD

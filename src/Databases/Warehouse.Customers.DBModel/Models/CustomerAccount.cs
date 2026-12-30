@@ -11,7 +11,7 @@ namespace Warehouse.Customers.DBModel.Models;
 /// </summary>
 [Table("CustomerAccounts", Schema = "customers")]
 [Index(nameof(CustomerId), Name = "IX_CustomerAccounts_CustomerId")]
-public sealed class CustomerAccount : ICustomerOwnedEntity
+public sealed class CustomerAccount : IEntity
 {
     /// <summary>
     /// Gets or sets the auto-incrementing primary key.

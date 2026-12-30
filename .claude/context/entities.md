@@ -3,7 +3,7 @@
 > Loaded on demand. Open this file when: adding a new entity, joining across schemas, or writing migrations.
 > Cross-context FK rule: cross-DbContext FKs are plain INT columns — **no EF navigation properties**.
 
-## Auth Domain (`Warehouse.Auth.DBModel` — `AuthDbContext`)
+## Auth Domain (`Warehouse.Auth.DBModel` — `AuthDbContext`, in the `auth-service` repo)
 
 | Entity | Schema | Table | Description |
 |---|---|---|---|

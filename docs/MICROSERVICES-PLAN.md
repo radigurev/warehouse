@@ -84,7 +84,7 @@ All always-applicable rules live in `CLAUDE.md` §0.3 (loaded into every session
 
 ### Phase 1 — Foundation & Inventory Operations (COMPLETE)
 
-#### 1. Warehouse.Auth.API — Personnel & Authorization
+#### 1. Warehouse.Auth.API — Personnel & Authorization (`auth-service` repo)
 **ISA-95 Domain:** Personnel Model (Part 2, Section 6)
 **Schema:** `auth`
 **Port:** 5001
@@ -380,11 +380,10 @@ Extension method: `AddWarehouseHttpClient<TClient, TImpl>(baseAddress)` in `Ware
 |---|---|---|
 | **MassTransit consumers** | 5 consumers: AuthAuditLogged, CustomerEventOccurred, InventoryEventOccurred, PurchaseEventOccurred, FulfillmentEventOccurred | Done |
 | **Event mapping strategies** | Strategy pattern per domain for mapping domain events → OperationsEvent records | Done |
-| **OperationsEvent factory** | Factory pattern for consistent event record creation | Done |
 | **Query endpoint** | `GET /api/v1/events` with filtering, pagination, and search | Done |
 | **Immutable storage** | All events stored as immutable records in `eventlog.OperationsEvents` | Done |
 
-**Key design patterns:** Factory (OperationsEventFactory), Strategy (per-domain event mapping), Consumer pattern (MassTransit)
+**Key design patterns:** Strategy (per-domain event mapping), Consumer pattern (MassTransit)
 
 ---
 
@@ -648,7 +647,6 @@ Warehouse/
 └── src/
     ├── Warehouse.slnx
     ├── Databases/
-    │   ├── Warehouse.Auth.DBModel/          ← auth schema
     │   ├── Warehouse.Customers.DBModel/     ← customers schema
     │   ├── Warehouse.Inventory.DBModel/     ← inventory schema
     │   ├── Warehouse.Purchasing.DBModel/    ← purchasing schema
@@ -662,9 +660,6 @@ Warehouse/
     │       ├── Warehouse.EventLog.API/      ← MassTransit consumers, query endpoint (port 5006)
     │       └── Warehouse.EventLog.API.Tests/
     ├── Interfaces/
-    │   ├── Auth/
-    │   │   ├── Warehouse.Auth.API/          ← port 5001
-    │   │   └── Warehouse.Auth.API.Tests/
     │   ├── Customers/
     │   │   ├── Warehouse.Customers.API/     ← port 5002
     │   │   └── Warehouse.Customers.API.Tests/

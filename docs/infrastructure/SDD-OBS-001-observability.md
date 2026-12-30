@@ -354,7 +354,7 @@ Jaeger MUST run with `COLLECTOR_OTLP_ENABLED=true` to accept OpenTelemetry trace
 | `src/Warehouse.Infrastructure/Extensions/ServiceCollectionExtensions.cs` | `AddWarehouseTracing` extension method |
 | `src/Warehouse.Infrastructure/Middleware/CorrelationIdMiddleware.cs` | Sets `CorrelationId` in NLog scope context |
 | `src/Warehouse.Infrastructure/Http/CorrelationIdDelegatingHandler.cs` | Propagates correlation ID to outbound HTTP calls |
-| `src/Interfaces/Auth/Warehouse.Auth.API/nlog.config` | Auth service NLog configuration |
+| `src/Interfaces/Auth/Warehouse.Auth.API/nlog.config` | Auth service NLog configuration (in the auth-service repo) |
 | `src/Interfaces/Customers/Warehouse.Customers.API/nlog.config` | Customers service NLog configuration |
 | `src/Interfaces/Inventory/Warehouse.Inventory.API/nlog.config` | Inventory service NLog configuration |
 | `src/Interfaces/Purchasing/Warehouse.Purchasing.API/nlog.config` | Purchasing service NLog configuration |

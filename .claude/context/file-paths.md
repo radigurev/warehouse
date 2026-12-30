@@ -6,10 +6,10 @@
 |---|---|
 | Solution file | `src/Warehouse.slnx` |
 | API Gateway | `src/Infrastructure/Gateway/Warehouse.Gateway/` |
-| Auth API | `src/Interfaces/Auth/Warehouse.Auth.API/` |
-| Auth API tests | `src/Interfaces/Auth/Warehouse.Auth.API.Tests/` |
-| Auth DB models | `src/Databases/Warehouse.Auth.DBModel/Models/` |
-| Auth DbContext | `src/Databases/Warehouse.Auth.DBModel/AuthDbContext.cs` |
+| Auth API | `../auth-service/src/Interfaces/Auth/Warehouse.Auth.API/` |
+| Auth API tests | `../auth-service/src/Interfaces/Auth/Warehouse.Auth.API.Tests/` |
+| Auth DB models | `../auth-service/src/Databases/Warehouse.Auth.DBModel/Models/` |
+| Auth DbContext | `../auth-service/src/Databases/Warehouse.Auth.DBModel/AuthDbContext.cs` |
 | Customers API | `src/Interfaces/Customers/Warehouse.Customers.API/` |
 | Customers API tests | `src/Interfaces/Customers/Warehouse.Customers.API.Tests/` |
 | Customers DB models | `src/Databases/Warehouse.Customers.DBModel/Models/` |

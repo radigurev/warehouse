@@ -57,12 +57,12 @@ docker compose -f docker-compose.infrastructure.yml up -d
 - **Pattern:** Cache the full unpaginated DTO list as a single JSON entry. Paginate from the cached list in memory. Invalidate on any write (create/update/delete).
 - **Cache key convention:** `{service}:{entity}:all` (e.g., `auth:permissions:all`, `inventory:product-categories:all`)
 - **TTL:** Permissions = 5 min, categories/UoM = 30 min. Transactional data (stock levels, movements) MUST NOT be cached.
-- **Extension method:** `services.AddWarehouseRedisCache(configuration)` — already called in Auth, Customers, Inventory `Program.cs`.
+- **Extension method:** `services.AddWarehouseRedisCache(configuration)` — already called in Customers, Inventory `Program.cs`.
 - **Config key:** `ConnectionStrings:Redis` (defaults to `localhost:6379`)
 
 | Service | Cache Key | TTL |
 |---|---|---|
-| PermissionService | `auth:permissions:all` | 5 min |
+| PermissionService (`auth-service` repo) | `auth:permissions:all` | 5 min |
 | ProductCategoryService | `inventory:product-categories:all` | 30 min |
 | UnitOfMeasureService | `inventory:units-of-measure:all` | 30 min |
 | CustomerCategoryService | `customers:customer-categories:all` | 30 min |
@@ -100,13 +100,13 @@ docker compose -f docker-compose.infrastructure.yml up -d
 - **When to use:** Gate any behavior that should be toggleable per environment: database seeding, new features during rollout, experimental endpoints.
 - **Flag constants:** Define in `src/Warehouse.Infrastructure/Configuration/FeatureFlags.cs` — never use magic strings.
 - **Config section:** `FeatureManagement` in `appsettings.json`. Flags default to `false` if not present — always add them to templates with explicit `true`/`false`.
-- **Extension method:** `services.AddWarehouseFeatureFlags()` — already called in Auth `Program.cs`. Add to new services that consume flags.
+- **Extension method:** `services.AddWarehouseFeatureFlags()` — already called in Customers, Fulfillment, Production, Purchasing, Quality `Program.cs`. Add to new services that consume flags.
 - **Inject:** `IFeatureManager` into any service that needs flag checks.
 
 | Flag | Service | Purpose | Default |
 |---|---|---|---|
-| `EnableDatabaseSeeding` | Auth.API | Gates entire `DatabaseSeeder.SeedAsync()` | `true` |
-| `EnableSeedDefaultAdmin` | Auth.API | Gates default admin user creation | `true` |
+| `EnableDatabaseSeeding` | Auth.API (`auth-service` repo) | Gates entire `DatabaseSeeder.SeedAsync()` | `true` |
+| `EnableSeedDefaultAdmin` | Auth.API (`auth-service` repo) | Gates default admin user creation | `true` |
 
 ### Rate Limiting
 

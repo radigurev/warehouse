@@ -1,13 +1,12 @@
 using AutoMapper;
 using Microsoft.EntityFrameworkCore;
-using Warehouse.Common.Interfaces;
 using Warehouse.Common.Models;
 
 namespace Warehouse.Infrastructure.Services;
 
 /// <summary>
 /// Generic base service providing common utility methods for EF Core entity services.
-/// <para>See <see cref="IEntity"/>, <see cref="Result{T}"/>.</para>
+/// <para>See <see cref="Result{T}"/>.</para>
 /// </summary>
 public abstract class BaseEntityService<TContext> where TContext : DbContext
 {
@@ -28,26 +27,6 @@ public abstract class BaseEntityService<TContext> where TContext : DbContext
     {
         Context = context;
         Mapper = mapper;
-    }
-
-    /// <summary>
-    /// Finds an entity by ID or returns a not-found failure result.
-    /// </summary>
-    protected async Task<Result<TDto>> FindOrNotFoundAsync<TEntity, TDto>(
-        DbSet<TEntity> dbSet,
-        int id,
-        string errorCode,
-        string errorMessage,
-        CancellationToken cancellationToken) where TEntity : class, IEntity
-    {
-        TEntity? entity = await dbSet
-            .FindAsync([id], cancellationToken)
-            .ConfigureAwait(false);
-
-        if (entity is null)
-            return Result<TDto>.Failure(errorCode, errorMessage, 404);
-
-        return Result<TDto>.Success(Mapper.Map<TDto>(entity));
     }
 
     /// <summary>

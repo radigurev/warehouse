@@ -12,7 +12,7 @@ namespace Warehouse.Customers.DBModel.Models;
 [Table("CustomerEmails", Schema = "customers")]
 [Index(nameof(CustomerId), Name = "IX_CustomerEmails_CustomerId")]
 [Index(nameof(CustomerId), nameof(EmailAddress), IsUnique = true, Name = "IX_CustomerEmails_CustomerId_EmailAddress")]
-public sealed class CustomerEmail : ICustomerOwnedEntity
+public sealed class CustomerEmail : IEntity
 {
     /// <summary>
     /// Gets or sets the auto-incrementing primary key.

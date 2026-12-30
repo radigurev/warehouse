@@ -7,16 +7,6 @@ namespace Warehouse.Infrastructure.Configuration;
 public static class FeatureFlags
 {
     /// <summary>
-    /// Gates the entire database seeding process on application startup.
-    /// </summary>
-    public const string EnableDatabaseSeeding = "EnableDatabaseSeeding";
-
-    /// <summary>
-    /// Gates the creation of the default admin user during database seeding.
-    /// </summary>
-    public const string EnableSeedDefaultAdmin = "EnableSeedDefaultAdmin";
-
-    /// <summary>
     /// Gates the entire nomenclature database seeding process on application startup.
     /// </summary>
     public const string EnableNomenclatureSeeding = "EnableNomenclatureSeeding";

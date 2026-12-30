@@ -30,7 +30,6 @@ Warehouse/
 ├── src/
 │   ├── Warehouse.slnx                             ← .NET 8 solution
 │   ├── Databases/
-│   │   ├── Warehouse.Auth.DBModel/                ← Auth EF Core entities, AuthDbContext, migrations
 │   │   ├── Warehouse.Customers.DBModel/           ← Customers EF Core entities, CustomersDbContext, migrations
 │   │   ├── Warehouse.Inventory.DBModel/           ← Inventory EF Core entities, InventoryDbContext, migrations
 │   │   ├── Warehouse.Purchasing.DBModel/          ← Purchasing EF Core entities, PurchasingDbContext, migrations
@@ -40,7 +39,6 @@ Warehouse/
 │   │   ├── Warehouse.EventLog.DBModel/            ← EventLog EF Core entities (TPT inheritance), EventLogDbContext, migrations
 │   │   └── Warehouse.Nomenclature.DBModel/        ← Nomenclature EF Core entities, NomenclatureDbContext, migrations
 │   ├── Interfaces/
-│   │   ├── Auth/                                  ← port 5001
 │   │   ├── Customers/                             ← port 5002
 │   │   ├── Inventory/                             ← port 5003
 │   │   ├── Purchasing/                            ← port 5004
@@ -68,21 +66,11 @@ Warehouse/
 └── reporting/                                     ← Monthly task reports
 ```
 
+The Auth API (port 5001), its tests and `Warehouse.Auth.DBModel` live in the `auth-service` repo, cloned next to this one.
+
 ## Project Reference Graph
 
 ```
-Warehouse.Auth.API
-  ├── Warehouse.Auth.DBModel
-  │   └── Warehouse.Common
-  ├── Warehouse.Common
-  ├── Warehouse.Mapping
-  │   ├── Warehouse.ServiceModel
-  │   ├── Warehouse.Auth.DBModel
-  │   └── Warehouse.Customers.DBModel
-  ├── Warehouse.ServiceModel
-  └── Warehouse.GenericFiltering
-      └── Warehouse.Common
-
 Warehouse.Customers.API
   ├── Warehouse.Customers.DBModel
   │   └── Warehouse.Common
@@ -115,16 +103,14 @@ Warehouse.Production.API
   ├── Warehouse.Common
   ├── Warehouse.Infrastructure
   ├── Warehouse.Mapping
-  ├── Warehouse.ServiceModel             ← uses IInventoryClient (Polly typed HttpClient) for product/BOM/warehouse validation
-  └── Warehouse.GenericFiltering
+  └── Warehouse.ServiceModel             ← uses IInventoryClient (Polly typed HttpClient) for product/BOM/warehouse validation
 
 Warehouse.Quality.API
   ├── Warehouse.Quality.DBModel
   ├── Warehouse.Common
   ├── Warehouse.Infrastructure
   ├── Warehouse.Mapping
-  ├── Warehouse.ServiceModel             ← uses IInventoryClient for product/warehouse/location/batch validation
-  └── Warehouse.GenericFiltering
+  └── Warehouse.ServiceModel             ← uses IInventoryClient for product/warehouse/location/batch validation
 
 Warehouse.Fulfillment.API
   └── (... existing references ...)

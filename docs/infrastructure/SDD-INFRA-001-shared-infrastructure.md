@@ -18,7 +18,7 @@ This spec defines the cross-cutting infrastructure provided by the `Warehouse.In
 - Global exception handling with ProblemDetails responses
 - Permission-based authorization (`RequirePermissionAttribute`, handler, policy provider)
 - Base API controller (`BaseApiController`) with Result-to-ActionResult helpers
-- Base entity service (`BaseEntityService<TContext>`) with find/map/save helpers
+- Base entity service (`BaseEntityService<TContext>`) with map/save helpers
 - Primary flag management utility (`PrimaryFlagHelper`)
 - JWT Bearer authentication registration and configuration
 - API versioning (URL-based, `/api/v{version}/`)
@@ -194,18 +194,10 @@ DI registration: `AddWarehouseAuthentication(configuration)` MUST register `Perm
 - Return `CreatedAtRoute` (201) with the route name, route values derived from the value, and the value body when the result is a success.
 - Return a ProblemDetails `ObjectResult` with the appropriate status code when the result is a failure.
 
-**`GetIpAddress()`** MUST return the client IP from `HttpContext.Connection.RemoteIpAddress`.
-
 **`GetCurrentUserId()`** MUST:
 
 - Extract the user ID from the `ClaimTypes.NameIdentifier` claim, falling back to the `"sub"` claim.
 - Return `int` (parsed from the claim value).
-
-**`HasPermissionAsync(string permission, CancellationToken)`** MUST:
-
-- Resolve `IAuthorizationService` from `HttpContext.RequestServices`.
-- Authorize the current user against a `PermissionRequirement` for the given permission.
-- Return `true` if authorization succeeds, `false` otherwise.
 
 The private `ToProblemResult` method MUST produce a ProblemDetails with:
 
@@ -218,20 +210,12 @@ The private `ToProblemResult` method MUST produce a ProblemDetails with:
 **Edge cases:**
 
 - `GetCurrentUserId()` called without an authenticated user (no `sub` claim) will throw -- callers MUST ensure authentication is enforced via `[Authorize]` or `[RequirePermission]`.
-- `GetIpAddress()` MAY return null if the connection has no remote IP (e.g., Unix socket).
 
 ### 2.7 Base Entity Service
 
 `BaseEntityService<TContext>` where `TContext : DbContext` MUST be an abstract class providing:
 
 **Constructor** MUST accept `TContext context` and `IMapper mapper`, exposing them as `protected` properties `Context` and `Mapper`.
-
-**`FindOrNotFoundAsync<TEntity, TDto>(DbSet<TEntity>, int id, string errorCode, string errorMessage, CancellationToken)`** MUST:
-
-- Find the entity by ID using `DbSet.FindAsync`.
-- If found, map to `TDto` via AutoMapper and return `Result<TDto>.Success`.
-- If not found, return `Result<TDto>.Failure(errorCode, errorMessage, 404)`.
-- The entity type MUST implement `IEntity`.
 
 **`MapToResult<TEntity, TDto>(TEntity entity)`** MUST map the entity to a DTO and return `Result<TDto>.Success`.
 
@@ -243,7 +227,6 @@ All async methods MUST use `ConfigureAwait(false)`.
 
 **Edge cases:**
 
-- `FindOrNotFoundAsync` with an ID that does not exist MUST return a 404 failure Result, not throw.
 - `MapListToResult` with an empty collection MUST return a success Result containing an empty list.
 
 ### 2.8 Primary Flag Helper
@@ -361,12 +344,7 @@ Health check endpoints (registered in `UseWarehousePipeline`):
 
 - Register `IFeatureManager` from the `FeatureManagement` configuration section.
 
-Feature flag constants MUST be defined in `FeatureFlags.cs`:
-
-| Constant | Value | Purpose |
-|---|---|---|
-| `EnableDatabaseSeeding` | `"EnableDatabaseSeeding"` | Gates entire `DatabaseSeeder.SeedAsync()` |
-| `EnableSeedDefaultAdmin` | `"EnableSeedDefaultAdmin"` | Gates default admin user creation |
+Feature flag constants MUST be defined in `FeatureFlags.cs`.
 
 - Feature flags MUST default to `false` if not present in configuration.
 - New flags MUST be added as `public const string` fields in `FeatureFlags.cs` -- magic strings MUST NOT be used.
@@ -459,7 +437,6 @@ Swagger UI MUST only be enabled in Development environment (enforced by `UseWare
 | # | Rule | Error |
 |---|---|---|
 | V11 | `BaseEntityService<TContext>` requires `TContext : DbContext`. | Compile-time error. |
-| V12 | `FindOrNotFoundAsync` requires `TEntity : class, IEntity`. | Compile-time error. |
 | V13 | `PrimaryFlagHelper` methods require `TEntity : class, IEntity`. | Compile-time error. |
 | V14 | `AddWarehouseHttpClient<TClient, TImpl>` requires `TClient : class` and `TImplementation : class, TClient`. | Compile-time error. |
 | V15 | Feature flag names MUST use constants from `FeatureFlags.cs`. | Misnamed flags silently default to `false`. |
@@ -473,7 +450,6 @@ Swagger UI MUST only be enabled in Development environment (enforced by `UseWare
 | E1 | Unhandled exception caught by `GlobalExceptionHandlerMiddleware` | 500 | `INTERNAL_ERROR` | An unexpected error occurred. Please try again later. |
 | E2 | Missing or invalid JWT token | 401 | *(JWT Bearer default)* | *(Framework default challenge response)* |
 | E3 | Valid JWT but insufficient permissions (`PermissionAuthorizationHandler` fails) | 403 | *(Framework default forbid response)* | *(Framework default forbid response)* |
-| E4 | Entity not found via `BaseEntityService.FindOrNotFoundAsync` | 404 | *(caller-defined)* | *(caller-defined)* |
 | E5 | Redis unavailable | -- | -- | Falls back to database. No error exposed to client. |
 | E6 | RabbitMQ unavailable during event publish | -- | -- | Event silently dropped. No error exposed to client. |
 | E7 | OTLP endpoint unavailable | -- | -- | Traces not exported. No error exposed to client. |
@@ -498,8 +474,6 @@ All error responses produced by `BaseApiController` and `GlobalExceptionHandlerM
 | `RabbitMQ:Username` | `AddWarehouseMessageBus` | `warehouse` | RabbitMQ username |
 | `RabbitMQ:Password` | `AddWarehouseMessageBus` | `warehouse` | RabbitMQ password |
 | `OpenTelemetry:OtlpEndpoint` | `AddWarehouseTracing` | `http://localhost:4317` | Jaeger OTLP endpoint |
-| `FeatureManagement:EnableDatabaseSeeding` | `IFeatureManager` | `false` | Gates database seeder |
-| `FeatureManagement:EnableSeedDefaultAdmin` | `IFeatureManager` | `false` | Gates admin user seed |
 
 ---
 
@@ -513,6 +487,10 @@ All error responses produced by `BaseApiController` and `GlobalExceptionHandlerM
 - **v2 -- Unique consumer class names (2026-12-27)** (non-breaking)
   - Added the consumer naming rule to §2.11
   - Reason: Inventory and Quality both had a `ProductionOutputEventConsumer`, so they shared one queue and each production output reached either stock or inspection, never both. Quality's class is now `ProductionOutputInspectionConsumer`, on its own queue `ProductionOutputInspection`; Inventory keeps its class and queue
+
+- **v3 -- Unused members removed (2026-12-27)** (non-breaking in this repo)
+  - Removed `BaseEntityService.FindOrNotFoundAsync` (§2.7, V12, E4), `BaseApiController.GetIpAddress` and `HasPermissionAsync` (§2.6), and the flags `EnableDatabaseSeeding` and `EnableSeedDefaultAdmin` (§2.13, §5)
+  - Reason: no service here uses them. The Auth service uses the last four, from its own copy of this library in the `auth-service` repo
 
 ---
 
@@ -553,8 +531,6 @@ All error responses produced by `BaseApiController` and `GlobalExceptionHandlerM
 
 ### Unit Tests -- BaseEntityServiceTests
 
-- `FindOrNotFoundAsync_EntityExists_ReturnsSuccessWithDto` [Unit]
-- `FindOrNotFoundAsync_EntityNotFound_ReturnsFailure404` [Unit]
 - `MapToResult_ValidEntity_ReturnsSuccessWithDto` [Unit]
 - `MapListToResult_EmptyCollection_ReturnsSuccessWithEmptyList` [Unit]
 - `MapListToResult_MultipleEntities_ReturnsSuccessWithDtoList` [Unit]

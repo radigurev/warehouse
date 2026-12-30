@@ -23,8 +23,8 @@ Real values live in service-local `appsettings.json` (gitignored). Templates wit
 | `Services:Customers:BaseAddress` | Fulfillment | — | Typed `ICustomerClient` per CHG-ENH-007 |
 | `Services:Quality:BaseAddress` | Fulfillment | — | Typed `IQualityClient` per CHG-FEAT-009 (pick-list hold check) |
 | `PermissionValidation:AuthApiBaseAddress` | All API services | — | Realtime permission validation via Auth (CHG-ENH-004) |
-| `FeatureManagement:EnableDatabaseSeeding` | Auth, Nomenclature | `true` | Gate database seeder |
-| `FeatureManagement:EnableSeedDefaultAdmin` | Auth | `true` | Gate admin user seed |
+| `FeatureManagement:EnableDatabaseSeeding` | Auth (`auth-service` repo) | `true` | Gate database seeder |
+| `FeatureManagement:EnableSeedDefaultAdmin` | Auth (`auth-service` repo) | `true` | Gate admin user seed |
 | `HealthChecks:{Service}Api` | Gateway | `http://{service}-api:8080` | Per-service health check URLs (Auth, Customers, Inventory, Purchasing, Fulfillment, Production, Quality, EventLog, Nomenclature) |
 
 ## API Endpoints (service ports & spec pointers)

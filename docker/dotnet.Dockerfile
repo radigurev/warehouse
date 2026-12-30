@@ -12,7 +12,6 @@ COPY src/Warehouse.Infrastructure/Warehouse.Infrastructure.csproj Warehouse.Infr
 COPY src/Warehouse.GenericFiltering/Warehouse.GenericFiltering.csproj Warehouse.GenericFiltering/
 COPY src/Warehouse.Mapping/Warehouse.Mapping.csproj Warehouse.Mapping/
 COPY src/Warehouse.ServiceModel/Warehouse.ServiceModel.csproj Warehouse.ServiceModel/
-COPY src/Databases/Warehouse.Auth.DBModel/Warehouse.Auth.DBModel.csproj Databases/Warehouse.Auth.DBModel/
 COPY src/Databases/Warehouse.Customers.DBModel/Warehouse.Customers.DBModel.csproj Databases/Warehouse.Customers.DBModel/
 COPY src/Databases/Warehouse.Inventory.DBModel/Warehouse.Inventory.DBModel.csproj Databases/Warehouse.Inventory.DBModel/
 COPY src/Databases/Warehouse.Purchasing.DBModel/Warehouse.Purchasing.DBModel.csproj Databases/Warehouse.Purchasing.DBModel/
@@ -23,7 +22,6 @@ COPY src/Databases/Warehouse.Production.DBModel/Warehouse.Production.DBModel.csp
 COPY src/Databases/Warehouse.Quality.DBModel/Warehouse.Quality.DBModel.csproj Databases/Warehouse.Quality.DBModel/
 COPY src/Infrastructure/EventLog/Warehouse.EventLog.API/Warehouse.EventLog.API.csproj Infrastructure/EventLog/Warehouse.EventLog.API/
 COPY src/Infrastructure/Gateway/Warehouse.Gateway/Warehouse.Gateway.csproj Infrastructure/Gateway/Warehouse.Gateway/
-COPY src/Interfaces/Auth/Warehouse.Auth.API/Warehouse.Auth.API.csproj Interfaces/Auth/Warehouse.Auth.API/
 COPY src/Interfaces/Customers/Warehouse.Customers.API/Warehouse.Customers.API.csproj Interfaces/Customers/Warehouse.Customers.API/
 COPY src/Interfaces/Inventory/Warehouse.Inventory.API/Warehouse.Inventory.API.csproj Interfaces/Inventory/Warehouse.Inventory.API/
 COPY src/Interfaces/Purchasing/Warehouse.Purchasing.API/Warehouse.Purchasing.API.csproj Interfaces/Purchasing/Warehouse.Purchasing.API/
