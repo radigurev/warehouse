@@ -26,122 +26,165 @@
         </v-btn>
       </div>
 
-      <!-- Product Info Card -->
-      <v-card :class="vm.layout.isCompact ? 'mb-2' : 'mb-4'">
-        <v-card-title class="text-subtitle-1 font-weight-medium">
-          <v-icon icon="mdi-information" class="mr-2" />
-          {{ vm.t('products.detail.info') }}
-        </v-card-title>
-        <v-card-text>
-          <v-row dense>
-            <v-col v-if="vm.product.sku" cols="12" md="6">
-              <div class="text-caption text-medium-emphasis">{{ vm.t('products.form.sku') }}</div>
-              <div>{{ vm.product.sku }}</div>
-            </v-col>
-            <v-col v-if="vm.product.barcode" cols="12" md="6">
-              <div class="text-caption text-medium-emphasis">{{ vm.t('products.form.barcode') }}</div>
-              <div>{{ vm.product.barcode }}</div>
-            </v-col>
-            <v-col cols="12" md="6">
-              <div class="text-caption text-medium-emphasis">{{ vm.t('products.form.category') }}</div>
-              <div>{{ vm.product.categoryName || '\u2014' }}</div>
-            </v-col>
-            <v-col cols="12" md="6">
-              <div class="text-caption text-medium-emphasis">{{ vm.t('products.form.unitOfMeasure') }}</div>
-              <div>{{ vm.product.unitOfMeasureName }}</div>
-            </v-col>
-            <v-col cols="12" md="6">
-              <div class="text-caption text-medium-emphasis">{{ vm.t('products.columns.createdAt') }}</div>
-              <div>{{ vm.formatDate(vm.product.createdAtUtc) }}</div>
-            </v-col>
-            <v-col v-if="vm.product.description" cols="12">
-              <div class="text-caption text-medium-emphasis">{{ vm.t('products.form.description') }}</div>
-              <div class="text-body-2">{{ vm.product.description }}</div>
-            </v-col>
-            <v-col v-if="vm.product.notes" cols="12">
-              <div class="text-caption text-medium-emphasis">{{ vm.t('products.form.notes') }}</div>
-              <div class="text-body-2">{{ vm.product.notes }}</div>
-            </v-col>
-          </v-row>
-        </v-card-text>
-      </v-card>
+      <v-tabs v-model="activeTab" :density="vm.layout.vuetifyDensity" color="primary">
+        <v-tab value="info">{{ vm.t('products.detail.info') }}</v-tab>
+        <v-tab value="requiredTests">{{ vm.t('products.detail.requiredTests') }}</v-tab>
+      </v-tabs>
 
-      <!-- BOM Section -->
-      <v-card :class="vm.layout.isCompact ? 'mb-2' : 'mb-4'">
-        <v-card-title class="text-subtitle-1 font-weight-medium d-flex align-center">
-          <v-icon icon="mdi-sitemap" class="mr-2" />
-          {{ vm.t('products.detail.bom') }}
-          <v-spacer />
-          <v-btn v-if="!vm.bom" size="small" color="primary" variant="tonal" prepend-icon="mdi-plus" @click="showBomCreateForm = true">
-            {{ vm.t('products.detail.addBom') }}
-          </v-btn>
-          <v-btn v-else size="small" color="primary" variant="tonal" prepend-icon="mdi-plus" @click="showBomLineForm = true">
-            {{ vm.t('common.create') }}
-          </v-btn>
-        </v-card-title>
-        <v-card-text v-if="!vm.bom" class="text-medium-emphasis">
-          {{ vm.t('products.detail.noBom') }}
-        </v-card-text>
-        <template v-else>
-          <v-data-table
-            :headers="bomHeaders"
-            :items="vm.bom.lines"
-            :density="vm.layout.vuetifyDensity"
-            :items-per-page="-1"
-            hide-default-footer
-          >
-            <template #item.actions="{ item }">
-              <v-btn icon="mdi-delete" size="small" variant="text" color="error" @click="handleRemoveBomLine(item.id)" />
-            </template>
-          </v-data-table>
-        </template>
-      </v-card>
+      <v-window v-model="activeTab" class="mt-2">
+        <v-window-item value="info">
+          <!-- Product Info Card -->
+          <v-card :class="vm.layout.isCompact ? 'mb-2' : 'mb-4'">
+            <v-card-title class="text-subtitle-1 font-weight-medium">
+              <v-icon icon="mdi-information" class="mr-2" />
+              {{ vm.t('products.detail.info') }}
+            </v-card-title>
+            <v-card-text>
+              <v-row dense>
+                <v-col v-if="vm.product.sku" cols="12" md="6">
+                  <div class="text-caption text-medium-emphasis">{{ vm.t('products.form.sku') }}</div>
+                  <div>{{ vm.product.sku }}</div>
+                </v-col>
+                <v-col v-if="vm.product.barcode" cols="12" md="6">
+                  <div class="text-caption text-medium-emphasis">{{ vm.t('products.form.barcode') }}</div>
+                  <div>{{ vm.product.barcode }}</div>
+                </v-col>
+                <v-col cols="12" md="6">
+                  <div class="text-caption text-medium-emphasis">{{ vm.t('products.form.category') }}</div>
+                  <div>{{ vm.product.categoryName || '\u2014' }}</div>
+                </v-col>
+                <v-col cols="12" md="6">
+                  <div class="text-caption text-medium-emphasis">{{ vm.t('products.form.unitOfMeasure') }}</div>
+                  <div>{{ vm.product.unitOfMeasureName }}</div>
+                </v-col>
+                <v-col cols="12" md="6">
+                  <div class="text-caption text-medium-emphasis">{{ vm.t('products.columns.createdAt') }}</div>
+                  <div>{{ vm.formatDate(vm.product.createdAtUtc) }}</div>
+                </v-col>
+                <v-col v-if="vm.product.description" cols="12">
+                  <div class="text-caption text-medium-emphasis">{{ vm.t('products.form.description') }}</div>
+                  <div class="text-body-2">{{ vm.product.description }}</div>
+                </v-col>
+                <v-col v-if="vm.product.notes" cols="12">
+                  <div class="text-caption text-medium-emphasis">{{ vm.t('products.form.notes') }}</div>
+                  <div class="text-body-2">{{ vm.product.notes }}</div>
+                </v-col>
+              </v-row>
+            </v-card-text>
+          </v-card>
 
-      <!-- Accessories Section -->
-      <v-card :class="vm.layout.isCompact ? 'mb-2' : 'mb-4'">
-        <v-card-title class="text-subtitle-1 font-weight-medium d-flex align-center">
-          <v-icon icon="mdi-puzzle" class="mr-2" />
-          {{ vm.t('products.detail.accessories') }}
-          <v-spacer />
-          <v-btn size="small" color="primary" variant="tonal" prepend-icon="mdi-plus" @click="showAccessoryForm = true">
-            {{ vm.t('products.detail.addAccessory') }}
-          </v-btn>
-        </v-card-title>
-        <v-card-text v-if="vm.accessories.length === 0" class="text-medium-emphasis">
-          {{ vm.t('products.detail.noAccessories') }}
-        </v-card-text>
-        <v-list v-else :density="vm.layout.vuetifyDensity">
-          <v-list-item v-for="acc in vm.accessories" :key="acc.id">
-            <v-list-item-title>{{ acc.accessoryProductName }}</v-list-item-title>
-            <template #append>
-              <v-btn icon="mdi-delete" size="small" variant="text" color="error" @click="handleDeleteAccessory(acc.id)" />
+          <!-- BOM Section -->
+          <v-card :class="vm.layout.isCompact ? 'mb-2' : 'mb-4'">
+            <v-card-title class="text-subtitle-1 font-weight-medium d-flex align-center">
+              <v-icon icon="mdi-sitemap" class="mr-2" />
+              {{ vm.t('products.detail.bom') }}
+              <v-spacer />
+              <v-btn v-if="!vm.bom" size="small" color="primary" variant="tonal" prepend-icon="mdi-plus" @click="showBomCreateForm = true">
+                {{ vm.t('products.detail.addBom') }}
+              </v-btn>
+              <v-btn v-else size="small" color="primary" variant="tonal" prepend-icon="mdi-plus" @click="showBomLineForm = true">
+                {{ vm.t('common.create') }}
+              </v-btn>
+            </v-card-title>
+            <v-card-text v-if="!vm.bom" class="text-medium-emphasis">
+              {{ vm.t('products.detail.noBom') }}
+            </v-card-text>
+            <template v-else>
+              <v-data-table
+                :headers="bomHeaders"
+                :items="vm.bom.lines"
+                :density="vm.layout.vuetifyDensity"
+                :items-per-page="-1"
+                hide-default-footer
+              >
+                <template #item.actions="{ item }">
+                  <v-btn icon="mdi-delete" size="small" variant="text" color="error" @click="handleRemoveBomLine(item.id)" />
+                </template>
+              </v-data-table>
             </template>
-          </v-list-item>
-        </v-list>
-      </v-card>
+          </v-card>
 
-      <!-- Substitutes Section -->
-      <v-card :class="vm.layout.isCompact ? 'mb-2' : 'mb-4'">
-        <v-card-title class="text-subtitle-1 font-weight-medium d-flex align-center">
-          <v-icon icon="mdi-swap-horizontal" class="mr-2" />
-          {{ vm.t('products.detail.substitutes') }}
-          <v-spacer />
-          <v-btn size="small" color="primary" variant="tonal" prepend-icon="mdi-plus" @click="showSubstituteForm = true">
-            {{ vm.t('products.detail.addSubstitute') }}
-          </v-btn>
-        </v-card-title>
-        <v-card-text v-if="vm.substitutes.length === 0" class="text-medium-emphasis">
-          {{ vm.t('products.detail.noSubstitutes') }}
-        </v-card-text>
-        <v-list v-else :density="vm.layout.vuetifyDensity">
-          <v-list-item v-for="sub in vm.substitutes" :key="sub.id">
-            <v-list-item-title>{{ sub.substituteProductName }}</v-list-item-title>
-            <template #append>
-              <v-btn icon="mdi-delete" size="small" variant="text" color="error" @click="handleDeleteSubstitute(sub.id)" />
-            </template>
-          </v-list-item>
-        </v-list>
-      </v-card>
+          <!-- Accessories Section -->
+          <v-card :class="vm.layout.isCompact ? 'mb-2' : 'mb-4'">
+            <v-card-title class="text-subtitle-1 font-weight-medium d-flex align-center">
+              <v-icon icon="mdi-puzzle" class="mr-2" />
+              {{ vm.t('products.detail.accessories') }}
+              <v-spacer />
+              <v-btn size="small" color="primary" variant="tonal" prepend-icon="mdi-plus" @click="showAccessoryForm = true">
+                {{ vm.t('products.detail.addAccessory') }}
+              </v-btn>
+            </v-card-title>
+            <v-card-text v-if="vm.accessories.length === 0" class="text-medium-emphasis">
+              {{ vm.t('products.detail.noAccessories') }}
+            </v-card-text>
+            <v-list v-else :density="vm.layout.vuetifyDensity">
+              <v-list-item v-for="acc in vm.accessories" :key="acc.id">
+                <v-list-item-title>{{ acc.accessoryProductName }}</v-list-item-title>
+                <template #append>
+                  <v-btn icon="mdi-delete" size="small" variant="text" color="error" @click="handleDeleteAccessory(acc.id)" />
+                </template>
+              </v-list-item>
+            </v-list>
+          </v-card>
+
+          <!-- Substitutes Section -->
+          <v-card :class="vm.layout.isCompact ? 'mb-2' : 'mb-4'">
+            <v-card-title class="text-subtitle-1 font-weight-medium d-flex align-center">
+              <v-icon icon="mdi-swap-horizontal" class="mr-2" />
+              {{ vm.t('products.detail.substitutes') }}
+              <v-spacer />
+              <v-btn size="small" color="primary" variant="tonal" prepend-icon="mdi-plus" @click="showSubstituteForm = true">
+                {{ vm.t('products.detail.addSubstitute') }}
+              </v-btn>
+            </v-card-title>
+            <v-card-text v-if="vm.substitutes.length === 0" class="text-medium-emphasis">
+              {{ vm.t('products.detail.noSubstitutes') }}
+            </v-card-text>
+            <v-list v-else :density="vm.layout.vuetifyDensity">
+              <v-list-item v-for="sub in vm.substitutes" :key="sub.id">
+                <v-list-item-title>{{ sub.substituteProductName }}</v-list-item-title>
+                <template #append>
+                  <v-btn icon="mdi-delete" size="small" variant="text" color="error" @click="handleDeleteSubstitute(sub.id)" />
+                </template>
+              </v-list-item>
+            </v-list>
+          </v-card>
+        </v-window-item>
+
+        <v-window-item value="requiredTests">
+          <v-card :class="vm.layout.isCompact ? 'mb-2' : 'mb-4'">
+            <v-card-title class="text-subtitle-1 font-weight-medium d-flex align-center">
+              <v-icon icon="mdi-clipboard-check" class="mr-2" />
+              {{ vm.t('products.detail.requiredTests') }}
+              <v-spacer />
+              <v-btn size="small" color="primary" variant="tonal" prepend-icon="mdi-plus" @click="openRequiredTestForm">
+                {{ vm.t('products.detail.addRequiredTest') }}
+              </v-btn>
+            </v-card-title>
+            <v-card-text v-if="vm.requiredTests.length === 0" class="text-medium-emphasis">
+              {{ vm.t('products.detail.noRequiredTests') }}
+            </v-card-text>
+            <v-list v-else :density="vm.layout.vuetifyDensity">
+              <v-list-item v-for="req in vm.requiredTests" :key="req.id">
+                <v-list-item-title>{{ req.qualityTestCode }} — {{ req.qualityTestName }}</v-list-item-title>
+                <v-list-item-subtitle>{{ vm.t('products.detail.requiredOn') }}: {{ vm.t(`products.detail.scopes.${req.requiredOn}`) }}</v-list-item-subtitle>
+                <template #append>
+                  <v-btn
+                    icon="mdi-delete"
+                    size="small"
+                    variant="text"
+                    color="error"
+                    :aria-label="vm.t('common.delete')"
+                    :loading="removingTestId === req.qualityTestId"
+                    :disabled="removingTestId !== null"
+                    @click="handleRemoveRequiredTest(req.qualityTestId)"
+                  />
+                </template>
+              </v-list-item>
+            </v-list>
+          </v-card>
+        </v-window-item>
+      </v-window>
     </template>
 
     <!-- Create BOM Dialog -->
@@ -247,6 +290,36 @@
       </v-card-actions>
     </FormWrapper>
 
+    <!-- Add Required Test Dialog -->
+    <FormWrapper v-model="showRequiredTestForm" max-width="500" :title="vm.t('products.detail.addRequiredTest')" icon="mdi-clipboard-check">
+      <v-card-text>
+        <v-form ref="requiredTestFormRef" @submit.prevent="submitAddRequiredTest">
+          <v-autocomplete
+            v-model="requiredTestForm.qualityTestId"
+            :label="vm.t('quality.inspections.lines.qualityTest')"
+            :items="availableTests"
+            :item-title="(test) => `${test.code} v${test.version} — ${test.name}`"
+            item-value="id"
+            :loading="qualityStore.activeTestsLoading"
+            :density="vm.layout.vuetifyDensity"
+            :rules="[requiredSelectRule]"
+          />
+          <v-select
+            v-model="requiredTestForm.requiredOn"
+            :label="vm.t('products.detail.requiredOn')"
+            :items="scopeItems"
+            :density="vm.layout.vuetifyDensity"
+            :rules="[requiredSelectRule]"
+          />
+        </v-form>
+      </v-card-text>
+      <v-card-actions>
+        <v-spacer />
+        <v-btn variant="text" @click="showRequiredTestForm = false">{{ vm.t('common.cancel') }}</v-btn>
+        <v-btn color="primary" variant="flat" :loading="savingRequiredTest" @click="submitAddRequiredTest">{{ vm.t('common.save') }}</v-btn>
+      </v-card-actions>
+    </FormWrapper>
+
     <!-- Deactivate Confirmation -->
     <ConfirmDialog
       v-model="showDeactivateDialog"
@@ -277,15 +350,20 @@
 import { ref, reactive, computed, onMounted } from 'vue';
 import { useProductDetailView } from '@features/inventory/composables/useProductDetailView';
 import { searchProducts } from '@features/inventory/api/products';
+import { useQualityStore } from '@features/quality/store';
 import { useNotificationStore } from '@shared/stores/notification';
 import type { ProductDto } from '@features/inventory/types/inventory';
+import type { QualityTestRequirementScope } from '@features/quality/types/quality';
 import StatusChip from '@shared/components/atoms/StatusChip.vue';
 import FormWrapper from '@shared/components/molecules/FormWrapper.vue';
 import ConfirmDialog from '@shared/components/molecules/ConfirmDialog.vue';
 import { getApiErrorMessage } from '@shared/utils/getApiErrorMessage';
 
 const notification = useNotificationStore();
+const qualityStore = useQualityStore();
 const vm = reactive(useProductDetailView());
+
+const activeTab = ref('info');
 
 const showDeactivateDialog = ref(false);
 const showReactivateDialog = ref(false);
@@ -296,11 +374,15 @@ const showBomCreateForm = ref(false);
 const showBomLineForm = ref(false);
 const showAccessoryForm = ref(false);
 const showSubstituteForm = ref(false);
+const showRequiredTestForm = ref(false);
+const savingRequiredTest = ref(false);
+const removingTestId = ref<number | null>(null);
 
 const bomCreateFormRef = ref();
 const bomLineFormRef = ref();
 const accessoryFormRef = ref();
 const substituteFormRef = ref();
+const requiredTestFormRef = ref();
 
 const availableProducts = ref<ProductDto[]>([]);
 
@@ -322,6 +404,21 @@ const accessoryForm = reactive({
 const substituteForm = reactive({
   substituteProductId: null as number | null,
 });
+
+const requiredTestForm = reactive({
+  qualityTestId: null as number | null,
+  requiredOn: null as QualityTestRequirementScope | null,
+});
+
+const availableTests = computed(() =>
+  qualityStore.activeTests.filter((test) => !vm.requiredTests.some((req) => req.qualityTestId === test.id)),
+);
+
+const scopeItems = computed(() => [
+  { value: 'GoodsReceipt', title: vm.t('products.detail.scopes.GoodsReceipt') },
+  { value: 'ProductionOutput', title: vm.t('products.detail.scopes.ProductionOutput') },
+  { value: 'Both', title: vm.t('products.detail.scopes.Both') },
+]);
 
 const bomHeaders = computed(() => [
   { title: vm.t('products.form.name'), key: 'childProductName', sortable: false },
@@ -450,6 +547,42 @@ async function handleDeleteSubstitute(substituteId: number): Promise<void> {
     await vm.handleDeleteSubstitute(substituteId);
   } catch (err) {
     notification.error(getApiErrorMessage(err, vm.t));
+  }
+}
+
+function openRequiredTestForm(): void {
+  requiredTestForm.qualityTestId = null;
+  requiredTestForm.requiredOn = null;
+  showRequiredTestForm.value = true;
+  qualityStore.loadActiveTests(true).catch((err) => notification.error(getApiErrorMessage(err, vm.t)));
+}
+
+async function submitAddRequiredTest(): Promise<void> {
+  if (savingRequiredTest.value) return;
+  savingRequiredTest.value = true;
+  try {
+    const { valid } = await requiredTestFormRef.value.validate();
+    if (!valid) return;
+    await vm.handleAddRequiredTest({
+      qualityTestId: requiredTestForm.qualityTestId!,
+      requiredOn: requiredTestForm.requiredOn!,
+    });
+    showRequiredTestForm.value = false;
+  } catch (err) {
+    notification.error(getApiErrorMessage(err, vm.t));
+  } finally {
+    savingRequiredTest.value = false;
+  }
+}
+
+async function handleRemoveRequiredTest(qualityTestId: number): Promise<void> {
+  removingTestId.value = qualityTestId;
+  try {
+    await vm.handleRemoveRequiredTest(qualityTestId);
+  } catch (err) {
+    notification.error(getApiErrorMessage(err, vm.t));
+  } finally {
+    removingTestId.value = null;
   }
 }
 

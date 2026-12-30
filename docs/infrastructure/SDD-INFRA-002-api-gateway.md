@@ -1,7 +1,7 @@
 # SDD-INFRA-002 — API Gateway
 
 > Status: Implemented
-> Last updated: 2026-04-07
+> Last updated: 2026-12-30
 > Owner: TBD
 > Category: Infrastructure
 
@@ -84,6 +84,8 @@ This spec defines the behavior of the `Warehouse.Gateway` YARP reverse proxy, wh
 | `adjustments-route` | `/api/v1/adjustments/{**catch-all}` |
 | `transfers-route` | `/api/v1/transfers/{**catch-all}` |
 | `stocktake-route` | `/api/v1/stocktake/{**catch-all}` |
+
+**Quality cluster, product sub-path:** the route `product-quality-tests-route` (`/api/v1/products/{productId}/quality-tests/{**catch-all}`) MUST forward to `quality-cluster`. It takes precedence over `products-route`; every other `/api/v1/products` path MUST go to `inventory-cluster`.
 
 **Edge cases:**
 - A request to a path not matching any defined route MUST result in a 404 Not Found response from the gateway.

@@ -7,6 +7,11 @@ import { getProductById, reactivateProduct, deactivateProduct } from '@features/
 import { getBomByProductId, createBom, addBomLine, removeBomLine, deleteBom } from '@features/inventory/api/bom';
 import { getAccessories, createAccessory, deleteAccessory } from '@features/inventory/api/product-accessories';
 import { getSubstitutes, createSubstitute, deleteSubstitute } from '@features/inventory/api/product-substitutes';
+import {
+  getProductQualityTests,
+  linkProductQualityTest,
+  unlinkProductQualityTest,
+} from '@features/quality/api/qualityTests';
 import { getApiErrorMessage } from '@shared/utils/getApiErrorMessage';
 import type {
   ProductDetailDto,
@@ -18,6 +23,7 @@ import type {
   CreateProductAccessoryRequest,
   CreateProductSubstituteRequest,
 } from '@features/inventory/types/inventory';
+import type { LinkProductQualityTestRequest, ProductQualityTestRequirementDto } from '@features/quality/types/quality';
 
 export function useProductDetailView() {
   const { t, locale } = useI18n();
@@ -30,6 +36,7 @@ export function useProductDetailView() {
   const bom = ref<BomDto | null>(null);
   const accessories = ref<ProductAccessoryDto[]>([]);
   const substitutes = ref<ProductSubstituteDto[]>([]);
+  const requiredTests = ref<ProductQualityTestRequirementDto[]>([]);
   const loading = ref(false);
   const notFound = ref(false);
   const productId = Number(route.params.id);
@@ -53,7 +60,7 @@ export function useProductDetailView() {
   }
 
   async function loadRelatedData(): Promise<void> {
-    await Promise.all([loadBom(), loadAccessories(), loadSubstitutes()]);
+    await Promise.all([loadBom(), loadAccessories(), loadSubstitutes(), loadRequiredTests()]);
   }
 
   async function loadBom(): Promise<void> {
@@ -77,6 +84,15 @@ export function useProductDetailView() {
       substitutes.value = await getSubstitutes(productId);
     } catch {
       substitutes.value = [];
+    }
+  }
+
+  async function loadRequiredTests(): Promise<void> {
+    try {
+      requiredTests.value = await getProductQualityTests(productId);
+    } catch (err) {
+      requiredTests.value = [];
+      notification.error(getApiErrorMessage(err, t));
     }
   }
 
@@ -151,6 +167,16 @@ export function useProductDetailView() {
     await loadSubstitutes();
   }
 
+  async function handleAddRequiredTest(request: LinkProductQualityTestRequest): Promise<void> {
+    await linkProductQualityTest(productId, request);
+    await loadRequiredTests();
+  }
+
+  async function handleRemoveRequiredTest(qualityTestId: number): Promise<void> {
+    await unlinkProductQualityTest(productId, qualityTestId);
+    await loadRequiredTests();
+  }
+
   return {
     t,
     layout,
@@ -158,6 +184,7 @@ export function useProductDetailView() {
     bom,
     accessories,
     substitutes,
+    requiredTests,
     loading,
     notFound,
     productId,
@@ -174,5 +201,7 @@ export function useProductDetailView() {
     handleDeleteAccessory,
     handleAddSubstitute,
     handleDeleteSubstitute,
+    handleAddRequiredTest,
+    handleRemoveRequiredTest,
   };
 }

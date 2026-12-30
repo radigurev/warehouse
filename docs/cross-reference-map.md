@@ -878,3 +878,8 @@ This document provides a bidirectional mapping between SDD specifications and so
 | `src/Warehouse.Common/Models/ResultT.cs` | Models (MODIFIED) | New overload `Result<T>.Success(value, statusCode)` enabling controllers to disambiguate 201-Created from 200-OK on the re-activation path |
 | `frontend/src/shared/i18n/locales/en.ts` | i18n | New entries `errors.PRODUCT_QT_REQUIREMENT_NOT_FOUND`, `errors.DUPLICATE_PRODUCT_QT_REQUIREMENT`, `errors.QT_NOT_ACTIVE_FOR_REQUIREMENT`, `errors.INVALID_REQUIRED_ON_SCOPE` |
 | `frontend/src/shared/i18n/locales/bg.ts` | i18n | Bulgarian translations of the same four error keys |
+| `frontend/src/features/inventory/views/products/ProductDetailView.vue` | View (MODIFIED) | "Required Tests" tab with the list, the add dialog and the remove button (`SDD-UI-007` §2.6) |
+| `frontend/src/features/inventory/composables/useProductDetailView.ts` | Composable (MODIFIED) | Loads, adds and removes the product's required tests for the "Required Tests" tab (`SDD-UI-007` §2.6) |
+| `frontend/src/features/quality/api/qualityTests.ts` | API client (MODIFIED) | Product requirement calls `getProductQualityTests`, `linkProductQualityTest`, `unlinkProductQualityTest` |
+| `frontend/src/features/quality/types/quality.ts` | Types (MODIFIED) | Product requirement types `QualityTestRequirementScope`, `ProductQualityTestRequirementDto`, `LinkProductQualityTestRequest` |
+| `src/Infrastructure/Gateway/Warehouse.Gateway/appsettings.json.template` | Config (MODIFIED) | New `product-quality-tests-route` to `quality-cluster` (`SDD-INFRA-002` §2.1) |

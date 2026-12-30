@@ -5,6 +5,8 @@ import type {
   CreateQualityTestRequest,
   UpdateQualityTestRequest,
   SearchQualityTestsRequest,
+  ProductQualityTestRequirementDto,
+  LinkProductQualityTestRequest,
 } from '@features/quality/types/quality';
 
 const base = createCrudApi<
@@ -37,4 +39,25 @@ export function createNewQualityTestVersion(id: number): Promise<QualityTestDto>
   return apiClient
     .post<QualityTestDto>(`/quality-tests/${id}/new-version`, {})
     .then((r) => r.data);
+}
+
+export function getProductQualityTests(productId: number): Promise<ProductQualityTestRequirementDto[]> {
+  return apiClient
+    .get<ProductQualityTestRequirementDto[]>(`/products/${productId}/quality-tests`)
+    .then((r) => r.data);
+}
+
+export function linkProductQualityTest(
+  productId: number,
+  request: LinkProductQualityTestRequest,
+): Promise<ProductQualityTestRequirementDto> {
+  return apiClient
+    .post<ProductQualityTestRequirementDto>(`/products/${productId}/quality-tests`, request)
+    .then((r) => r.data);
+}
+
+export function unlinkProductQualityTest(productId: number, qualityTestId: number): Promise<void> {
+  return apiClient
+    .delete(`/products/${productId}/quality-tests/${qualityTestId}`)
+    .then(() => undefined);
 }

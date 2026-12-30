@@ -1,14 +1,14 @@
 # SDD-UI-007 — Quality Operations SPA
 
 > Status: Implemented
-> Last updated: 2026-05-23
+> Last updated: 2026-12-30
 > Owner: TBD
 > Category: Core
 > Source of truth: Reflective (this spec describes the SPA module as implemented; the backend authority is `SDD-QUAL-001`)
 
 ## 1. Context & Scope
 
-This spec defines the Vue 3 / TypeScript SPA module for the Quality Operations domain. It provides a web-based interface for managing quality test definitions, inspection orders (including test execution recording), quality holds, and the read-only quality event history. The SPA consumes the `Warehouse.Quality.API` REST endpoints defined in `SDD-QUAL-001` via the YARP gateway routes `/api/v1/quality-tests`, `/api/v1/inspection-orders`, `/api/v1/quality-holds`, and `/api/v1/quality-events`.
+This spec defines the Vue 3 / TypeScript SPA module for the Quality Operations domain. It provides a web-based interface for managing quality test definitions, inspection orders (including test execution recording), quality holds, and the read-only quality event history. The SPA consumes the `Warehouse.Quality.API` REST endpoints defined in `SDD-QUAL-001` via the YARP gateway routes `/api/v1/quality-tests`, `/api/v1/inspection-orders`, `/api/v1/quality-holds`, `/api/v1/quality-events`, and `/api/v1/products/{productId}/quality-tests`.
 
 **ISA-95 Conformance:** This UI module supports the ISA-95 Part 3 §6.6 Quality Test Execution Management activity model. It enables operators to create and version quality test definitions (ISA-95 Quality Test Definition), trigger and execute inspection orders (Quality Test Request + Quality Test Result), place advisory quality holds on material lots (Part 2 §7 Material Status Management), and review the immutable operations-event log per ISA-95 Rule 10.
 
@@ -19,6 +19,7 @@ This spec defines the Vue 3 / TypeScript SPA module for the Quality Operations d
 - **Test Executions:** kind-aware record-execution form (Numeric input, Boolean radio, Visual pass/fail + optional Inconclusive override with required notes), append-only — UI shows only the latest per line
 - **Quality Holds:** list (paginated, filtered, status toggle Active/Released), place (product + batch + warehouse + optional location + reason), release (with optional release reason), detail view with advisory-only notice
 - **Quality Events:** read-only paginated table with column filters and expandable JSON payload viewer
+- **Product Required Tests:** a "Required Tests" tab on the product page to list, add and remove the quality tests a product requires, each with a scope
 - **Sidebar navigation group:** "Quality" group with Tests / Inspections / Holds / Events
 - **Form display mode** (modal vs page) per `SDD-UI-002` for every CRUD form organism
 - **Internationalization** (English and Bulgarian) — every label key exists in both `en.ts` and `bg.ts`
@@ -44,6 +45,7 @@ This spec defines the Vue 3 / TypeScript SPA module for the Quality Operations d
 - `SDD-INV-001` — Products referenced by inspection lines and holds (product selector via shared inventory composables)
 - `SDD-INV-002` — Batches referenced by inspection lines and holds (batch selector filtered by selected product)
 - `SDD-INV-003` — Warehouses and storage locations referenced by inspection orders and holds
+- `CHG-FEAT-010` — Per-product quality test requirements (endpoints consumed by the Required Tests tab)
 - `CHG-ENH-005` — Error code constants — every `errors.QUAL_*` key from the backend `QualityErrorCodes.cs` has a matching entry in both locale files
 - `CHG-ENH-006` — Correlation-ID propagation on the shared Axios client (automatic for this module)
 - `CHG-REFAC-012` — Navigation strategy + search params composables (used selectively where they add value)
@@ -175,6 +177,17 @@ The `QualityHoldFormDialog.vue` accepts `mode: 'dialog' | 'page'`.
 - Each row is expandable to show the correlation ID and the formatted JSON payload (re-pretty-printed via `JSON.stringify(JSON.parse(payload), null, 2)` with a try/catch fallback).
 - No row-level write actions.
 
+### 2.6 Product Required Tests Tab (`/products/:id`)
+
+- The product page MUST show two tabs under its header: "Product Information" (default; the information, BOM, accessories and substitutes cards) and "Required Tests". The quick-look product dialog of the product list does not show required tests.
+- The "Required Tests" tab MUST list the product's active requirements from `GET /api/v1/products/{productId}/quality-tests`, each with quality-test code, name and scope, in the order the API returns them. With none it MUST show an empty-state text.
+- "Add Test" MUST open a dialog (in both form display modes, like the page's other add dialogs) with two required fields, neither preselected: Quality Test and Applies To (Goods receipts = `GoodsReceipt`, Production outputs = `ProductionOutput`, Both = `Both`).
+- The Quality Test field MUST offer only `Active` tests not already listed for the product, labelled with code, version and name.
+- Save MUST call `POST /api/v1/products/{productId}/quality-tests` with `{ qualityTestId, requiredOn }`, MUST be disabled while the call runs, and MUST reload the list on success.
+- Each row MUST have a remove button that calls `DELETE /api/v1/products/{productId}/quality-tests/{qualityTestId}` and reloads the list, without a confirmation, like the page's other lists.
+- The scope of a listed test is not editable in place; it is changed by removing the test and adding it again (`CHG-FEAT-010` B6).
+- Every failed call, including the list load, MUST be shown through `getApiErrorMessage(err, t)`. The tab does not hide actions by permission; the API enforces `quality-tests:read` / `quality-tests:update`.
+
 ---
 
 ## 3. Cross-Cutting Compliance (per `CLAUDE.md` §0.3 B)
@@ -219,7 +232,7 @@ frontend/src/features/quality/
 │   ├── inspectionOrders.ts        # createCrudApi + start/complete/close/cancel + line CRUD + recordExecution
 │   ├── qualityEvents.ts           # createCrudApi (search only)
 │   ├── qualityHolds.ts            # createCrudApi + releaseQualityHold
-│   └── qualityTests.ts            # createCrudApi + activate/retire/newVersion
+│   └── qualityTests.ts            # createCrudApi + activate/retire/newVersion + product requirement list/link/unlink
 ├── components/organisms/
 │   ├── InspectionLineFormDialog.vue
 │   ├── InspectionOrderDetail.vue
@@ -297,6 +310,7 @@ All routes inherit `meta: { requiresAuth: true }` from the parent `DefaultLayout
   - Sidebar group with rail-mode collapsed variant.
   - Both locales (en/bg) updated in the same change set.
   - **Non-breaking** — new SPA module, no removed routes.
+- **v1.1 (2026-12-30)** — "Required Tests" tab on the product page (§2.6), the UI deferred by CHG-FEAT-010. Non-breaking.
 
 Any future change that renames a route, removes a status transition button, or changes the kind-aware form layout is a breaking change to this spec and MUST bump to `v2`.
 
@@ -312,6 +326,7 @@ Frontend test infrastructure (Vitest) is not yet established for the existing SP
   - Quality Tests CRUD: create Numeric / Boolean / Visual tests; activate, retire, new-version transitions.
   - Inspection Orders: create with lines; start → record executions → complete; verify result chip; verify Cancel button disabled when executions exist.
   - Quality Holds: place + release; verify advisory banner; verify status toggle filter.
+  - Product page: add a required test with each scope, remove it, verify the list and both locales.
   - Quality Events: filter by event type and correlation ID; verify expand-row JSON payload.
   - Both locales render fully — no raw `t('quality.…')` paths visible.
   - Density toggle and form-display-mode toggle propagate to all Quality views.

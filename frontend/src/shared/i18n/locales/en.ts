@@ -314,6 +314,15 @@ export default {
       addAccessory: 'Add Accessory',
       addSubstitute: 'Add Substitute',
       bomQuantity: 'Quantity',
+      requiredTests: 'Required Tests',
+      addRequiredTest: 'Add Test',
+      noRequiredTests: 'No required tests.',
+      requiredOn: 'Applies to',
+      scopes: {
+        GoodsReceipt: 'Goods receipts',
+        ProductionOutput: 'Production outputs',
+        Both: 'Both',
+      },
     },
   },
   productCategories: {

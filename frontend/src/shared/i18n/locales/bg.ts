@@ -314,6 +314,15 @@ export default {
       addAccessory: 'Добави аксесоар',
       addSubstitute: 'Добави заместител',
       bomQuantity: 'Количество',
+      requiredTests: 'Задължителни тестове',
+      addRequiredTest: 'Добави тест',
+      noRequiredTests: 'Няма задължителни тестове.',
+      requiredOn: 'Прилага се за',
+      scopes: {
+        GoodsReceipt: 'Стокова разписка',
+        ProductionOutput: 'Производствен изход',
+        Both: 'И двете',
+      },
     },
   },
   productCategories: {

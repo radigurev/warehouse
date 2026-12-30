@@ -298,6 +298,12 @@
           "Path": "/api/v1/quality-tests/{**catch-all}"
         }
       },
+      "product-quality-tests-route": {
+        "ClusterId": "quality-cluster",
+        "Match": {
+          "Path": "/api/v1/products/{productId}/quality-tests/{**catch-all}"
+        }
+      },
       "inspection-orders-route": {
         "ClusterId": "quality-cluster",
         "Match": {

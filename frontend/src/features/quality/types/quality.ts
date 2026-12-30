@@ -116,6 +116,25 @@ export interface SearchQualityTestsRequest {
   pageSize: number;
 }
 
+export type QualityTestRequirementScope = 'GoodsReceipt' | 'ProductionOutput' | 'Both';
+
+export interface ProductQualityTestRequirementDto {
+  id: number;
+  productId: number;
+  qualityTestId: number;
+  qualityTestCode: string;
+  qualityTestName: string;
+  requiredOn: QualityTestRequirementScope;
+  isActive: boolean;
+  createdAtUtc: string;
+  deactivatedAtUtc: string | null;
+}
+
+export interface LinkProductQualityTestRequest {
+  qualityTestId: number;
+  requiredOn: QualityTestRequirementScope;
+}
+
 // ---------------------------------------------------------------------------
 // Inspection Order DTOs
 // ---------------------------------------------------------------------------
