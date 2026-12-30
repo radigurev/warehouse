@@ -2,6 +2,7 @@ name: Publish NuGet packages
 
 # Publishes the shared libraries consumed by both Warehouse and Finance
 # to GitHub Packages. Triggered by pushing a tag like "pkg-v1.2.3".
+# The Warehouse.Auth.* packages are published by the auth-service repo.
 on:
   push:
     tags:
@@ -47,9 +48,7 @@ jobs:
             src/Warehouse.Common/Warehouse.Common.csproj \
             src/Warehouse.ServiceModel/Warehouse.ServiceModel.csproj \
             src/Warehouse.Infrastructure/Warehouse.Infrastructure.csproj \
-            src/Warehouse.Correlation/Warehouse.Correlation.csproj \
-            src/Warehouse.Auth.Contracts/Warehouse.Auth.Contracts.csproj \
-            src/Warehouse.Auth.AspNetCore/Warehouse.Auth.AspNetCore.csproj ; do
+            src/Warehouse.Correlation/Warehouse.Correlation.csproj ; do
             dotnet pack "$proj" -c Release \
               -p:Version=${{ steps.ver.outputs.version }} \
               -p:IsPackable=true \
