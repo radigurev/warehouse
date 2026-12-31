@@ -172,7 +172,7 @@ public sealed class StocktakeCountService : BaseEntityService<InventoryDbContext
     }
 
     /// <summary>
-    /// Gets the current on-hand stock for a product at a location.
+    /// Gets the total on-hand stock of all batches of a product at a location.
     /// </summary>
     private async Task<decimal> GetCurrentStockAsync(
         int productId,
@@ -180,16 +180,13 @@ public sealed class StocktakeCountService : BaseEntityService<InventoryDbContext
         int? locationId,
         CancellationToken cancellationToken)
     {
-        StockLevel? stockLevel = await Context.StockLevels
-            .AsNoTracking()
-            .FirstOrDefaultAsync(s =>
+        return await Context.StockLevels
+            .Where(s =>
                 s.ProductId == productId &&
                 s.WarehouseId == warehouseId &&
-                s.LocationId == locationId,
-                cancellationToken)
+                s.LocationId == locationId)
+            .SumAsync(s => s.QuantityOnHand, cancellationToken)
             .ConfigureAwait(false);
-
-        return stockLevel?.QuantityOnHand ?? 0;
     }
 
     /// <summary>

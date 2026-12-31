@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging;
 using Warehouse.Common.Enums;
 using Warehouse.Infrastructure.Sequences;
 using Warehouse.Inventory.API.Interfaces.Stock;
+using Warehouse.Inventory.API.Services.Stock;
 using Warehouse.Inventory.DBModel;
 using Warehouse.Inventory.DBModel.Models;
 using Warehouse.ServiceModel.Events;
@@ -272,9 +273,7 @@ public sealed class InventoryStockEventsConsumer :
         List<StockLevel> rows = stock
             .Where(row => wanted.LocationId is null || row.LocationId == wanted.LocationId)
             .Where(row => wanted.BatchId is null || row.BatchId == wanted.BatchId)
-            .OrderBy(row => row.Batch?.ExpiryDate < today)
-            .ThenBy(row => row.Batch?.ExpiryDate ?? DateOnly.MaxValue)
-            .ThenBy(row => row.Id == 0 ? int.MaxValue : row.Id)
+            .InTakingOrder(today)
             .ToList();
 
         if (rows.Count == 0)

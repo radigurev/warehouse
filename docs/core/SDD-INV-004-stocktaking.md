@@ -1,7 +1,7 @@
 # SDD-INV-004 — Stocktaking
 
 > Status: Implemented
-> Last updated: 2026-04-09
+> Last updated: 2026-12-31
 > Owner: TBD
 > Category: Core
 
@@ -57,7 +57,7 @@ This spec defines the Stocktaking sub-domain for the Warehouse Inventory system.
 #### 2.1.4 Start Stocktake
 
 - The system MUST support starting a draft session. This sets the status to `InProgress`.
-- When starting, the system MUST snapshot the current stock levels for the scoped warehouse (and zone if specified) into expected quantities for each count entry.
+- When starting, the system MUST create exactly one count entry per product and location that has stock rows in the scoped warehouse (and zone if specified). Its expected quantity is the sum of `QuantityOnHand` of all those rows, whatever their batch. Stock without a location forms its own entry per product. A total of zero or below still gets an entry.
 - Only sessions with status `Draft` MAY be started.
 
 #### 2.1.5 Complete Stocktake
@@ -76,6 +76,7 @@ This spec defines the Stocktaking sub-domain for the Warehouse Inventory system.
 
 - The system MUST support creating an inventory adjustment (SDD-INV-002) from a completed stocktake.
 - The adjustment MUST include one line per count entry that has a non-zero variance.
+- Adjustment lines carry no batch. Which batches take the difference is decided when the adjustment is applied (SDD-INV-002 §2.3.6).
 - Only completed sessions MAY generate adjustments.
 - The generated adjustment MUST set `SourceStocktakeSessionId` to the stocktake session ID, linking it back to the originating session.
 - The adjustment reason MUST be set to `"Stocktake variance"` and notes MUST include the session ID and name.
@@ -96,6 +97,7 @@ This three-step process ensures human oversight of variance corrections while ma
 
 - The system MUST support adding count entries to an in-progress session with: product ID, location ID (optional), and actual quantity.
 - The system MUST only allow adding counts to sessions with status `InProgress`.
+- The expected quantity of an added entry MUST be the sum of `QuantityOnHand` of all stock rows of the product at that location in the session's warehouse, or 0 when there is none.
 - The system MUST prevent duplicate count entries for the same product and location within the same session. This MUST return a 409 Conflict error.
 
 #### 2.2.2 Update Count Entry
@@ -258,6 +260,8 @@ All error responses MUST use ProblemDetails (RFC 7807) format.
   - Added `NO_VARIANCE` (400) error rule (E12) when creating adjustment from session with no variance
   - Added `CreateAdjustmentAsync_NoVariance_ReturnsBadRequest` test plan entry
 
+- **v4 — Several batches in one place (2026-12-31)** (non-breaking): one count entry per product and location with the total of its batches. Before, the start wrote one entry per batch and failed on the unique index, and an added entry expected only the first batch.
+
 ---
 
 ## 8. Test Plan
@@ -303,6 +307,7 @@ All error responses MUST use ProblemDetails (RFC 7807) format.
 - `CancelSession_DraftStatus_Returns200` [Integration]
 - `SearchSessions_Returns200` [Integration]
 - `GetVarianceReport_CompletedSession_Returns200` [Integration]
+- `Session_SeveralBatchesPerPlace_OneLineEachAndShortageBooked` [Integration]
 
 ### Integration Tests -- StocktakeCountsControllerTests
 

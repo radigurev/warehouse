@@ -225,8 +225,7 @@ public sealed class InventoryAdjustmentService : BaseEntityService<InventoryDbCo
     }
 
     /// <summary>
-    /// Applies each adjustment line to the corresponding stock level within a transaction.
-    /// Returns a failure result if any stock level would go negative.
+    /// Books each line's difference on the stock rows of its product and location, or returns a failure if a total would go negative.
     /// </summary>
     private async Task<Result?> ApplyAdjustmentLinesToStockAsync(
         InventoryAdjustment adjustment,
@@ -249,66 +248,110 @@ public sealed class InventoryAdjustmentService : BaseEntityService<InventoryDbCo
             decimal variance = line.ActualQuantity - line.ExpectedQuantity;
             if (variance == 0) continue;
 
-            StockLevel stockLevel = await FindOrCreateStockLevelAsync(
-                line.ProductId, line.WarehouseId, line.LocationId, cancellationToken).ConfigureAwait(false);
-
-            if (stockLevel.QuantityOnHand + variance < 0)
+            List<StockLevel> rows = await LoadStockRowsAsync(line, cancellationToken).ConfigureAwait(false);
+            if (rows.Sum(r => r.QuantityOnHand) + variance < 0)
                 return Result.Failure("INSUFFICIENT_STOCK", "Applying adjustment would result in negative stock.", 409);
 
-            stockLevel.QuantityOnHand += variance;
-            stockLevel.ModifiedAtUtc = DateTime.UtcNow;
+            if (rows.Count == 0)
+                rows.Add(AddEmptyStockRow(line));
 
-            Context.StockMovements.Add(new StockMovement
+            foreach ((StockLevel row, decimal change) in SplitVariance(rows, variance))
             {
-                ProductId = line.ProductId,
-                WarehouseId = line.WarehouseId,
-                LocationId = line.LocationId,
-                Quantity = variance,
-                ReasonCode = reasonCode,
-                ReferenceType = referenceType,
-                ReferenceId = referenceId,
-                CreatedAtUtc = DateTime.UtcNow,
-                CreatedByUserId = userId
-            });
+                row.QuantityOnHand += change;
+                row.ModifiedAtUtc = DateTime.UtcNow;
+                Context.StockMovements.Add(new StockMovement
+                {
+                    ProductId = line.ProductId,
+                    WarehouseId = line.WarehouseId,
+                    LocationId = line.LocationId,
+                    BatchId = row.BatchId,
+                    Quantity = change,
+                    ReasonCode = reasonCode,
+                    ReferenceType = referenceType,
+                    ReferenceId = referenceId,
+                    CreatedAtUtc = DateTime.UtcNow,
+                    CreatedByUserId = userId
+                });
+            }
         }
 
         return null;
     }
 
     /// <summary>
-    /// Finds an existing stock level or creates a new one.
+    /// Loads all stock rows of a line's product and location, including rows an earlier line has changed or added.
     /// </summary>
-    private async Task<StockLevel> FindOrCreateStockLevelAsync(
-        int productId,
-        int warehouseId,
-        int? locationId,
-        CancellationToken cancellationToken)
+    private async Task<List<StockLevel>> LoadStockRowsAsync(InventoryAdjustmentLine line, CancellationToken cancellationToken)
     {
-        StockLevel? stockLevel = await Context.StockLevels
-            .FirstOrDefaultAsync(s =>
-                s.ProductId == productId &&
-                s.WarehouseId == warehouseId &&
-                s.LocationId == locationId,
-                cancellationToken)
+        await Context.StockLevels
+            .Include(s => s.Batch)
+            .Where(s =>
+                s.ProductId == line.ProductId &&
+                s.WarehouseId == line.WarehouseId &&
+                s.LocationId == line.LocationId)
+            .LoadAsync(cancellationToken)
             .ConfigureAwait(false);
 
-        if (stockLevel is not null)
-            return stockLevel;
-
-        stockLevel = new StockLevel
-        {
-            ProductId = productId,
-            WarehouseId = warehouseId,
-            LocationId = locationId,
-            QuantityOnHand = 0,
-            QuantityReserved = 0
-        };
-        Context.StockLevels.Add(stockLevel);
-        return stockLevel;
+        return Context.StockLevels.Local
+            .Where(s =>
+                s.ProductId == line.ProductId &&
+                s.WarehouseId == line.WarehouseId &&
+                s.LocationId == line.LocationId)
+            .ToList();
     }
 
     /// <summary>
-    /// Gets the current on-hand stock for a product at a location.
+    /// Adds an empty stock row without a batch for a line's product and location.
+    /// </summary>
+    private StockLevel AddEmptyStockRow(InventoryAdjustmentLine line)
+    {
+        StockLevel row = new()
+        {
+            ProductId = line.ProductId,
+            WarehouseId = line.WarehouseId,
+            LocationId = line.LocationId,
+            QuantityOnHand = 0,
+            QuantityReserved = 0
+        };
+        Context.StockLevels.Add(row);
+        return row;
+    }
+
+    /// <summary>
+    /// Splits a difference over stock rows: a shortage in taking order, a surplus to rows below zero and then the newest batch.
+    /// </summary>
+    private static Dictionary<StockLevel, decimal> SplitVariance(List<StockLevel> rows, decimal variance)
+    {
+        DateOnly today = DateOnly.FromDateTime(DateTime.UtcNow);
+        IEnumerable<StockLevel> sources = rows.Where(r => variance < 0 ? r.QuantityOnHand > 0 : r.QuantityOnHand < 0);
+        Dictionary<StockLevel, decimal> changes = [];
+        decimal left = Math.Abs(variance);
+
+        foreach (StockLevel row in sources.InTakingOrder(today))
+        {
+            decimal share = Math.Min(left, Math.Abs(row.QuantityOnHand));
+            if (share == 0)
+                break;
+
+            changes[row] = Math.Sign(variance) * share;
+            left -= share;
+        }
+
+        if (left > 0)
+        {
+            StockLevel newest = rows
+                .OrderByDescending(r => r.Batch?.CreatedAtUtc)
+                .ThenByDescending(r => r.BatchId)
+                .ThenByDescending(r => r.Id)
+                .First();
+            changes[newest] = changes.GetValueOrDefault(newest) + left;
+        }
+
+        return changes;
+    }
+
+    /// <summary>
+    /// Gets the total on-hand stock of all batches of a product at a location.
     /// </summary>
     private async Task<decimal> GetCurrentStockAsync(
         int productId,
@@ -316,16 +359,13 @@ public sealed class InventoryAdjustmentService : BaseEntityService<InventoryDbCo
         int? locationId,
         CancellationToken cancellationToken)
     {
-        StockLevel? stockLevel = await Context.StockLevels
-            .AsNoTracking()
-            .FirstOrDefaultAsync(s =>
+        return await Context.StockLevels
+            .Where(s =>
                 s.ProductId == productId &&
                 s.WarehouseId == warehouseId &&
-                s.LocationId == locationId,
-                cancellationToken)
+                s.LocationId == locationId)
+            .SumAsync(s => s.QuantityOnHand, cancellationToken)
             .ConfigureAwait(false);
-
-        return stockLevel?.QuantityOnHand ?? 0;
     }
 
     /// <summary>

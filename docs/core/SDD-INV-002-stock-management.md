@@ -1,7 +1,7 @@
 # SDD-INV-002 — Stock Management
 
 > Status: Implemented
-> Last updated: 2026-12-27
+> Last updated: 2026-12-31
 > Owner: TBD
 > Category: Core
 
@@ -86,7 +86,7 @@ This spec defines the Stock Management sub-domain for the Warehouse Inventory sy
 - The system MUST record `CreatedAtUtc` and `CreatedByUserId` on every movement.
 - Stock movements are immutable -- they MUST NOT be updated or deleted after creation.
 - If a product has `RequiresBatchTracking = true` (see SDD-INV-001), the movement MUST include a `BatchId`. Omitting it MUST return a 400 error with code `BATCH_REQUIRED`.
-- **Exception:** a shipment or supplier return (§2.6) that uses a stock row without a batch, or finds no stock row, is recorded without a batch.
+- **Exception:** a shipment or supplier return (§2.6) that uses a stock row without a batch, or finds no stock row, is recorded without a batch. So is an applied adjustment (§2.3.6) that changes or adds a stock row without a batch.
 
 **Edge cases:**
 - Recording a movement for a non-existent product MUST return a 400 Validation error with code `INVALID_PRODUCT`.
@@ -110,6 +110,7 @@ This spec defines the Stock Management sub-domain for the Warehouse Inventory sy
 
 - The system MUST support creating inventory adjustments with a reason, notes, and one or more adjustment lines.
 - Each adjustment line MUST specify a product ID, warehouse ID, location ID, expected quantity, actual quantity, and optional batch ID.
+- The system MUST set the expected quantity of a line to the sum of `QuantityOnHand` of all stock rows of its product, warehouse and location, or 0 when there is none. An empty location means only the rows without a location.
 - The system MUST set the initial status to `Pending`.
 - The system MUST record `CreatedAtUtc` and `CreatedByUserId` on creation.
 
@@ -141,14 +142,17 @@ This spec defines the Stock Management sub-domain for the Warehouse Inventory sy
 
 - The system MUST support applying an approved adjustment. This sets the status to `Applied`.
 - Only adjustments with status `Approved` MAY be applied.
-- Applying an adjustment MUST create stock movements for each line (actual - expected = adjustment quantity).
+- For each line with a difference (actual - expected), applying MUST change the stock rows of the line's product, warehouse and location by exactly that difference.
+- A shortage MUST be taken only from rows with a quantity on hand above zero, in the order of §2.6.
+- A surplus MUST first raise rows below zero up to zero, in the order of §2.6. The rest MUST go to the row of the newest batch: the latest batch `CreatedAtUtc`, then the highest batch ID. A row without a batch counts as older than every batch. With no stock row at all, a new row without a batch takes it.
+- Applying MUST create one stock movement per changed row, with the row's batch. Reserved quantities MUST NOT change.
 - For manual adjustments, the stock movement reason code MUST be `Adjustment` with reference type `InventoryAdjustment`.
 - For stocktake-sourced adjustments (where `SourceStocktakeSessionId` is set), the reason code MUST be `CountAdjustment` with reference type `StocktakeSession` and reference ID pointing to the session.
 - The stock movement reference MUST link back to the adjustment or source session.
 - Applying MUST be performed within a single database transaction.
 
 **Edge cases:**
-- Applying an adjustment that would result in negative stock on any line MUST return a 409 Conflict error and roll back all changes.
+- Applying an adjustment that would leave the total of a product at a location below zero MUST return a 409 Conflict error and roll back all changes. One row holding less than the shortage is not an error.
 
 ### 2.4 Batch / Lot Tracking
 
@@ -509,6 +513,8 @@ All error responses MUST use ProblemDetails (RFC 7807) format.
   - §6: new table `StockReservations`. The unique index on product, warehouse and location is no longer listed: it never existed, and one location holds one row per batch.
   - Divergence from `CHG-REFAC-009`: the consumer changes stock rows itself, as the other services do. `StockLevelManager` was never used and has been removed.
 
+- **v6 — Adjustments over several batches (2026-12-31)** (non-breaking): §2.3.1 and §2.3.6 work with the total of a location. Before, both used one stock row, so a shortage could be refused and a difference was computed or booked wrongly.
+
 ---
 
 ## 8. Test Plan
@@ -542,6 +548,12 @@ All error responses MUST use ProblemDetails (RFC 7807) format.
 - `ApplyAsync_ApprovedAdjustment_CreatesMovementsAndUpdatesStock` [Unit]
 - `ApplyAsync_NonApprovedAdjustment_ReturnsConflict` [Unit]
 - `ApplyAsync_InsufficientStock_ReturnsConflictAndRollsBack` [Unit]
+- `ApplyAsync_ShortageOverSeveralRows_TakesEarliestExpiryFirstExpiredLast` [Unit]
+- `ApplyAsync_SurplusWithRowBelowZero_FillsItBeforeNewestBatch` [Unit]
+- `ApplyAsync_Surplus_GoesToNewestBatch` [Unit]
+- `ApplyAsync_SurplusWithoutStockRow_AddsRowWithoutBatch` [Unit]
+- `ApplyAsync_ShortageAbovePlaceTotal_ReturnsConflictAndBooksNothing` [Unit]
+- `CreateAsync_PlaceWithSeveralRows_ExpectsTheTotal` [Unit]
 
 ### Unit Tests -- BatchServiceTests
 

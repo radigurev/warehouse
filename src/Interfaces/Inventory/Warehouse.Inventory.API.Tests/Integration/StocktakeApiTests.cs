@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
+using Warehouse.Common.Enums;
 using Warehouse.Inventory.API.Tests.Fixtures;
 using Warehouse.Inventory.DBModel.Models;
 
@@ -59,6 +60,57 @@ public sealed class StocktakeApiTests : InventoryApiTestBase
             Assert.That((int?)line["locationId"], Is.EqualTo(301));
             Assert.That((decimal?)line["expectedQuantity"], Is.EqualTo(100m));
             Assert.That((decimal?)line["actualQuantity"], Is.EqualTo(95m));
+        });
+    }
+
+    [Test]
+    public async Task Session_SeveralBatchesPerPlace_OneLineEachAndShortageBooked()
+    {
+        // Arrange
+        Product product = NewProduct(101, "PROD-001", "Steel Sheet 2mm");
+        await SeedAsync(
+            new WarehouseEntity { Id = 201, Code = "WH-SOFIA", Name = "Sofia Central Warehouse" },
+            NewShelf(301, "B-R01-S01", warehouseId: 201),
+            NewBatchRow(1, product, locationId: 301, onHand: 0m, reserved: 5m),
+            NewBatchRow(2, product, locationId: 301, onHand: 28m),
+            NewBatchRow(3, product, locationId: null, onHand: 4m),
+            NewBatchRow(4, product, locationId: null, onHand: 0m));
+        HttpClient client = CreateAuthenticatedClient("stocktake:all", "inventory-adjustments:all");
+        JsonNode session = await CreateAsync(client, Sessions, new { warehouseId = 201, name = "Q1 Sofia Full Count" });
+        string url = $"{Sessions}/{session["id"]}";
+
+        // Act
+        JsonNode started = await ReadJsonAsync(await client.PostAsync($"{url}/start", null));
+        List<(int? LocationId, decimal? Expected)> lines = started["counts"]!.AsArray()
+            .Select(count => ((int?)count!["locationId"], (decimal?)count["expectedQuantity"]))
+            .ToList();
+        Assert.That(lines, Is.EquivalentTo(new[] { ((int?)301, (decimal?)28m), (null, 4m) }));
+
+        JsonNode shelfLine = started["counts"]!.AsArray().Single(count => (int?)count!["locationId"] == 301)!;
+        JsonNode otherLine = started["counts"]!.AsArray().Single(count => count!["locationId"] is null)!;
+        HttpResponseMessage removed = await client.DeleteAsync($"{url}/counts/{shelfLine["id"]}");
+        JsonNode added = await ReadJsonAsync(
+            await client.PostAsJsonAsync($"{url}/counts", new { productId = 101, locationId = 301, countedQuantity = 25m }),
+            HttpStatusCode.Created);
+        await ReadJsonAsync(await client.PutAsJsonAsync($"{url}/counts/{otherLine["id"]}", new { countedQuantity = 4m }));
+        await ReadJsonAsync(await client.PostAsync($"{url}/complete", null));
+        JsonNode adjustment = await ReadJsonAsync(await client.PostAsync($"{url}/create-adjustment", null), HttpStatusCode.Created);
+        string adjustmentUrl = $"/api/v1/adjustments/{adjustment["id"]}";
+        await ReadJsonAsync(await client.PostAsJsonAsync($"{adjustmentUrl}/approve", new { }));
+        await ReadJsonAsync(await client.PostAsync($"{adjustmentUrl}/apply", null));
+
+        // Assert
+        List<StockLevel> rows = await QueryAsync(db => db.StockLevels.OrderBy(s => s.Id).ToListAsync());
+        StockMovement movement = await QueryAsync(db => db.StockMovements.SingleAsync());
+        Assert.Multiple(() =>
+        {
+            Assert.That(removed.StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
+            Assert.That((decimal?)added["expectedQuantity"], Is.EqualTo(28m));
+            Assert.That(rows.Select(r => r.QuantityOnHand), Is.EqualTo(new[] { 0m, 25m, 4m, 0m }));
+            Assert.That(rows.Select(r => r.QuantityReserved), Is.EqualTo(new[] { 5m, 0m, 0m, 0m }));
+            Assert.That(
+                (movement.Quantity, movement.BatchId, movement.ReasonCode),
+                Is.EqualTo((-3m, rows[1].BatchId, StockMovementReason.CountAdjustment)));
         });
     }
 
@@ -121,6 +173,20 @@ public sealed class StocktakeApiTests : InventoryApiTestBase
             Assert.That((int?)inProgress["totalCount"], Is.Zero);
         });
     }
+
+    /// <summary>
+    /// Builds a stock row in the Sofia warehouse on a new batch.
+    /// </summary>
+    private static StockLevel NewBatchRow(int id, Product product, int? locationId, decimal onHand, decimal reserved = 0m) => new()
+    {
+        Id = id,
+        Product = product,
+        WarehouseId = 201,
+        LocationId = locationId,
+        Batch = new Batch { Product = product, BatchNumber = $"{product.Code}-202612-{id:D3}" },
+        QuantityOnHand = onHand,
+        QuantityReserved = reserved
+    };
 
     /// <summary>
     /// Starts a count of the whole Sofia warehouse and returns the URL of the session.

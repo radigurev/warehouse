@@ -251,7 +251,7 @@ public sealed class StocktakeSessionService : BaseEntityService<InventoryDbConte
     }
 
     /// <summary>
-    /// Snapshots current stock levels into count records for the session.
+    /// Snapshots the stock of each product and location into one count record for the session.
     /// </summary>
     private async Task SnapshotStockLevelsAsync(
         StocktakeSession session,
@@ -272,16 +272,18 @@ public sealed class StocktakeSessionService : BaseEntityService<InventoryDbConte
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
 
-        foreach (StockLevel stockLevel in stockLevels)
+        foreach (IGrouping<(int ProductId, int? LocationId), StockLevel> place in stockLevels.GroupBy(s => (s.ProductId, s.LocationId)))
         {
+            decimal expected = place.Sum(s => s.QuantityOnHand);
+
             Context.StocktakeCounts.Add(new StocktakeCount
             {
                 SessionId = session.Id,
-                ProductId = stockLevel.ProductId,
-                LocationId = stockLevel.LocationId,
-                ExpectedQuantity = stockLevel.QuantityOnHand,
+                ProductId = place.Key.ProductId,
+                LocationId = place.Key.LocationId,
+                ExpectedQuantity = expected,
                 ActualQuantity = 0,
-                Variance = -stockLevel.QuantityOnHand
+                Variance = -expected
             });
         }
     }
