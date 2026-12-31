@@ -1,8 +1,7 @@
-using System.Text.Json;
 using AutoMapper;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Caching.Distributed;
 using Warehouse.Common.Models;
+using Warehouse.Infrastructure.Caching;
 using Warehouse.Nomenclature.API.Interfaces;
 using Warehouse.Nomenclature.DBModel;
 using Warehouse.Nomenclature.DBModel.Models;
@@ -20,12 +19,12 @@ public sealed class CurrencyService : BaseNomenclatureEntityService, ICurrencySe
     private const string CacheKey = "nomenclature:currencies:all";
     private static readonly TimeSpan CacheDuration = TimeSpan.FromMinutes(60);
 
-    private readonly IDistributedCache _cache;
+    private readonly DistributedCacheService<CurrencyDto> _cache;
 
     /// <summary>
     /// Initializes a new instance with the specified dependencies.
     /// </summary>
-    public CurrencyService(NomenclatureDbContext context, IMapper mapper, IDistributedCache cache)
+    public CurrencyService(NomenclatureDbContext context, IMapper mapper, DistributedCacheService<CurrencyDto> cache)
         : base(context, mapper)
     {
         _cache = cache;
@@ -50,7 +49,7 @@ public sealed class CurrencyService : BaseNomenclatureEntityService, ICurrencySe
 
         Context.Currencies.Add(currency);
         await SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        await InvalidateCacheAsync(cancellationToken).ConfigureAwait(false);
+        await _cache.InvalidateAsync(CacheKey, cancellationToken).ConfigureAwait(false);
 
         CurrencyDto dto = Mapper.Map<CurrencyDto>(currency);
         return Result<CurrencyDto>.Success(dto);
@@ -76,7 +75,7 @@ public sealed class CurrencyService : BaseNomenclatureEntityService, ICurrencySe
         bool includeInactive,
         CancellationToken cancellationToken)
     {
-        IReadOnlyList<CurrencyDto>? cached = await GetCachedListAsync(cancellationToken).ConfigureAwait(false);
+        IReadOnlyList<CurrencyDto>? cached = await _cache.GetListAsync(CacheKey, cancellationToken).ConfigureAwait(false);
 
         if (cached is not null)
         {
@@ -93,7 +92,7 @@ public sealed class CurrencyService : BaseNomenclatureEntityService, ICurrencySe
             .ConfigureAwait(false);
 
         IReadOnlyList<CurrencyDto> allDtos = Mapper.Map<IReadOnlyList<CurrencyDto>>(currencies);
-        await SetCacheAsync(allDtos, cancellationToken).ConfigureAwait(false);
+        await _cache.SetListAsync(CacheKey, allDtos, CacheDuration, cancellationToken).ConfigureAwait(false);
 
         IReadOnlyList<CurrencyDto> result = includeInactive
             ? allDtos
@@ -124,7 +123,7 @@ public sealed class CurrencyService : BaseNomenclatureEntityService, ICurrencySe
         currency.ModifiedAtUtc = DateTime.UtcNow;
 
         await SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        await InvalidateCacheAsync(cancellationToken).ConfigureAwait(false);
+        await _cache.InvalidateAsync(CacheKey, cancellationToken).ConfigureAwait(false);
 
         CurrencyDto dto = Mapper.Map<CurrencyDto>(currency);
         return Result<CurrencyDto>.Success(dto);
@@ -147,7 +146,7 @@ public sealed class CurrencyService : BaseNomenclatureEntityService, ICurrencySe
         currency.ModifiedAtUtc = DateTime.UtcNow;
 
         await SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        await InvalidateCacheAsync(cancellationToken).ConfigureAwait(false);
+        await _cache.InvalidateAsync(CacheKey, cancellationToken).ConfigureAwait(false);
 
         CurrencyDto dto = Mapper.Map<CurrencyDto>(currency);
         return Result<CurrencyDto>.Success(dto);
@@ -170,7 +169,7 @@ public sealed class CurrencyService : BaseNomenclatureEntityService, ICurrencySe
         currency.ModifiedAtUtc = DateTime.UtcNow;
 
         await SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        await InvalidateCacheAsync(cancellationToken).ConfigureAwait(false);
+        await _cache.InvalidateAsync(CacheKey, cancellationToken).ConfigureAwait(false);
 
         CurrencyDto dto = Mapper.Map<CurrencyDto>(currency);
         return Result<CurrencyDto>.Success(dto);
@@ -194,51 +193,5 @@ public sealed class CurrencyService : BaseNomenclatureEntityService, ICurrencySe
         return exists
             ? Result.Failure("DUPLICATE_CURRENCY_CODE", "A currency with this ISO 4217 code already exists.", 409)
             : null;
-    }
-
-    /// <summary>
-    /// Attempts to read the full currency list from cache.
-    /// </summary>
-    private async Task<IReadOnlyList<CurrencyDto>?> GetCachedListAsync(CancellationToken cancellationToken)
-    {
-        try
-        {
-            byte[]? cached = await _cache.GetAsync(CacheKey, cancellationToken).ConfigureAwait(false);
-            return cached is null ? null : JsonSerializer.Deserialize<List<CurrencyDto>>(cached);
-        }
-        catch
-        {
-            return null;
-        }
-    }
-
-    /// <summary>
-    /// Stores the full currency list in cache.
-    /// </summary>
-    private async Task SetCacheAsync(IReadOnlyList<CurrencyDto> items, CancellationToken cancellationToken)
-    {
-        try
-        {
-            byte[] serialized = JsonSerializer.SerializeToUtf8Bytes(items);
-            DistributedCacheEntryOptions options = new() { AbsoluteExpirationRelativeToNow = CacheDuration };
-            await _cache.SetAsync(CacheKey, serialized, options, cancellationToken).ConfigureAwait(false);
-        }
-        catch
-        {
-        }
-    }
-
-    /// <summary>
-    /// Removes the currency list from cache.
-    /// </summary>
-    private async Task InvalidateCacheAsync(CancellationToken cancellationToken)
-    {
-        try
-        {
-            await _cache.RemoveAsync(CacheKey, cancellationToken).ConfigureAwait(false);
-        }
-        catch
-        {
-        }
     }
 }

@@ -1,7 +1,7 @@
 # SDD-NOM-001 — Nomenclature Reference Data
 
 > Status: Active
-> Last updated: 2026-04-16
+> Last updated: 2026-12-31
 > Owner: TBD
 > Category: Domain
 
@@ -230,7 +230,7 @@ This spec defines the Nomenclature microservice (`Warehouse.Nomenclature.API`), 
 
 ### 2.5 Redis Caching
 
-- All list endpoints MUST use `IDistributedCache` for caching.
+- All list endpoints MUST cache through `DistributedCacheService<T>` (`SDD-INFRA-001` §2.10).
 - Cache MUST be populated on first request (cache-aside pattern).
 - Cache MUST be invalidated (key removed) on any write operation (create, update, deactivate, reactivate) affecting the cached entity type.
 - The following cache keys and TTLs MUST be used:
@@ -525,6 +525,7 @@ All service methods MUST return `Result` or `Result<T>` from `Warehouse.Common.M
 ## 6. Versioning Notes
 
 - **v1 -- Initial specification.** Defines the Nomenclature microservice as a new domain service for geographic and financial reference data. No existing implementation; this is a greenfield spec.
+- **v2 -- Shared cache helper (2026-12-31).** The lists cache through `DistributedCacheService<T>` and log a warning when Redis is down. Keys, lifetimes and JSON stay the same.
 
 ---
 

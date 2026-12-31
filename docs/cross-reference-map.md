@@ -336,6 +336,7 @@ The service itself lives in the `auth-service` repo and is mapped in `docs/cross
 | `src/Warehouse.Infrastructure/Controllers/BaseApiController.cs` | Controller | Abstract base with Result-to-ActionResult helpers |
 | `src/Warehouse.Infrastructure/Services/BaseEntityService.cs` | Service | Abstract base with EF Core helpers |
 | `src/Warehouse.Infrastructure/Services/PrimaryFlagHelper.cs` | Utility | Static primary/default flag management |
+| `src/Warehouse.Infrastructure/Caching/DistributedCacheService.cs` | Service | Shared helper for cached lists, keeps working without Redis |
 | `src/Warehouse.Infrastructure/Correlation/CorrelatedPublishExtensions.cs` | Extension | `PublishWithCorrelationAsync`, the only way to publish a domain event |
 | `src/Warehouse.Infrastructure/Configuration/FeatureFlags.cs` | Configuration | Feature flag name constants |
 | `src/Warehouse.Infrastructure/Configuration/JwtSettings.cs` | Configuration | Strongly-typed JWT configuration model |

@@ -108,7 +108,7 @@ public static class ServiceCollectionExtensions
     }
 
     /// <summary>
-    /// Registers Redis as the distributed cache (IDistributedCache) and adds a Redis readiness health check.
+    /// Registers Redis as the distributed cache (IDistributedCache), the shared <see cref="DistributedCacheService{T}"/> and a Redis readiness health check.
     /// Reads the connection string from <c>ConnectionStrings:Redis</c> (defaults to localhost:6379).
     /// </summary>
     public static IServiceCollection AddWarehouseRedisCache(
@@ -123,20 +123,10 @@ public static class ServiceCollectionExtensions
             options.InstanceName = "warehouse:";
         });
 
+        services.AddSingleton(typeof(DistributedCacheService<>));
+
         services.AddHealthChecks()
             .AddRedis(redisConnection, name: "redis", tags: ["ready"]);
-
-        return services;
-    }
-
-    /// <summary>
-    /// Registers the open-generic <see cref="ICacheService{T}"/> backed by
-    /// <see cref="DistributedCacheService{T}"/> as a singleton.
-    /// Must be called after <see cref="AddWarehouseRedisCache"/>.
-    /// </summary>
-    public static IServiceCollection AddWarehouseCacheService(this IServiceCollection services)
-    {
-        services.AddSingleton(typeof(ICacheService<>), typeof(DistributedCacheService<>));
 
         return services;
     }

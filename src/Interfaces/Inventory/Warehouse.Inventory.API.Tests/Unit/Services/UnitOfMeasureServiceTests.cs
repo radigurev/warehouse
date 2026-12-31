@@ -1,7 +1,9 @@
 using FluentAssertions;
 using Microsoft.Extensions.Caching.Distributed;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Warehouse.Common.Models;
+using Warehouse.Infrastructure.Caching;
 using Warehouse.Inventory.API.Services.Products;
 using Warehouse.Inventory.API.Tests.Fixtures;
 using Warehouse.Inventory.DBModel.Models;
@@ -26,7 +28,8 @@ public sealed class UnitOfMeasureServiceTests : InventoryTestBase
     {
         base.SetUp();
         _mockCache = new Mock<IDistributedCache>();
-        _sut = new UnitOfMeasureService(Context, Mapper, _mockCache.Object);
+        DistributedCacheService<UnitOfMeasureDto> cache = new(_mockCache.Object, NullLogger<DistributedCacheService<UnitOfMeasureDto>>.Instance);
+        _sut = new UnitOfMeasureService(Context, Mapper, cache);
     }
 
     [Test]

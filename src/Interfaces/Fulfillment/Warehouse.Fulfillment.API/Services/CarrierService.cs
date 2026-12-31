@@ -1,6 +1,5 @@
 using AutoMapper;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Caching.Distributed;
 using Warehouse.Common.Enums;
 using Warehouse.Common.Models;
 using Warehouse.Fulfillment.API.Interfaces;
@@ -19,18 +18,12 @@ namespace Warehouse.Fulfillment.API.Services;
 /// </summary>
 public sealed class CarrierService : BaseFulfillmentEntityService, ICarrierService
 {
-    private const string CacheKey = "fulfillment:carriers:all";
-    private static readonly TimeSpan CacheDuration = TimeSpan.FromMinutes(30);
-
-    private readonly IDistributedCache _cache;
-
     /// <summary>
     /// Initializes a new instance with the specified dependencies.
     /// </summary>
-    public CarrierService(FulfillmentDbContext context, IMapper mapper, IDistributedCache cache)
+    public CarrierService(FulfillmentDbContext context, IMapper mapper)
         : base(context, mapper)
     {
-        _cache = cache;
     }
 
     /// <inheritdoc />
@@ -49,7 +42,6 @@ public sealed class CarrierService : BaseFulfillmentEntityService, ICarrierServi
 
         Context.Carriers.Add(carrier);
         await SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        await InvalidateCacheAsync(cancellationToken).ConfigureAwait(false);
 
         return await GetByIdAsync(carrier.Id, cancellationToken).ConfigureAwait(false);
     }
@@ -89,7 +81,6 @@ public sealed class CarrierService : BaseFulfillmentEntityService, ICarrierServi
         carrier.Notes = request.Notes; carrier.IsActive = request.IsActive;
         carrier.ModifiedAtUtc = DateTime.UtcNow; carrier.ModifiedByUserId = userId;
         await SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        await InvalidateCacheAsync(cancellationToken).ConfigureAwait(false);
 
         CarrierDetailDto dto = Mapper.Map<CarrierDetailDto>(carrier);
         return Result<CarrierDetailDto>.Success(dto);
@@ -106,7 +97,6 @@ public sealed class CarrierService : BaseFulfillmentEntityService, ICarrierServi
 
         carrier.IsActive = false; carrier.ModifiedAtUtc = DateTime.UtcNow; carrier.ModifiedByUserId = userId;
         await SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        await InvalidateCacheAsync(cancellationToken).ConfigureAwait(false);
 
         CarrierDetailDto dto = Mapper.Map<CarrierDetailDto>(carrier);
         return Result<CarrierDetailDto>.Success(dto);
@@ -173,10 +163,5 @@ public sealed class CarrierService : BaseFulfillmentEntityService, ICarrierServi
         Context.CarrierServiceLevels.Remove(level);
         await SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         return Result.Success();
-    }
-
-    private async Task InvalidateCacheAsync(CancellationToken cancellationToken)
-    {
-        await _cache.RemoveAsync(CacheKey, cancellationToken).ConfigureAwait(false);
     }
 }

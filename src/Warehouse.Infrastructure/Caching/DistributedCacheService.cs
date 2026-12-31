@@ -8,10 +8,9 @@ namespace Warehouse.Infrastructure.Caching;
 /// Wraps <see cref="IDistributedCache"/> with JSON serialization and resilient
 /// try-catch handling. Redis unavailability is logged as a warning and never
 /// propagated to the caller.
-/// <para>See <see cref="ICacheService{T}"/>.</para>
 /// </summary>
 /// <typeparam name="T">The DTO or value type stored in the cache.</typeparam>
-public sealed class DistributedCacheService<T> : ICacheService<T>
+public sealed class DistributedCacheService<T>
 {
     private readonly IDistributedCache _cache;
     private readonly ILogger<DistributedCacheService<T>> _logger;
@@ -27,7 +26,9 @@ public sealed class DistributedCacheService<T> : ICacheService<T>
         _logger = logger;
     }
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Reads a cached list, or null when it is missing or Redis is unavailable.
+    /// </summary>
     public async Task<IReadOnlyList<T>?> GetListAsync(string key, CancellationToken cancellationToken)
     {
         try
@@ -47,7 +48,9 @@ public sealed class DistributedCacheService<T> : ICacheService<T>
         }
     }
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Stores a list for the given lifetime.
+    /// </summary>
     public async Task SetListAsync(
         string key,
         IReadOnlyList<T> items,
@@ -71,7 +74,9 @@ public sealed class DistributedCacheService<T> : ICacheService<T>
         }
     }
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Removes a cached entry.
+    /// </summary>
     public async Task InvalidateAsync(string key, CancellationToken cancellationToken)
     {
         try

@@ -1,8 +1,10 @@
 using FluentAssertions;
 using Microsoft.Extensions.Caching.Distributed;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using NUnit.Framework;
 using Warehouse.Common.Models;
+using Warehouse.Infrastructure.Caching;
 using Warehouse.Nomenclature.API.Services;
 using Warehouse.Nomenclature.API.Tests.Fixtures;
 using Warehouse.Nomenclature.DBModel.Models;
@@ -27,7 +29,8 @@ public sealed class CountryServiceTests : NomenclatureTestBase
     {
         base.SetUp();
         _mockCache = new Mock<IDistributedCache>();
-        _sut = new CountryService(Context, Mapper, _mockCache.Object);
+        DistributedCacheService<CountryDto> cache = new(_mockCache.Object, NullLogger<DistributedCacheService<CountryDto>>.Instance);
+        _sut = new CountryService(Context, Mapper, cache);
     }
 
     [Test]
@@ -296,5 +299,45 @@ public sealed class CountryServiceTests : NomenclatureTestBase
         // Assert
         result.IsSuccess.Should().BeTrue();
         result.Value.Should().HaveCount(3);
+    }
+
+    [Test]
+    public async Task CacheUnavailable_FallsBackToDatabase()
+    {
+        // Arrange
+        await SeedCountryAsync(name: "Bulgaria").ConfigureAwait(false);
+        TimeoutException redisDown = new("Redis is down");
+        _mockCache.Setup(c => c.GetAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).ThrowsAsync(redisDown);
+        _mockCache.Setup(c => c.SetAsync(It.IsAny<string>(), It.IsAny<byte[]>(), It.IsAny<DistributedCacheEntryOptions>(), It.IsAny<CancellationToken>())).ThrowsAsync(redisDown);
+
+        // Act
+        Result<IReadOnlyList<CountryDto>> result = await _sut.ListAsync(false, CancellationToken.None).ConfigureAwait(false);
+
+        // Assert
+        result.IsSuccess.Should().BeTrue();
+        result.Value.Should().ContainSingle(c => c.Name == "Bulgaria");
+    }
+
+    [Test]
+    public async Task DeactivateCountry_InvalidatesCountryAndChildCacheKeys()
+    {
+        // Arrange
+        Country country = await SeedCountryAsync().ConfigureAwait(false);
+        StateProvince sofia = await SeedStateProvinceAsync(country.Id, code: "SOF", name: "Sofia Province").ConfigureAwait(false);
+        StateProvince plovdiv = await SeedStateProvinceAsync(country.Id, code: "PLD", name: "Plovdiv Province").ConfigureAwait(false);
+        List<string> clearedKeys = [];
+        _mockCache.Setup(c => c.RemoveAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Callback<string, CancellationToken>((key, _) => clearedKeys.Add(key))
+            .Returns(Task.CompletedTask);
+
+        // Act
+        await _sut.DeactivateAsync(country.Id, CancellationToken.None).ConfigureAwait(false);
+
+        // Assert
+        clearedKeys.Should().BeEquivalentTo(
+            "nomenclature:countries:all",
+            $"nomenclature:state-provinces:country:{country.Id}",
+            $"nomenclature:cities:state-province:{sofia.Id}",
+            $"nomenclature:cities:state-province:{plovdiv.Id}");
     }
 }

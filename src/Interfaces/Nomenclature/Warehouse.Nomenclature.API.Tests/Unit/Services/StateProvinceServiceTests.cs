@@ -1,8 +1,10 @@
 using FluentAssertions;
 using Microsoft.Extensions.Caching.Distributed;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using NUnit.Framework;
 using Warehouse.Common.Models;
+using Warehouse.Infrastructure.Caching;
 using Warehouse.Nomenclature.API.Services;
 using Warehouse.Nomenclature.API.Tests.Fixtures;
 using Warehouse.Nomenclature.DBModel.Models;
@@ -27,7 +29,8 @@ public sealed class StateProvinceServiceTests : NomenclatureTestBase
     {
         base.SetUp();
         _mockCache = new Mock<IDistributedCache>();
-        _sut = new StateProvinceService(Context, Mapper, _mockCache.Object);
+        DistributedCacheService<StateProvinceDto> cache = new(_mockCache.Object, NullLogger<DistributedCacheService<StateProvinceDto>>.Instance);
+        _sut = new StateProvinceService(Context, Mapper, cache);
     }
 
     [Test]

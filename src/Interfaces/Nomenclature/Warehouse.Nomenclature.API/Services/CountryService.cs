@@ -1,8 +1,7 @@
-using System.Text.Json;
 using AutoMapper;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Caching.Distributed;
 using Warehouse.Common.Models;
+using Warehouse.Infrastructure.Caching;
 using Warehouse.Nomenclature.API.Interfaces;
 using Warehouse.Nomenclature.DBModel;
 using Warehouse.Nomenclature.DBModel.Models;
@@ -20,12 +19,12 @@ public sealed class CountryService : BaseNomenclatureEntityService, ICountryServ
     private const string CacheKey = "nomenclature:countries:all";
     private static readonly TimeSpan CacheDuration = TimeSpan.FromMinutes(60);
 
-    private readonly IDistributedCache _cache;
+    private readonly DistributedCacheService<CountryDto> _cache;
 
     /// <summary>
     /// Initializes a new instance with the specified dependencies.
     /// </summary>
-    public CountryService(NomenclatureDbContext context, IMapper mapper, IDistributedCache cache)
+    public CountryService(NomenclatureDbContext context, IMapper mapper, DistributedCacheService<CountryDto> cache)
         : base(context, mapper)
     {
         _cache = cache;
@@ -55,7 +54,7 @@ public sealed class CountryService : BaseNomenclatureEntityService, ICountryServ
 
         Context.Countries.Add(country);
         await SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        await InvalidateCacheAsync(CacheKey, cancellationToken).ConfigureAwait(false);
+        await _cache.InvalidateAsync(CacheKey, cancellationToken).ConfigureAwait(false);
 
         CountryDto dto = Mapper.Map<CountryDto>(country);
         return Result<CountryDto>.Success(dto);
@@ -82,7 +81,7 @@ public sealed class CountryService : BaseNomenclatureEntityService, ICountryServ
         bool includeInactive,
         CancellationToken cancellationToken)
     {
-        IReadOnlyList<CountryDto>? cached = await GetCachedListAsync<CountryDto>(CacheKey, cancellationToken).ConfigureAwait(false);
+        IReadOnlyList<CountryDto>? cached = await _cache.GetListAsync(CacheKey, cancellationToken).ConfigureAwait(false);
 
         if (cached is not null)
         {
@@ -99,7 +98,7 @@ public sealed class CountryService : BaseNomenclatureEntityService, ICountryServ
             .ConfigureAwait(false);
 
         IReadOnlyList<CountryDto> allDtos = Mapper.Map<IReadOnlyList<CountryDto>>(countries);
-        await SetCacheAsync(CacheKey, allDtos, cancellationToken).ConfigureAwait(false);
+        await _cache.SetListAsync(CacheKey, allDtos, CacheDuration, cancellationToken).ConfigureAwait(false);
 
         IReadOnlyList<CountryDto> result = includeInactive
             ? allDtos
@@ -130,7 +129,7 @@ public sealed class CountryService : BaseNomenclatureEntityService, ICountryServ
         country.ModifiedAtUtc = DateTime.UtcNow;
 
         await SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        await InvalidateCacheAsync(CacheKey, cancellationToken).ConfigureAwait(false);
+        await _cache.InvalidateAsync(CacheKey, cancellationToken).ConfigureAwait(false);
 
         CountryDto dto = Mapper.Map<CountryDto>(country);
         return Result<CountryDto>.Success(dto);
@@ -180,7 +179,7 @@ public sealed class CountryService : BaseNomenclatureEntityService, ICountryServ
         country.ModifiedAtUtc = DateTime.UtcNow;
 
         await SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        await InvalidateCacheAsync(CacheKey, cancellationToken).ConfigureAwait(false);
+        await _cache.InvalidateAsync(CacheKey, cancellationToken).ConfigureAwait(false);
 
         CountryDto dto = Mapper.Map<CountryDto>(country);
         return Result<CountryDto>.Success(dto);
@@ -209,12 +208,12 @@ public sealed class CountryService : BaseNomenclatureEntityService, ICountryServ
     /// </summary>
     private async Task InvalidateCascadeCachesAsync(Country country, CancellationToken cancellationToken)
     {
-        await InvalidateCacheAsync(CacheKey, cancellationToken).ConfigureAwait(false);
-        await InvalidateCacheAsync($"nomenclature:state-provinces:country:{country.Id}", cancellationToken).ConfigureAwait(false);
+        await _cache.InvalidateAsync(CacheKey, cancellationToken).ConfigureAwait(false);
+        await _cache.InvalidateAsync($"nomenclature:state-provinces:country:{country.Id}", cancellationToken).ConfigureAwait(false);
 
         foreach (StateProvince stateProvince in country.StateProvinces)
         {
-            await InvalidateCacheAsync($"nomenclature:cities:state-province:{stateProvince.Id}", cancellationToken).ConfigureAwait(false);
+            await _cache.InvalidateAsync($"nomenclature:cities:state-province:{stateProvince.Id}", cancellationToken).ConfigureAwait(false);
         }
     }
 
@@ -256,51 +255,5 @@ public sealed class CountryService : BaseNomenclatureEntityService, ICountryServ
         return exists
             ? Result.Failure("DUPLICATE_ISO3_CODE", "A country with this ISO 3166-1 alpha-3 code already exists.", 409)
             : null;
-    }
-
-    /// <summary>
-    /// Attempts to read a list from the distributed cache.
-    /// </summary>
-    private async Task<IReadOnlyList<TDto>?> GetCachedListAsync<TDto>(string key, CancellationToken cancellationToken)
-    {
-        try
-        {
-            byte[]? cached = await _cache.GetAsync(key, cancellationToken).ConfigureAwait(false);
-            return cached is null ? null : JsonSerializer.Deserialize<List<TDto>>(cached);
-        }
-        catch
-        {
-            return null;
-        }
-    }
-
-    /// <summary>
-    /// Stores a list in the distributed cache.
-    /// </summary>
-    private async Task SetCacheAsync<TDto>(string key, IReadOnlyList<TDto> items, CancellationToken cancellationToken)
-    {
-        try
-        {
-            byte[] serialized = JsonSerializer.SerializeToUtf8Bytes(items);
-            DistributedCacheEntryOptions options = new() { AbsoluteExpirationRelativeToNow = CacheDuration };
-            await _cache.SetAsync(key, serialized, options, cancellationToken).ConfigureAwait(false);
-        }
-        catch
-        {
-        }
-    }
-
-    /// <summary>
-    /// Removes an entry from the distributed cache.
-    /// </summary>
-    private async Task InvalidateCacheAsync(string key, CancellationToken cancellationToken)
-    {
-        try
-        {
-            await _cache.RemoveAsync(key, cancellationToken).ConfigureAwait(false);
-        }
-        catch
-        {
-        }
     }
 }

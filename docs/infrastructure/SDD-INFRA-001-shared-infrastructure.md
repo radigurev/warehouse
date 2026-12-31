@@ -275,19 +275,18 @@ Health check endpoints (registered in `UseWarehousePipeline`):
 
 - Read `ConnectionStrings:Redis` from configuration, defaulting to `"localhost:6379"` if not present.
 - Register `StackExchangeRedisCache` as the `IDistributedCache` implementation with instance name prefix `"warehouse:"`.
+- Register `DistributedCacheService<T>`, the shared helper for cached lists, as an open-generic singleton.
 - Add a Redis readiness health check tagged `["ready"]`.
 
 **Cache usage pattern** (enforced by consuming services, documented here as the contract):
 
 - Cache key convention: `{service}:{entity}:all` (e.g., `auth:permissions:all`).
-- On read: check cache first via `IDistributedCache.GetAsync`, deserialize from JSON if found.
-- On cache miss: query the database, serialize to JSON, store with `AbsoluteExpirationRelativeToNow`.
-- On write (create/update/delete): invalidate cache via `IDistributedCache.RemoveAsync`.
+- A service MUST cache its lists only through `DistributedCacheService<T>`: `GetListAsync` on read, `SetListAsync` with the lifetime after a miss, `InvalidateAsync` after every create, update or delete.
 - Transactional data (stock levels, movements) MUST NOT be cached.
 
 **Edge cases:**
 
-- If Redis is unavailable, `IDistributedCache` operations SHOULD throw exceptions. Consuming services SHOULD handle these gracefully and fall back to database queries.
+- If Redis is unavailable, the helper MUST log a warning and MUST NOT throw: a read counts as a miss, so the list comes from the database, and a save succeeds. An entry that could not be cleared stays until its lifetime ends.
 - The instance name prefix `"warehouse:"` ensures key isolation if Redis is shared with other applications.
 
 ### 2.11 Event Messaging (MassTransit/RabbitMQ)
@@ -510,6 +509,7 @@ All error responses produced by `BaseApiController` and `GlobalExceptionHandlerM
   - §2.11 says how the queue of a generic consumer is named. Reason: EventLog now reads its seven queues with one generic consumer
   - Added §2.18, the column filters. Reason: the library is now only as large as the filters the SPA sends, a second navigation of the same type and an enum column answered 500, and some texts were read as commands
   - §2.11, V6 and E6: `PublishWithCorrelationAsync` catches and logs a failed publish itself. Reason: four services dropped failed events without a log line and skipped the event after them
+  - §2.10: services cache lists only through `DistributedCacheService<T>`. Reason: eight services had their own copy, and in four of them lists and saves answered 500 without Redis
 
 ---
 
@@ -571,6 +571,10 @@ All error responses produced by `BaseApiController` and `GlobalExceptionHandlerM
 - `PublishWithCorrelationAsync_PublishFails_LogsWarningAndReturns` [Unit]
 - `CustomerServiceTests.CreateAsync_PublishFails_SucceedsAndPublishesAuditEvent` [Unit] (in `Warehouse.Customers.API.Tests`)
 
+### Unit Tests -- Cached lists without Redis
+
+- `CustomerCategoryServiceTests.CacheUnavailable_ListAndCreateStillSucceed` [Unit] (in `Warehouse.Customers.API.Tests`)
+
 ### Unit Tests -- IQueryableExtensionsTests (in `Warehouse.Inventory.API.Tests`)
 
 - `ApplyFilter_EachOperatorAndPath_ReturnsMatchingRows` [Unit]
@@ -600,6 +604,7 @@ All error responses produced by `BaseApiController` and `GlobalExceptionHandlerM
 | `src/Warehouse.Infrastructure/Controllers/BaseApiController.cs` | Abstract base controller with Result helpers |
 | `src/Warehouse.Infrastructure/Services/BaseEntityService.cs` | Abstract base service with EF Core helpers |
 | `src/Warehouse.Infrastructure/Services/PrimaryFlagHelper.cs` | Static utility for IsPrimary/IsDefault management |
+| `src/Warehouse.Infrastructure/Caching/DistributedCacheService.cs` | Shared helper for cached lists, keeps working without Redis |
 | `src/Warehouse.Infrastructure/Correlation/CorrelatedPublishExtensions.cs` | `PublishWithCorrelationAsync`, the only way to publish a domain event |
 | `src/Warehouse.Infrastructure/Configuration/FeatureFlags.cs` | Feature flag name constants |
 | `src/Warehouse.Auth.AspNetCore/Configuration/JwtSettings.cs` | Strongly-typed JWT configuration model (extracted package, CHG-REFAC-015) |

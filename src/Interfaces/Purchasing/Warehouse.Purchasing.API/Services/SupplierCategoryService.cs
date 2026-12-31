@@ -1,8 +1,7 @@
-using System.Text.Json;
 using AutoMapper;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Caching.Distributed;
 using Warehouse.Common.Models;
+using Warehouse.Infrastructure.Caching;
 using Warehouse.Purchasing.API.Interfaces;
 using Warehouse.Purchasing.API.Services.Base;
 using Warehouse.Purchasing.DBModel;
@@ -22,12 +21,12 @@ public sealed class SupplierCategoryService : BasePurchasingEntityService, ISupp
     private const string CacheKey = "purchasing:supplier-categories:all";
     private static readonly TimeSpan CacheDuration = TimeSpan.FromMinutes(30);
 
-    private readonly IDistributedCache _cache;
+    private readonly DistributedCacheService<SupplierCategoryDto> _cache;
 
     /// <summary>
     /// Initializes a new instance with the specified dependencies.
     /// </summary>
-    public SupplierCategoryService(PurchasingDbContext context, IMapper mapper, IDistributedCache cache)
+    public SupplierCategoryService(PurchasingDbContext context, IMapper mapper, DistributedCacheService<SupplierCategoryDto> cache)
         : base(context, mapper)
     {
         _cache = cache;
@@ -51,7 +50,7 @@ public sealed class SupplierCategoryService : BasePurchasingEntityService, ISupp
         PaginationParams pagination,
         CancellationToken cancellationToken)
     {
-        IReadOnlyList<SupplierCategoryDto>? cached = await GetCachedListAsync(cancellationToken).ConfigureAwait(false);
+        IReadOnlyList<SupplierCategoryDto>? cached = await _cache.GetListAsync(CacheKey, cancellationToken).ConfigureAwait(false);
 
         if (cached is not null)
             return PaginateFromList(cached, pagination);
@@ -63,7 +62,7 @@ public sealed class SupplierCategoryService : BasePurchasingEntityService, ISupp
             .ConfigureAwait(false);
 
         IReadOnlyList<SupplierCategoryDto> allDtos = Mapper.Map<IReadOnlyList<SupplierCategoryDto>>(categories);
-        await SetCacheAsync(allDtos, cancellationToken).ConfigureAwait(false);
+        await _cache.SetListAsync(CacheKey, allDtos, CacheDuration, cancellationToken).ConfigureAwait(false);
 
         return PaginateFromList(allDtos, pagination);
     }
@@ -86,7 +85,7 @@ public sealed class SupplierCategoryService : BasePurchasingEntityService, ISupp
 
         Context.SupplierCategories.Add(category);
         await SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        await InvalidateCacheAsync(cancellationToken).ConfigureAwait(false);
+        await _cache.InvalidateAsync(CacheKey, cancellationToken).ConfigureAwait(false);
 
         return MapToResult<SupplierCategory, SupplierCategoryDto>(category);
     }
@@ -113,7 +112,7 @@ public sealed class SupplierCategoryService : BasePurchasingEntityService, ISupp
         category.ModifiedAtUtc = DateTime.UtcNow;
 
         await SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        await InvalidateCacheAsync(cancellationToken).ConfigureAwait(false);
+        await _cache.InvalidateAsync(CacheKey, cancellationToken).ConfigureAwait(false);
 
         return MapToResult<SupplierCategory, SupplierCategoryDto>(category);
     }
@@ -137,7 +136,7 @@ public sealed class SupplierCategoryService : BasePurchasingEntityService, ISupp
 
         Context.SupplierCategories.Remove(category);
         await SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        await InvalidateCacheAsync(cancellationToken).ConfigureAwait(false);
+        await _cache.InvalidateAsync(CacheKey, cancellationToken).ConfigureAwait(false);
 
         return Result.Success();
     }
@@ -155,24 +154,6 @@ public sealed class SupplierCategoryService : BasePurchasingEntityService, ISupp
         };
 
         return Result<PaginatedResponse<SupplierCategoryDto>>.Success(response);
-    }
-
-    private async Task<IReadOnlyList<SupplierCategoryDto>?> GetCachedListAsync(CancellationToken cancellationToken)
-    {
-        byte[]? cached = await _cache.GetAsync(CacheKey, cancellationToken).ConfigureAwait(false);
-        return cached is null ? null : JsonSerializer.Deserialize<List<SupplierCategoryDto>>(cached);
-    }
-
-    private async Task SetCacheAsync(IReadOnlyList<SupplierCategoryDto> items, CancellationToken cancellationToken)
-    {
-        byte[] serialized = JsonSerializer.SerializeToUtf8Bytes(items);
-        DistributedCacheEntryOptions options = new() { AbsoluteExpirationRelativeToNow = CacheDuration };
-        await _cache.SetAsync(CacheKey, serialized, options, cancellationToken).ConfigureAwait(false);
-    }
-
-    private async Task InvalidateCacheAsync(CancellationToken cancellationToken)
-    {
-        await _cache.RemoveAsync(CacheKey, cancellationToken).ConfigureAwait(false);
     }
 
     private async Task<Result?> ValidateUniqueNameAsync(string name, int? excludeId, CancellationToken cancellationToken)

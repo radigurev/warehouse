@@ -53,7 +53,7 @@ docker compose -f docker-compose.infrastructure.yml up -d
 
 ### Redis Caching
 
-- **When to cache:** All lookup/reference data services (categories, UoM, permissions, roles) MUST cache their list endpoints via `IDistributedCache`.
+- **When to cache:** All lookup/reference data services (categories, UoM, permissions, roles) MUST cache their list endpoints via `DistributedCacheService<T>`.
 - **Pattern:** Cache the full unpaginated DTO list as a single JSON entry. Paginate from the cached list in memory. Invalidate on any write (create/update/delete).
 - **Cache key convention:** `{service}:{entity}:all` (e.g., `auth:permissions:all`, `inventory:product-categories:all`)
 - **TTL:** Permissions = 5 min, categories/UoM = 30 min. Transactional data (stock levels, movements) MUST NOT be cached.

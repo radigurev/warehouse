@@ -1,7 +1,9 @@
 using FluentAssertions;
 using Microsoft.Extensions.Caching.Distributed;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Warehouse.Common.Models;
+using Warehouse.Infrastructure.Caching;
 using Warehouse.Purchasing.API.Services;
 using Warehouse.Purchasing.API.Tests.Fixtures;
 using Warehouse.Purchasing.DBModel.Models;
@@ -26,7 +28,8 @@ public sealed class SupplierCategoryServiceTests : PurchasingTestBase
     {
         base.SetUp();
         _mockCache = new Mock<IDistributedCache>();
-        _sut = new SupplierCategoryService(Context, Mapper, _mockCache.Object);
+        DistributedCacheService<SupplierCategoryDto> cache = new(_mockCache.Object, NullLogger<DistributedCacheService<SupplierCategoryDto>>.Instance);
+        _sut = new SupplierCategoryService(Context, Mapper, cache);
     }
 
     [Test]

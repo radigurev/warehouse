@@ -1,5 +1,3 @@
-using Microsoft.Extensions.Caching.Distributed;
-using Moq;
 using Warehouse.Common.Enums;
 using Warehouse.Common.Models;
 using Warehouse.Fulfillment.API.Services;
@@ -19,15 +17,13 @@ namespace Warehouse.Fulfillment.API.Tests.Unit.Services;
 [Category("SDD-FULF-001")]
 public sealed class CarrierServiceTests : FulfillmentTestBase
 {
-    private Mock<IDistributedCache> _mockCache = null!;
     private CarrierService _sut = null!;
 
     [SetUp]
     public override void SetUp()
     {
         base.SetUp();
-        _mockCache = new Mock<IDistributedCache>();
-        _sut = new CarrierService(Context, Mapper, _mockCache.Object);
+        _sut = new CarrierService(Context, Mapper);
     }
 
     [Test]
@@ -66,21 +62,6 @@ public sealed class CarrierServiceTests : FulfillmentTestBase
             Assert.That(result.ErrorCode, Is.EqualTo("DUPLICATE_CARRIER_CODE"));
             Assert.That(result.StatusCode, Is.EqualTo(409));
         });
-    }
-
-    [Test]
-    public async Task CreateAsync_InvalidatesCacheAfterCreate()
-    {
-        // Arrange
-        CreateCarrierRequest request = new() { Code = "UPS", Name = "UPS Ground" };
-
-        // Act
-        await _sut.CreateAsync(request, 1, CancellationToken.None);
-
-        // Assert
-        _mockCache.Verify(
-            c => c.RemoveAsync(It.IsAny<string>(), CancellationToken.None),
-            Times.Once);
     }
 
     [Test]

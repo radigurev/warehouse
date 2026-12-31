@@ -1,13 +1,17 @@
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Distributed;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Warehouse.Common.Models;
 using Warehouse.Customers.API.Services;
 using Warehouse.Customers.API.Tests.Fixtures;
 using Warehouse.Customers.DBModel.Models;
+using Warehouse.Infrastructure.Caching;
 using Warehouse.ServiceModel.DTOs.Customers;
 using Warehouse.ServiceModel.Requests.Customers;
+using Warehouse.ServiceModel.Responses;
 
 namespace Warehouse.Customers.API.Tests.Unit.Services;
 
@@ -26,7 +30,8 @@ public sealed class CustomerCategoryServiceTests : CustomerTestBase
     {
         base.SetUp();
         _mockCache = new Mock<IDistributedCache>();
-        _sut = new CustomerCategoryService(Context, Mapper, _mockCache.Object);
+        DistributedCacheService<CustomerCategoryDto> cache = new(_mockCache.Object, NullLogger<DistributedCacheService<CustomerCategoryDto>>.Instance);
+        _sut = new CustomerCategoryService(Context, Mapper, cache);
     }
 
     [Test]
@@ -107,5 +112,36 @@ public sealed class CustomerCategoryServiceTests : CustomerTestBase
         result.IsSuccess.Should().BeTrue();
         CustomerCategory? deleted = await Context.CustomerCategories.FindAsync(category.Id).ConfigureAwait(false);
         deleted.Should().BeNull();
+    }
+
+    [Test]
+    [Category("SDD-INFRA-001")]
+    public async Task CacheUnavailable_ListAndCreateStillSucceed()
+    {
+        // Arrange
+        await SeedCategoryAsync("Wholesale").ConfigureAwait(false);
+        TimeoutException redisDown = new("Redis is down");
+        _mockCache.Setup(c => c.GetAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).ThrowsAsync(redisDown);
+        _mockCache.Setup(c => c.SetAsync(It.IsAny<string>(), It.IsAny<byte[]>(), It.IsAny<DistributedCacheEntryOptions>(), It.IsAny<CancellationToken>())).ThrowsAsync(redisDown);
+        _mockCache.Setup(c => c.RemoveAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).ThrowsAsync(redisDown);
+        Mock<ILogger<DistributedCacheService<CustomerCategoryDto>>> mockLogger = new();
+        CustomerCategoryService sut = new(Context, Mapper, new DistributedCacheService<CustomerCategoryDto>(_mockCache.Object, mockLogger.Object));
+
+        // Act
+        Result<PaginatedResponse<CustomerCategoryDto>> list = await sut.GetAllAsync(new PaginationParams(), CancellationToken.None).ConfigureAwait(false);
+        Result<CustomerCategoryDto> created = await sut.CreateAsync(new CreateCategoryRequest { Name = "VIP" }, CancellationToken.None).ConfigureAwait(false);
+
+        // Assert
+        list.Value!.Items.Should().ContainSingle(c => c.Name == "Wholesale");
+        created.IsSuccess.Should().BeTrue();
+        Context.CustomerCategories.Should().Contain(c => c.Name == "VIP");
+        mockLogger.Verify(
+            l => l.Log(
+                LogLevel.Warning,
+                It.IsAny<EventId>(),
+                It.IsAny<It.IsAnyType>(),
+                redisDown,
+                It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
+            Times.Exactly(3));
     }
 }

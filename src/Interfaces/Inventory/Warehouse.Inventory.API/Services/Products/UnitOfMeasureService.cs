@@ -1,8 +1,7 @@
-using System.Text.Json;
 using AutoMapper;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Caching.Distributed;
 using Warehouse.Common.Models;
+using Warehouse.Infrastructure.Caching;
 using Warehouse.Inventory.API.Interfaces.Products;
 using Warehouse.Inventory.API.Services.Base;
 using Warehouse.Inventory.DBModel;
@@ -22,12 +21,12 @@ public sealed class UnitOfMeasureService : BaseInventoryEntityService, IUnitOfMe
     private const string CacheKey = "inventory:units-of-measure:all";
     private static readonly TimeSpan CacheDuration = TimeSpan.FromMinutes(30);
 
-    private readonly IDistributedCache _cache;
+    private readonly DistributedCacheService<UnitOfMeasureDto> _cache;
 
     /// <summary>
     /// Initializes a new instance with the specified dependencies.
     /// </summary>
-    public UnitOfMeasureService(InventoryDbContext context, IMapper mapper, IDistributedCache cache)
+    public UnitOfMeasureService(InventoryDbContext context, IMapper mapper, DistributedCacheService<UnitOfMeasureDto> cache)
         : base(context, mapper)
     {
         _cache = cache;
@@ -52,7 +51,7 @@ public sealed class UnitOfMeasureService : BaseInventoryEntityService, IUnitOfMe
         PaginationParams pagination,
         CancellationToken cancellationToken)
     {
-        IReadOnlyList<UnitOfMeasureDto>? cached = await GetCachedListAsync(cancellationToken).ConfigureAwait(false);
+        IReadOnlyList<UnitOfMeasureDto>? cached = await _cache.GetListAsync(CacheKey, cancellationToken).ConfigureAwait(false);
 
         if (cached is not null)
             return PaginateFromList(cached, pagination);
@@ -64,7 +63,7 @@ public sealed class UnitOfMeasureService : BaseInventoryEntityService, IUnitOfMe
             .ConfigureAwait(false);
 
         IReadOnlyList<UnitOfMeasureDto> allDtos = Mapper.Map<IReadOnlyList<UnitOfMeasureDto>>(units);
-        await SetCacheAsync(allDtos, cancellationToken).ConfigureAwait(false);
+        await _cache.SetListAsync(CacheKey, allDtos, CacheDuration, cancellationToken).ConfigureAwait(false);
 
         return PaginateFromList(allDtos, pagination);
     }
@@ -88,7 +87,7 @@ public sealed class UnitOfMeasureService : BaseInventoryEntityService, IUnitOfMe
 
         Context.UnitsOfMeasure.Add(unit);
         await SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        await InvalidateCacheAsync(cancellationToken).ConfigureAwait(false);
+        await _cache.InvalidateAsync(CacheKey, cancellationToken).ConfigureAwait(false);
 
         UnitOfMeasureDto dto = Mapper.Map<UnitOfMeasureDto>(unit);
         return Result<UnitOfMeasureDto>.Success(dto);
@@ -112,7 +111,7 @@ public sealed class UnitOfMeasureService : BaseInventoryEntityService, IUnitOfMe
         unit.ModifiedAtUtc = DateTime.UtcNow;
 
         await SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        await InvalidateCacheAsync(cancellationToken).ConfigureAwait(false);
+        await _cache.InvalidateAsync(CacheKey, cancellationToken).ConfigureAwait(false);
 
         UnitOfMeasureDto dto = Mapper.Map<UnitOfMeasureDto>(unit);
         return Result<UnitOfMeasureDto>.Success(dto);
@@ -137,7 +136,7 @@ public sealed class UnitOfMeasureService : BaseInventoryEntityService, IUnitOfMe
 
         Context.UnitsOfMeasure.Remove(unit);
         await SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        await InvalidateCacheAsync(cancellationToken).ConfigureAwait(false);
+        await _cache.InvalidateAsync(CacheKey, cancellationToken).ConfigureAwait(false);
         return Result.Success();
     }
 
@@ -157,33 +156,6 @@ public sealed class UnitOfMeasureService : BaseInventoryEntityService, IUnitOfMe
         };
 
         return Result<PaginatedResponse<UnitOfMeasureDto>>.Success(response);
-    }
-
-    /// <summary>
-    /// Attempts to read the full unit list from cache.
-    /// </summary>
-    private async Task<IReadOnlyList<UnitOfMeasureDto>?> GetCachedListAsync(CancellationToken cancellationToken)
-    {
-        byte[]? cached = await _cache.GetAsync(CacheKey, cancellationToken).ConfigureAwait(false);
-        return cached is null ? null : JsonSerializer.Deserialize<List<UnitOfMeasureDto>>(cached);
-    }
-
-    /// <summary>
-    /// Stores the full unit list in cache.
-    /// </summary>
-    private async Task SetCacheAsync(IReadOnlyList<UnitOfMeasureDto> items, CancellationToken cancellationToken)
-    {
-        byte[] serialized = JsonSerializer.SerializeToUtf8Bytes(items);
-        DistributedCacheEntryOptions options = new() { AbsoluteExpirationRelativeToNow = CacheDuration };
-        await _cache.SetAsync(CacheKey, serialized, options, cancellationToken).ConfigureAwait(false);
-    }
-
-    /// <summary>
-    /// Removes the unit list from cache.
-    /// </summary>
-    private async Task InvalidateCacheAsync(CancellationToken cancellationToken)
-    {
-        await _cache.RemoveAsync(CacheKey, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
