@@ -3,8 +3,8 @@ using Microsoft.EntityFrameworkCore;
 using Warehouse.Common.Enums;
 using Warehouse.Common.Models;
 using Warehouse.GenericFiltering;
+using Warehouse.Infrastructure.Services;
 using Warehouse.Inventory.API.Interfaces.Stocktake;
-using Warehouse.Inventory.API.Services.Base;
 using Warehouse.Inventory.DBModel;
 using Warehouse.Inventory.DBModel.Models;
 using Warehouse.ServiceModel.DTOs.Inventory;
@@ -17,7 +17,7 @@ namespace Warehouse.Inventory.API.Services.Stocktake;
 /// Implements stocktake session lifecycle operations: create, start, complete, cancel, get, and search.
 /// <para>See <see cref="IStocktakeSessionService"/>.</para>
 /// </summary>
-public sealed class StocktakeSessionService : BaseInventoryEntityService, IStocktakeSessionService
+public sealed class StocktakeSessionService : BaseEntityService<InventoryDbContext>, IStocktakeSessionService
 {
     /// <summary>
     /// Initializes a new instance with the specified dependencies.

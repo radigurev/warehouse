@@ -2,9 +2,9 @@ using AutoMapper;
 using Microsoft.EntityFrameworkCore;
 using Warehouse.Common.Models;
 using Warehouse.Fulfillment.API.Interfaces;
-using Warehouse.Fulfillment.API.Services.Base;
 using Warehouse.Fulfillment.DBModel;
 using Warehouse.Fulfillment.DBModel.Models;
+using Warehouse.Infrastructure.Services;
 using Warehouse.ServiceModel.DTOs.Fulfillment;
 using Warehouse.ServiceModel.Requests.Fulfillment;
 using Warehouse.ServiceModel.Responses;
@@ -16,7 +16,7 @@ namespace Warehouse.Fulfillment.API.Services;
 /// <para>See <see cref="IProductPriceService"/>, <see cref="IProductPriceResolver"/>.</para>
 /// <para>Conforms to CHG-FEAT-007 §2.2 and §2.5.</para>
 /// </summary>
-public sealed class ProductPriceService : BaseFulfillmentEntityService, IProductPriceService
+public sealed class ProductPriceService : BaseEntityService<FulfillmentDbContext>, IProductPriceService
 {
     private readonly IProductPriceResolver _resolver;
 

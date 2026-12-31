@@ -1,8 +1,8 @@
 using AutoMapper;
 using Microsoft.EntityFrameworkCore;
 using Warehouse.Common.Models;
+using Warehouse.Infrastructure.Services;
 using Warehouse.Inventory.API.Interfaces.Products;
-using Warehouse.Inventory.API.Services.Base;
 using Warehouse.Inventory.DBModel;
 using Warehouse.Inventory.DBModel.Models;
 using Warehouse.ServiceModel.DTOs.Inventory;
@@ -14,7 +14,7 @@ namespace Warehouse.Inventory.API.Services.Products;
 /// Implements product accessory link operations: create, delete, and list.
 /// <para>See <see cref="IProductAccessoryService"/>.</para>
 /// </summary>
-public sealed class ProductAccessoryService : BaseInventoryEntityService, IProductAccessoryService
+public sealed class ProductAccessoryService : BaseEntityService<InventoryDbContext>, IProductAccessoryService
 {
     /// <summary>
     /// Initializes a new instance with the specified dependencies.

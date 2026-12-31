@@ -2,10 +2,10 @@ using AutoMapper;
 using Microsoft.EntityFrameworkCore;
 using Warehouse.Common.ErrorCodes;
 using Warehouse.Common.Models;
+using Warehouse.Infrastructure.Services;
 using Warehouse.Quality.API.Constants;
 using Warehouse.Quality.API.Evaluation;
 using Warehouse.Quality.API.Interfaces;
-using Warehouse.Quality.API.Services.Base;
 using Warehouse.Quality.DBModel;
 using Warehouse.Quality.DBModel.Models;
 using Warehouse.ServiceModel.DTOs.Quality;
@@ -16,7 +16,7 @@ namespace Warehouse.Quality.API.Services;
 /// <summary>
 /// Implements immutable test execution recording with auto-evaluation against acceptance criteria.
 /// </summary>
-public sealed class TestExecutionService : BaseQualityEntityService, ITestExecutionService
+public sealed class TestExecutionService : BaseEntityService<QualityDbContext>, ITestExecutionService
 {
     private readonly IQualityEventService _eventService;
 

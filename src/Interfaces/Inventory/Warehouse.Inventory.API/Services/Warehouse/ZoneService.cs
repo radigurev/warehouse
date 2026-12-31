@@ -2,8 +2,8 @@ using AutoMapper;
 using Microsoft.EntityFrameworkCore;
 using Warehouse.Common.Models;
 using Warehouse.GenericFiltering;
+using Warehouse.Infrastructure.Services;
 using Warehouse.Inventory.API.Interfaces.Warehouse;
-using Warehouse.Inventory.API.Services.Base;
 using Warehouse.Inventory.DBModel;
 using Warehouse.Inventory.DBModel.Models;
 using Warehouse.ServiceModel.DTOs.Inventory;
@@ -16,7 +16,7 @@ namespace Warehouse.Inventory.API.Services.Warehouse;
 /// Implements zone lifecycle operations: CRUD and search.
 /// <para>See <see cref="IZoneService"/>.</para>
 /// </summary>
-public sealed class ZoneService : BaseInventoryEntityService, IZoneService
+public sealed class ZoneService : BaseEntityService<InventoryDbContext>, IZoneService
 {
     /// <summary>
     /// Initializes a new instance with the specified dependencies.

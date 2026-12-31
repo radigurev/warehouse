@@ -1,8 +1,8 @@
 using AutoMapper;
 using Microsoft.EntityFrameworkCore;
 using Warehouse.Common.Models;
+using Warehouse.Infrastructure.Services;
 using Warehouse.Inventory.API.Interfaces.Products;
-using Warehouse.Inventory.API.Services.Base;
 using Warehouse.Inventory.DBModel;
 using Warehouse.Inventory.DBModel.Models;
 using Warehouse.ServiceModel.DTOs.Inventory;
@@ -14,7 +14,7 @@ namespace Warehouse.Inventory.API.Services.Products;
 /// Implements bill of materials operations: CRUD and line management.
 /// <para>See <see cref="IBomService"/>.</para>
 /// </summary>
-public sealed class BomService : BaseInventoryEntityService, IBomService
+public sealed class BomService : BaseEntityService<InventoryDbContext>, IBomService
 {
     /// <summary>
     /// Initializes a new instance with the specified dependencies.

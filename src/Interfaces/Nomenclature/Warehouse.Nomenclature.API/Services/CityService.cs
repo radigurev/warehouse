@@ -2,6 +2,7 @@ using AutoMapper;
 using Microsoft.EntityFrameworkCore;
 using Warehouse.Common.Models;
 using Warehouse.Infrastructure.Caching;
+using Warehouse.Infrastructure.Services;
 using Warehouse.Nomenclature.API.Interfaces;
 using Warehouse.Nomenclature.DBModel;
 using Warehouse.Nomenclature.DBModel.Models;
@@ -14,7 +15,7 @@ namespace Warehouse.Nomenclature.API.Services;
 /// Implements city operations with Redis caching and parent validation.
 /// <para>See <see cref="ICityService"/>, <see cref="City"/>.</para>
 /// </summary>
-public sealed class CityService : BaseNomenclatureEntityService, ICityService
+public sealed class CityService : BaseEntityService<NomenclatureDbContext>, ICityService
 {
     private static readonly TimeSpan CacheDuration = TimeSpan.FromMinutes(60);
 

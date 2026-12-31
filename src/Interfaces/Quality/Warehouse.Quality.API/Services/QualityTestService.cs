@@ -3,10 +3,10 @@ using Microsoft.EntityFrameworkCore;
 using Warehouse.Common.ErrorCodes;
 using Warehouse.Common.Models;
 using Warehouse.Infrastructure.Sequences;
+using Warehouse.Infrastructure.Services;
 using Warehouse.Quality.API.Constants;
 using Warehouse.Quality.API.Evaluation;
 using Warehouse.Quality.API.Interfaces;
-using Warehouse.Quality.API.Services.Base;
 using Warehouse.Quality.DBModel;
 using Warehouse.Quality.DBModel.Models;
 using Warehouse.ServiceModel.DTOs.Quality;
@@ -18,7 +18,7 @@ namespace Warehouse.Quality.API.Services;
 /// <summary>
 /// Implements quality test definition CRUD and status transitions (SDD-QUAL-001 §2.1).
 /// </summary>
-public sealed class QualityTestService : BaseQualityEntityService, IQualityTestService
+public sealed class QualityTestService : BaseEntityService<QualityDbContext>, IQualityTestService
 {
     private readonly ISequenceGenerator _sequenceGenerator;
     private readonly IQualityEventService _eventService;

@@ -3,8 +3,8 @@ using Microsoft.EntityFrameworkCore;
 using Warehouse.Common.Enums;
 using Warehouse.Common.Models;
 using Warehouse.GenericFiltering;
+using Warehouse.Infrastructure.Services;
 using Warehouse.Purchasing.API.Interfaces;
-using Warehouse.Purchasing.API.Services.Base;
 using Warehouse.Purchasing.DBModel;
 using Warehouse.Purchasing.DBModel.Models;
 using Warehouse.ServiceModel.DTOs.Purchasing;
@@ -17,7 +17,7 @@ namespace Warehouse.Purchasing.API.Services;
 /// Implements supplier lifecycle operations: CRUD, search, soft-delete, and reactivation.
 /// <para>See <see cref="ISupplierService"/>.</para>
 /// </summary>
-public sealed class SupplierService : BasePurchasingEntityService, ISupplierService
+public sealed class SupplierService : BaseEntityService<PurchasingDbContext>, ISupplierService
 {
     private readonly IPurchaseEventService _eventService;
 

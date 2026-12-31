@@ -2,8 +2,8 @@ using AutoMapper;
 using Microsoft.EntityFrameworkCore;
 using Warehouse.Common.Enums;
 using Warehouse.Common.Models;
+using Warehouse.Infrastructure.Services;
 using Warehouse.Purchasing.API.Interfaces;
-using Warehouse.Purchasing.API.Services.Base;
 using Warehouse.Purchasing.DBModel;
 using Warehouse.Purchasing.DBModel.Models;
 using Warehouse.ServiceModel.DTOs.Purchasing;
@@ -16,7 +16,7 @@ namespace Warehouse.Purchasing.API.Services;
 /// Implements purchase order lifecycle operations: CRUD, lines, status transitions.
 /// <para>See <see cref="IPurchaseOrderService"/>.</para>
 /// </summary>
-public sealed class PurchaseOrderService : BasePurchasingEntityService, IPurchaseOrderService
+public sealed class PurchaseOrderService : BaseEntityService<PurchasingDbContext>, IPurchaseOrderService
 {
     private readonly IPurchaseEventService _eventService;
 

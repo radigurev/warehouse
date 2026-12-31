@@ -4,7 +4,6 @@ using Warehouse.Common.Models;
 using Warehouse.Infrastructure.Caching;
 using Warehouse.Infrastructure.Services;
 using Warehouse.Purchasing.API.Interfaces;
-using Warehouse.Purchasing.API.Services.Base;
 using Warehouse.Purchasing.DBModel;
 using Warehouse.Purchasing.DBModel.Models;
 using Warehouse.ServiceModel.DTOs.Purchasing;
@@ -17,7 +16,7 @@ namespace Warehouse.Purchasing.API.Services;
 /// and Nomenclature-enriched DTO responses.
 /// <para>See <see cref="ISupplierAddressService"/>, <see cref="INomenclatureResolver"/>.</para>
 /// </summary>
-public sealed class SupplierAddressService : BasePurchasingEntityService, ISupplierAddressService
+public sealed class SupplierAddressService : BaseEntityService<PurchasingDbContext>, ISupplierAddressService
 {
     private readonly INomenclatureResolver _nomenclatureResolver;
 

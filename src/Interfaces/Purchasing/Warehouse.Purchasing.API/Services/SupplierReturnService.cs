@@ -6,8 +6,8 @@ using Warehouse.Common.ErrorCodes;
 using Warehouse.Common.Models;
 using Warehouse.Correlation;
 using Warehouse.Infrastructure.Correlation;
+using Warehouse.Infrastructure.Services;
 using Warehouse.Purchasing.API.Interfaces;
-using Warehouse.Purchasing.API.Services.Base;
 using Warehouse.Purchasing.DBModel;
 using Warehouse.Purchasing.DBModel.Models;
 using Warehouse.ServiceModel.Clients;
@@ -23,7 +23,7 @@ namespace Warehouse.Purchasing.API.Services;
 /// Implements supplier return operations: create, confirm, cancel, search.
 /// <para>See <see cref="ISupplierReturnService"/>.</para>
 /// </summary>
-public sealed class SupplierReturnService : BasePurchasingEntityService, ISupplierReturnService
+public sealed class SupplierReturnService : BaseEntityService<PurchasingDbContext>, ISupplierReturnService
 {
     private readonly IPublishEndpoint _publishEndpoint;
     private readonly ICorrelationIdAccessor _correlationIdAccessor;

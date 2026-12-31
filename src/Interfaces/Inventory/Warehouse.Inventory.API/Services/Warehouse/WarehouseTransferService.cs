@@ -7,8 +7,8 @@ using Warehouse.Common.Models;
 using Warehouse.GenericFiltering;
 using Warehouse.Correlation;
 using Warehouse.Infrastructure.Correlation;
+using Warehouse.Infrastructure.Services;
 using Warehouse.Inventory.API.Interfaces.Warehouse;
-using Warehouse.Inventory.API.Services.Base;
 using Warehouse.Inventory.DBModel;
 using Warehouse.Inventory.DBModel.Models;
 using Warehouse.ServiceModel.DTOs.Inventory;
@@ -22,7 +22,7 @@ namespace Warehouse.Inventory.API.Services.Warehouse;
 /// Implements warehouse transfer operations: create, complete, cancel, get, and search.
 /// <para>See <see cref="IWarehouseTransferService"/>.</para>
 /// </summary>
-public sealed class WarehouseTransferService : BaseInventoryEntityService, IWarehouseTransferService
+public sealed class WarehouseTransferService : BaseEntityService<InventoryDbContext>, IWarehouseTransferService
 {
     private readonly IPublishEndpoint _publishEndpoint;
     private readonly ICorrelationIdAccessor _correlationIdAccessor;

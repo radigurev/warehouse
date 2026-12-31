@@ -4,12 +4,12 @@ using Microsoft.EntityFrameworkCore;
 using Warehouse.Common.Enums;
 using Warehouse.Common.Models;
 using Warehouse.Fulfillment.API.Interfaces;
-using Warehouse.Fulfillment.API.Services.Base;
 using Warehouse.Fulfillment.DBModel;
 using Warehouse.Fulfillment.DBModel.Models;
 using Warehouse.Infrastructure.Caching;
 using Warehouse.Correlation;
 using Warehouse.Infrastructure.Correlation;
+using Warehouse.Infrastructure.Services;
 using Warehouse.ServiceModel.DTOs.Fulfillment;
 using Warehouse.ServiceModel.Events;
 using Warehouse.ServiceModel.Requests.Fulfillment;
@@ -21,7 +21,7 @@ namespace Warehouse.Fulfillment.API.Services;
 /// Implements shipment operations: dispatch, status updates, tracking, search.
 /// <para>See <see cref="IShipmentService"/>, <see cref="INomenclatureResolver"/>.</para>
 /// </summary>
-public sealed class ShipmentService : BaseFulfillmentEntityService, IShipmentService
+public sealed class ShipmentService : BaseEntityService<FulfillmentDbContext>, IShipmentService
 {
     private static readonly HashSet<string> TerminalStatuses = [nameof(ShipmentStatus.Delivered), nameof(ShipmentStatus.Returned)];
     private static readonly Dictionary<string, HashSet<string>> ValidTransitions = new()

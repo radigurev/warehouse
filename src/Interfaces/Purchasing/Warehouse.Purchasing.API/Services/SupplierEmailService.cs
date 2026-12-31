@@ -3,7 +3,6 @@ using Microsoft.EntityFrameworkCore;
 using Warehouse.Common.Models;
 using Warehouse.Infrastructure.Services;
 using Warehouse.Purchasing.API.Interfaces;
-using Warehouse.Purchasing.API.Services.Base;
 using Warehouse.Purchasing.DBModel;
 using Warehouse.Purchasing.DBModel.Models;
 using Warehouse.ServiceModel.DTOs.Purchasing;
@@ -15,7 +14,7 @@ namespace Warehouse.Purchasing.API.Services;
 /// Implements CRUD operations for supplier emails with primary-flag and uniqueness management.
 /// <para>See <see cref="ISupplierEmailService"/>.</para>
 /// </summary>
-public sealed class SupplierEmailService : BasePurchasingEntityService, ISupplierEmailService
+public sealed class SupplierEmailService : BaseEntityService<PurchasingDbContext>, ISupplierEmailService
 {
     /// <summary>
     /// Initializes a new instance with the specified dependencies.

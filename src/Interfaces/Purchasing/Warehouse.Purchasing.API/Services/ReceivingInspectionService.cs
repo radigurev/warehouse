@@ -5,8 +5,8 @@ using Warehouse.Common.Enums;
 using Warehouse.Common.Models;
 using Warehouse.Correlation;
 using Warehouse.Infrastructure.Correlation;
+using Warehouse.Infrastructure.Services;
 using Warehouse.Purchasing.API.Interfaces;
-using Warehouse.Purchasing.API.Services.Base;
 using Warehouse.Purchasing.DBModel;
 using Warehouse.Purchasing.DBModel.Models;
 using Warehouse.ServiceModel.DTOs.Purchasing;
@@ -19,7 +19,7 @@ namespace Warehouse.Purchasing.API.Services;
 /// Implements receiving inspection operations: inspect and resolve quarantine.
 /// <para>See <see cref="IReceivingInspectionService"/>.</para>
 /// </summary>
-public sealed class ReceivingInspectionService : BasePurchasingEntityService, IReceivingInspectionService
+public sealed class ReceivingInspectionService : BaseEntityService<PurchasingDbContext>, IReceivingInspectionService
 {
     private readonly IPublishEndpoint _publishEndpoint;
     private readonly ICorrelationIdAccessor _correlationIdAccessor;

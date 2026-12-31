@@ -2,6 +2,7 @@ using AutoMapper;
 using Microsoft.EntityFrameworkCore;
 using Warehouse.Common.Models;
 using Warehouse.Infrastructure.Caching;
+using Warehouse.Infrastructure.Services;
 using Warehouse.Nomenclature.API.Interfaces;
 using Warehouse.Nomenclature.DBModel;
 using Warehouse.Nomenclature.DBModel.Models;
@@ -14,7 +15,7 @@ namespace Warehouse.Nomenclature.API.Services;
 /// Implements country operations with Redis caching and cascade deactivation.
 /// <para>See <see cref="ICountryService"/>, <see cref="Country"/>.</para>
 /// </summary>
-public sealed class CountryService : BaseNomenclatureEntityService, ICountryService
+public sealed class CountryService : BaseEntityService<NomenclatureDbContext>, ICountryService
 {
     private const string CacheKey = "nomenclature:countries:all";
     private static readonly TimeSpan CacheDuration = TimeSpan.FromMinutes(60);

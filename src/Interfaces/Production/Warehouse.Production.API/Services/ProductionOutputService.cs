@@ -5,9 +5,9 @@ using Warehouse.Common.ErrorCodes;
 using Warehouse.Common.Models;
 using Warehouse.Correlation;
 using Warehouse.Infrastructure.Correlation;
+using Warehouse.Infrastructure.Services;
 using Warehouse.Production.API.Constants;
 using Warehouse.Production.API.Interfaces;
-using Warehouse.Production.API.Services.Base;
 using Warehouse.Production.DBModel;
 using Warehouse.Production.DBModel.Models;
 using Warehouse.ServiceModel.Clients;
@@ -21,7 +21,7 @@ namespace Warehouse.Production.API.Services;
 /// <summary>
 /// Implements production output recording: validation, persistence, event publish.
 /// </summary>
-public sealed class ProductionOutputService : BaseProductionEntityService, IProductionOutputService
+public sealed class ProductionOutputService : BaseEntityService<ProductionDbContext>, IProductionOutputService
 {
     private readonly IInventoryClient _inventoryClient;
     private readonly IProductionEventService _eventService;

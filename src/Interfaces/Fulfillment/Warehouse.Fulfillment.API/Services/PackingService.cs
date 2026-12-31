@@ -4,9 +4,9 @@ using Warehouse.Common.Enums;
 using Warehouse.Common.ErrorCodes;
 using Warehouse.Common.Models;
 using Warehouse.Fulfillment.API.Interfaces;
-using Warehouse.Fulfillment.API.Services.Base;
 using Warehouse.Fulfillment.DBModel;
 using Warehouse.Fulfillment.DBModel.Models;
+using Warehouse.Infrastructure.Services;
 using Warehouse.ServiceModel.DTOs.Fulfillment;
 using Warehouse.ServiceModel.Requests.Fulfillment;
 
@@ -16,7 +16,7 @@ namespace Warehouse.Fulfillment.API.Services;
 /// Implements packing operations: create/update/remove parcels, add/remove items.
 /// <para>See <see cref="IPackingService"/>.</para>
 /// </summary>
-public sealed class PackingService : BaseFulfillmentEntityService, IPackingService
+public sealed class PackingService : BaseEntityService<FulfillmentDbContext>, IPackingService
 {
     private readonly IFulfillmentEventService _eventService;
     private readonly IFulfillmentLookupResolver _lookupResolver;

@@ -2,8 +2,8 @@ using AutoMapper;
 using Microsoft.EntityFrameworkCore;
 using Warehouse.Common.Models;
 using Warehouse.GenericFiltering;
+using Warehouse.Infrastructure.Services;
 using Warehouse.Inventory.API.Interfaces.Stock;
-using Warehouse.Inventory.API.Services.Base;
 using Warehouse.Inventory.DBModel;
 using Warehouse.Inventory.DBModel.Models;
 using Warehouse.ServiceModel.DTOs.Inventory;
@@ -16,7 +16,7 @@ namespace Warehouse.Inventory.API.Services.Stock;
 /// Implements batch lifecycle operations: CRUD and search.
 /// <para>See <see cref="IBatchService"/>.</para>
 /// </summary>
-public sealed class BatchService : BaseInventoryEntityService, IBatchService
+public sealed class BatchService : BaseEntityService<InventoryDbContext>, IBatchService
 {
     /// <summary>
     /// Initializes a new instance with the specified dependencies.

@@ -314,7 +314,7 @@ Extension method: `AddWarehouseHttpClient<TClient, TImpl>(baseAddress)` in `Ware
 | **Nomenclature integration** (cascading address dropdowns) | — | Done |
 
 **Controllers:** SuppliersController, SupplierCategoriesController, SupplierContactsController, PurchaseOrdersController, GoodsReceiptsController, SupplierReturnsController, PurchaseEventsController
-**Services:** 10 service classes + BasePurchasingEntityService base class
+**Services:** 10 service classes
 **Tests:** 80 unit tests (Warehouse.Purchasing.API.Tests)
 
 **Frontend (SDD-UI-004 — Implemented):**
@@ -349,7 +349,7 @@ Extension method: `AddWarehouseHttpClient<TClient, TImpl>(baseAddress)` in `Ware
 | **Sequence generation** (auto-code for SO, PL, PKG, SHP, CR) | — | Done |
 
 **Controllers:** SalesOrdersController, PickListsController, PackingController, ShipmentsController, CarriersController, CustomerReturnsController, FulfillmentEventsController
-**Services:** 7 service classes + BaseFulfillmentEntityService base class
+**Services:** 7 service classes
 **Tests:** 128 unit tests (Warehouse.Fulfillment.API.Tests)
 
 **Deferred features (Phase 3+):**

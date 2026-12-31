@@ -3,9 +3,9 @@ using Microsoft.EntityFrameworkCore;
 using Warehouse.Common.Enums;
 using Warehouse.Common.Models;
 using Warehouse.Fulfillment.API.Interfaces;
-using Warehouse.Fulfillment.API.Services.Base;
 using Warehouse.Fulfillment.DBModel;
 using Warehouse.Fulfillment.DBModel.Models;
+using Warehouse.Infrastructure.Services;
 using Warehouse.ServiceModel.DTOs.Fulfillment;
 using Warehouse.ServiceModel.Requests.Fulfillment;
 using Warehouse.ServiceModel.Responses;
@@ -16,7 +16,7 @@ namespace Warehouse.Fulfillment.API.Services;
 /// Implements carrier management operations: CRUD, service levels, deactivation.
 /// <para>See <see cref="ICarrierService"/>.</para>
 /// </summary>
-public sealed class CarrierService : BaseFulfillmentEntityService, ICarrierService
+public sealed class CarrierService : BaseEntityService<FulfillmentDbContext>, ICarrierService
 {
     /// <summary>
     /// Initializes a new instance with the specified dependencies.

@@ -2,6 +2,7 @@ using AutoMapper;
 using Microsoft.EntityFrameworkCore;
 using Warehouse.Common.Models;
 using Warehouse.Infrastructure.Caching;
+using Warehouse.Infrastructure.Services;
 using Warehouse.Nomenclature.API.Interfaces;
 using Warehouse.Nomenclature.DBModel;
 using Warehouse.Nomenclature.DBModel.Models;
@@ -14,7 +15,7 @@ namespace Warehouse.Nomenclature.API.Services;
 /// Implements currency operations with Redis caching and soft-delete.
 /// <para>See <see cref="ICurrencyService"/>, <see cref="Currency"/>.</para>
 /// </summary>
-public sealed class CurrencyService : BaseNomenclatureEntityService, ICurrencyService
+public sealed class CurrencyService : BaseEntityService<NomenclatureDbContext>, ICurrencyService
 {
     private const string CacheKey = "nomenclature:currencies:all";
     private static readonly TimeSpan CacheDuration = TimeSpan.FromMinutes(60);

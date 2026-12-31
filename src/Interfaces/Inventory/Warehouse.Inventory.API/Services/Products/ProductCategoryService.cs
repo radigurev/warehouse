@@ -2,8 +2,8 @@ using AutoMapper;
 using Microsoft.EntityFrameworkCore;
 using Warehouse.Common.Models;
 using Warehouse.Infrastructure.Caching;
+using Warehouse.Infrastructure.Services;
 using Warehouse.Inventory.API.Interfaces.Products;
-using Warehouse.Inventory.API.Services.Base;
 using Warehouse.Inventory.DBModel;
 using Warehouse.Inventory.DBModel.Models;
 using Warehouse.ServiceModel.DTOs.Inventory;
@@ -16,7 +16,7 @@ namespace Warehouse.Inventory.API.Services.Products;
 /// Implements product category management operations.
 /// <para>See <see cref="IProductCategoryService"/>.</para>
 /// </summary>
-public sealed class ProductCategoryService : BaseInventoryEntityService, IProductCategoryService
+public sealed class ProductCategoryService : BaseEntityService<InventoryDbContext>, IProductCategoryService
 {
     private const string CacheKey = "inventory:product-categories:all";
     private static readonly TimeSpan CacheDuration = TimeSpan.FromMinutes(30);

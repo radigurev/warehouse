@@ -7,8 +7,8 @@ using Warehouse.Common.Models;
 using Warehouse.GenericFiltering;
 using Warehouse.Correlation;
 using Warehouse.Infrastructure.Correlation;
+using Warehouse.Infrastructure.Services;
 using Warehouse.Inventory.API.Interfaces.Stock;
-using Warehouse.Inventory.API.Services.Base;
 using Warehouse.Inventory.DBModel;
 using Warehouse.Inventory.DBModel.Models;
 using Warehouse.ServiceModel.DTOs.Inventory;
@@ -22,7 +22,7 @@ namespace Warehouse.Inventory.API.Services.Stock;
 /// Implements stock movement operations: record and search.
 /// <para>See <see cref="IStockMovementService"/>.</para>
 /// </summary>
-public sealed class StockMovementService : BaseInventoryEntityService, IStockMovementService
+public sealed class StockMovementService : BaseEntityService<InventoryDbContext>, IStockMovementService
 {
     private readonly IPublishEndpoint _publishEndpoint;
     private readonly ICorrelationIdAccessor _correlationIdAccessor;

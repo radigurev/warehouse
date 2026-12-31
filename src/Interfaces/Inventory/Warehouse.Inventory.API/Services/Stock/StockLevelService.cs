@@ -2,8 +2,8 @@ using AutoMapper;
 using Microsoft.EntityFrameworkCore;
 using Warehouse.Common.Models;
 using Warehouse.GenericFiltering;
+using Warehouse.Infrastructure.Services;
 using Warehouse.Inventory.API.Interfaces.Stock;
-using Warehouse.Inventory.API.Services.Base;
 using Warehouse.Inventory.DBModel;
 using Warehouse.Inventory.DBModel.Models;
 using Warehouse.ServiceModel.DTOs.Inventory;
@@ -16,7 +16,7 @@ namespace Warehouse.Inventory.API.Services.Stock;
 /// Implements stock level query operations: get, search, and summary.
 /// <para>See <see cref="IStockLevelService"/>.</para>
 /// </summary>
-public sealed class StockLevelService : BaseInventoryEntityService, IStockLevelService
+public sealed class StockLevelService : BaseEntityService<InventoryDbContext>, IStockLevelService
 {
     /// <summary>
     /// Initializes a new instance with the specified dependencies.

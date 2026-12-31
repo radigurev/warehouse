@@ -4,8 +4,8 @@ using Microsoft.EntityFrameworkCore;
 using Warehouse.Common.Models;
 using Warehouse.Correlation;
 using Warehouse.Infrastructure.Correlation;
+using Warehouse.Infrastructure.Services;
 using Warehouse.Production.API.Interfaces;
-using Warehouse.Production.API.Services.Base;
 using Warehouse.Production.DBModel;
 using Warehouse.Production.DBModel.Models;
 using Warehouse.ServiceModel.DTOs.Production;
@@ -18,7 +18,7 @@ namespace Warehouse.Production.API.Services;
 /// <summary>
 /// Implements production event history operations: record and search.
 /// </summary>
-public sealed class ProductionEventService : BaseProductionEntityService, IProductionEventService
+public sealed class ProductionEventService : BaseEntityService<ProductionDbContext>, IProductionEventService
 {
     private readonly IPublishEndpoint _publishEndpoint;
     private readonly ICorrelationIdAccessor _correlationIdAccessor;

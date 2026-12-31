@@ -4,10 +4,10 @@ using Warehouse.Common.Enums;
 using Warehouse.Common.ErrorCodes;
 using Warehouse.Common.Models;
 using Warehouse.Fulfillment.API.Interfaces;
-using Warehouse.Fulfillment.API.Services.Base;
 using Warehouse.Fulfillment.DBModel;
 using Warehouse.Fulfillment.DBModel.Models;
 using Warehouse.Infrastructure.Caching;
+using Warehouse.Infrastructure.Services;
 using Warehouse.ServiceModel.Clients;
 using Warehouse.ServiceModel.DTOs.Customers;
 using Warehouse.ServiceModel.DTOs.Fulfillment;
@@ -21,7 +21,7 @@ namespace Warehouse.Fulfillment.API.Services;
 /// Implements sales order lifecycle operations: CRUD, lines, status transitions.
 /// <para>See <see cref="ISalesOrderService"/>, <see cref="INomenclatureResolver"/>.</para>
 /// </summary>
-public sealed class SalesOrderService : BaseFulfillmentEntityService, ISalesOrderService
+public sealed class SalesOrderService : BaseEntityService<FulfillmentDbContext>, ISalesOrderService
 {
     private readonly IFulfillmentEventService _eventService;
     private readonly INomenclatureResolver _nomenclatureResolver;

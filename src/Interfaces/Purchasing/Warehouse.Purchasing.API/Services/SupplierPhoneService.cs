@@ -3,7 +3,6 @@ using Microsoft.EntityFrameworkCore;
 using Warehouse.Common.Models;
 using Warehouse.Infrastructure.Services;
 using Warehouse.Purchasing.API.Interfaces;
-using Warehouse.Purchasing.API.Services.Base;
 using Warehouse.Purchasing.DBModel;
 using Warehouse.Purchasing.DBModel.Models;
 using Warehouse.ServiceModel.DTOs.Purchasing;
@@ -15,7 +14,7 @@ namespace Warehouse.Purchasing.API.Services;
 /// Implements CRUD operations for supplier phones with primary-flag management.
 /// <para>See <see cref="ISupplierPhoneService"/>.</para>
 /// </summary>
-public sealed class SupplierPhoneService : BasePurchasingEntityService, ISupplierPhoneService
+public sealed class SupplierPhoneService : BaseEntityService<PurchasingDbContext>, ISupplierPhoneService
 {
     /// <summary>
     /// Initializes a new instance with the specified dependencies.

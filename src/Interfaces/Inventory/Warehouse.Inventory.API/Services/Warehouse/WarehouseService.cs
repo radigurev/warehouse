@@ -1,8 +1,8 @@
 using AutoMapper;
 using Microsoft.EntityFrameworkCore;
 using Warehouse.Common.Models;
+using Warehouse.Infrastructure.Services;
 using Warehouse.Inventory.API.Interfaces.Warehouse;
-using Warehouse.Inventory.API.Services.Base;
 using Warehouse.Inventory.DBModel;
 using Warehouse.Inventory.DBModel.Models;
 using Warehouse.ServiceModel.DTOs.Inventory;
@@ -15,7 +15,7 @@ namespace Warehouse.Inventory.API.Services.Warehouse;
 /// Implements warehouse management operations: CRUD and soft-delete.
 /// <para>See <see cref="IWarehouseService"/>.</para>
 /// </summary>
-public sealed class WarehouseService : BaseInventoryEntityService, IWarehouseService
+public sealed class WarehouseService : BaseEntityService<InventoryDbContext>, IWarehouseService
 {
     /// <summary>
     /// Initializes a new instance with the specified dependencies.

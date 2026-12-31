@@ -2,8 +2,8 @@ using AutoMapper;
 using Microsoft.EntityFrameworkCore;
 using Warehouse.Common.Models;
 using Warehouse.GenericFiltering;
+using Warehouse.Infrastructure.Services;
 using Warehouse.Inventory.API.Interfaces.Warehouse;
-using Warehouse.Inventory.API.Services.Base;
 using Warehouse.Inventory.DBModel;
 using Warehouse.Inventory.DBModel.Models;
 using Warehouse.ServiceModel.DTOs.Inventory;
@@ -16,7 +16,7 @@ namespace Warehouse.Inventory.API.Services.Warehouse;
 /// Implements storage location lifecycle operations: CRUD and search.
 /// <para>See <see cref="IStorageLocationService"/>.</para>
 /// </summary>
-public sealed class StorageLocationService : BaseInventoryEntityService, IStorageLocationService
+public sealed class StorageLocationService : BaseEntityService<InventoryDbContext>, IStorageLocationService
 {
     /// <summary>
     /// Initializes a new instance with the specified dependencies.

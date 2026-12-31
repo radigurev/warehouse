@@ -3,11 +3,11 @@ using MassTransit;
 using Microsoft.EntityFrameworkCore;
 using Warehouse.Common.Models;
 using Warehouse.Fulfillment.API.Interfaces;
-using Warehouse.Fulfillment.API.Services.Base;
 using Warehouse.Fulfillment.DBModel;
 using Warehouse.Fulfillment.DBModel.Models;
 using Warehouse.Correlation;
 using Warehouse.Infrastructure.Correlation;
+using Warehouse.Infrastructure.Services;
 using Warehouse.ServiceModel.DTOs.Fulfillment;
 using Warehouse.ServiceModel.Events;
 using Warehouse.ServiceModel.Requests.Fulfillment;
@@ -19,7 +19,7 @@ namespace Warehouse.Fulfillment.API.Services;
 /// Implements fulfillment event history operations: record and search.
 /// <para>See <see cref="IFulfillmentEventService"/>.</para>
 /// </summary>
-public sealed class FulfillmentEventService : BaseFulfillmentEntityService, IFulfillmentEventService
+public sealed class FulfillmentEventService : BaseEntityService<FulfillmentDbContext>, IFulfillmentEventService
 {
     private readonly IPublishEndpoint _publishEndpoint;
     private readonly ICorrelationIdAccessor _correlationIdAccessor;

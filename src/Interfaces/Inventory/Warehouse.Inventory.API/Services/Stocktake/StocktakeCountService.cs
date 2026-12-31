@@ -1,8 +1,8 @@
 using AutoMapper;
 using Microsoft.EntityFrameworkCore;
 using Warehouse.Common.Models;
+using Warehouse.Infrastructure.Services;
 using Warehouse.Inventory.API.Interfaces.Stocktake;
-using Warehouse.Inventory.API.Services.Base;
 using Warehouse.Inventory.DBModel;
 using Warehouse.Inventory.DBModel.Models;
 using Warehouse.ServiceModel.DTOs.Inventory;
@@ -14,7 +14,7 @@ namespace Warehouse.Inventory.API.Services.Stocktake;
 /// Implements stocktake count operations: add, update, delete, and list.
 /// <para>See <see cref="IStocktakeCountService"/>.</para>
 /// </summary>
-public sealed class StocktakeCountService : BaseInventoryEntityService, IStocktakeCountService
+public sealed class StocktakeCountService : BaseEntityService<InventoryDbContext>, IStocktakeCountService
 {
     /// <summary>
     /// Initializes a new instance with the specified dependencies.

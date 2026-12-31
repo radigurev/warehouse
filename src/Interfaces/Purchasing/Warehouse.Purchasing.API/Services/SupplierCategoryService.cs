@@ -2,8 +2,8 @@ using AutoMapper;
 using Microsoft.EntityFrameworkCore;
 using Warehouse.Common.Models;
 using Warehouse.Infrastructure.Caching;
+using Warehouse.Infrastructure.Services;
 using Warehouse.Purchasing.API.Interfaces;
-using Warehouse.Purchasing.API.Services.Base;
 using Warehouse.Purchasing.DBModel;
 using Warehouse.Purchasing.DBModel.Models;
 using Warehouse.ServiceModel.DTOs.Purchasing;
@@ -16,7 +16,7 @@ namespace Warehouse.Purchasing.API.Services;
 /// Implements supplier category management operations with distributed caching.
 /// <para>See <see cref="ISupplierCategoryService"/>.</para>
 /// </summary>
-public sealed class SupplierCategoryService : BasePurchasingEntityService, ISupplierCategoryService
+public sealed class SupplierCategoryService : BaseEntityService<PurchasingDbContext>, ISupplierCategoryService
 {
     private const string CacheKey = "purchasing:supplier-categories:all";
     private static readonly TimeSpan CacheDuration = TimeSpan.FromMinutes(30);

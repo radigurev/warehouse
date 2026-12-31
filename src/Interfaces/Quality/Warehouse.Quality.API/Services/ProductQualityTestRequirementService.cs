@@ -2,9 +2,9 @@ using AutoMapper;
 using Microsoft.EntityFrameworkCore;
 using Warehouse.Common.ErrorCodes;
 using Warehouse.Common.Models;
+using Warehouse.Infrastructure.Services;
 using Warehouse.Quality.API.Constants;
 using Warehouse.Quality.API.Interfaces;
-using Warehouse.Quality.API.Services.Base;
 using Warehouse.Quality.DBModel;
 using Warehouse.Quality.DBModel.Models;
 using Warehouse.ServiceModel.Clients;
@@ -18,7 +18,7 @@ namespace Warehouse.Quality.API.Services;
 /// Implements per-product quality-test requirement management
 /// (CHG-FEAT-010, SDD-QUAL-001 §2.2.4).
 /// </summary>
-public sealed class ProductQualityTestRequirementService : BaseQualityEntityService, IProductQualityTestRequirementService
+public sealed class ProductQualityTestRequirementService : BaseEntityService<QualityDbContext>, IProductQualityTestRequirementService
 {
     private readonly IInventoryClient _inventoryClient;
     private readonly IQualityEventService _eventService;

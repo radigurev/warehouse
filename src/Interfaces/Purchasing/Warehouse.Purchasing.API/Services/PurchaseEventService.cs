@@ -3,12 +3,12 @@ using MassTransit;
 using Microsoft.EntityFrameworkCore;
 using Warehouse.Common.Models;
 using Warehouse.Purchasing.API.Interfaces;
-using Warehouse.Purchasing.API.Services.Base;
 using Warehouse.Purchasing.DBModel;
 using Warehouse.Purchasing.DBModel.Models;
 using Warehouse.ServiceModel.DTOs.Purchasing;
 using Warehouse.Correlation;
 using Warehouse.Infrastructure.Correlation;
+using Warehouse.Infrastructure.Services;
 using Warehouse.ServiceModel.Events;
 using Warehouse.ServiceModel.Requests.Purchasing;
 using Warehouse.ServiceModel.Responses;
@@ -19,7 +19,7 @@ namespace Warehouse.Purchasing.API.Services;
 /// Implements purchase event history operations: record and search.
 /// <para>See <see cref="IPurchaseEventService"/>.</para>
 /// </summary>
-public sealed class PurchaseEventService : BasePurchasingEntityService, IPurchaseEventService
+public sealed class PurchaseEventService : BaseEntityService<PurchasingDbContext>, IPurchaseEventService
 {
     private readonly IPublishEndpoint _publishEndpoint;
     private readonly ICorrelationIdAccessor _correlationIdAccessor;

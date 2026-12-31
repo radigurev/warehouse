@@ -623,7 +623,6 @@ Paths under `Warehouse.Auth.API` and `Warehouse.Auth.DBModel` are in the `auth-s
 | `src/Interfaces/Nomenclature/Warehouse.Nomenclature.API/Services/StateProvinceService.cs` | Service | State/province business logic |
 | `src/Interfaces/Nomenclature/Warehouse.Nomenclature.API/Services/CityService.cs` | Service | City business logic |
 | `src/Interfaces/Nomenclature/Warehouse.Nomenclature.API/Services/CurrencyService.cs` | Service | Currency business logic |
-| `src/Interfaces/Nomenclature/Warehouse.Nomenclature.API/Services/BaseNomenclatureEntityService.cs` | Service | Shared base for CRUD + caching |
 | `src/Interfaces/Nomenclature/Warehouse.Nomenclature.API/Seeding/NomenclatureSeeder.cs` | Seeder | Feature-flagged reference data seeding |
 | `src/Interfaces/Nomenclature/Warehouse.Nomenclature.API/Seeding/SeedEntries.cs` | Seeder | Seed data definitions |
 | `src/Warehouse.ServiceModel/DTOs/Nomenclature/` | DTOs | Nomenclature domain DTOs |

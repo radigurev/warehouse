@@ -5,11 +5,11 @@ using Warehouse.Common.Enums;
 using Warehouse.Common.ErrorCodes;
 using Warehouse.Common.Models;
 using Warehouse.Fulfillment.API.Interfaces;
-using Warehouse.Fulfillment.API.Services.Base;
 using Warehouse.Fulfillment.DBModel;
 using Warehouse.Fulfillment.DBModel.Models;
 using Warehouse.Correlation;
 using Warehouse.Infrastructure.Correlation;
+using Warehouse.Infrastructure.Services;
 using Warehouse.ServiceModel.Clients;
 using Warehouse.ServiceModel.DTOs.Fulfillment;
 using Warehouse.ServiceModel.DTOs.Inventory;
@@ -24,7 +24,7 @@ namespace Warehouse.Fulfillment.API.Services;
 /// Implements pick list operations: generate, confirm pick, cancel, search.
 /// <para>See <see cref="IPickListService"/>.</para>
 /// </summary>
-public sealed class PickListService : BaseFulfillmentEntityService, IPickListService
+public sealed class PickListService : BaseEntityService<FulfillmentDbContext>, IPickListService
 {
     private readonly IPublishEndpoint _publishEndpoint;
     private readonly ICorrelationIdAccessor _correlationIdAccessor;

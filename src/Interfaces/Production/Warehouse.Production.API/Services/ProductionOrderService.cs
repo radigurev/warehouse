@@ -6,9 +6,9 @@ using Warehouse.Common.Models;
 using Warehouse.Correlation;
 using Warehouse.Infrastructure.Correlation;
 using Warehouse.Infrastructure.Sequences;
+using Warehouse.Infrastructure.Services;
 using Warehouse.Production.API.Constants;
 using Warehouse.Production.API.Interfaces;
-using Warehouse.Production.API.Services.Base;
 using Warehouse.Production.DBModel;
 using Warehouse.Production.DBModel.Models;
 using Warehouse.ServiceModel.Clients;
@@ -23,7 +23,7 @@ namespace Warehouse.Production.API.Services;
 /// <summary>
 /// Implements production order lifecycle operations: create, edit, transition, line management.
 /// </summary>
-public sealed class ProductionOrderService : BaseProductionEntityService, IProductionOrderService
+public sealed class ProductionOrderService : BaseEntityService<ProductionDbContext>, IProductionOrderService
 {
     private readonly IInventoryClient _inventoryClient;
     private readonly ISequenceGenerator _sequenceGenerator;

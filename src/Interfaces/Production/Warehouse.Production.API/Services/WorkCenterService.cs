@@ -2,9 +2,9 @@ using AutoMapper;
 using Microsoft.EntityFrameworkCore;
 using Warehouse.Common.ErrorCodes;
 using Warehouse.Common.Models;
+using Warehouse.Infrastructure.Services;
 using Warehouse.Production.API.Constants;
 using Warehouse.Production.API.Interfaces;
-using Warehouse.Production.API.Services.Base;
 using Warehouse.Production.DBModel;
 using Warehouse.Production.DBModel.Models;
 using Warehouse.ServiceModel.Clients;
@@ -18,7 +18,7 @@ namespace Warehouse.Production.API.Services;
 /// <summary>
 /// Implements work-center CRUD operations.
 /// </summary>
-public sealed class WorkCenterService : BaseProductionEntityService, IWorkCenterService
+public sealed class WorkCenterService : BaseEntityService<ProductionDbContext>, IWorkCenterService
 {
     private readonly IInventoryClient _inventoryClient;
     private readonly IProductionEventService _eventService;

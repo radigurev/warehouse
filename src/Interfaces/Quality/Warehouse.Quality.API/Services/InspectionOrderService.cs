@@ -7,9 +7,9 @@ using Warehouse.Common.Models;
 using Warehouse.Correlation;
 using Warehouse.Infrastructure.Correlation;
 using Warehouse.Infrastructure.Sequences;
+using Warehouse.Infrastructure.Services;
 using Warehouse.Quality.API.Constants;
 using Warehouse.Quality.API.Interfaces;
-using Warehouse.Quality.API.Services.Base;
 using Warehouse.Quality.DBModel;
 using Warehouse.Quality.DBModel.Models;
 using Warehouse.ServiceModel.Clients;
@@ -24,7 +24,7 @@ namespace Warehouse.Quality.API.Services;
 /// <summary>
 /// Implements inspection order lifecycle operations, line management, and status transitions.
 /// </summary>
-public sealed class InspectionOrderService : BaseQualityEntityService, IInspectionOrderService
+public sealed class InspectionOrderService : BaseEntityService<QualityDbContext>, IInspectionOrderService
 {
     private readonly IInventoryClient _inventoryClient;
     private readonly ISequenceGenerator _sequenceGenerator;

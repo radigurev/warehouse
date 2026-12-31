@@ -4,11 +4,11 @@ using Microsoft.EntityFrameworkCore;
 using Warehouse.Common.Enums;
 using Warehouse.Common.Models;
 using Warehouse.Fulfillment.API.Interfaces;
-using Warehouse.Fulfillment.API.Services.Base;
 using Warehouse.Fulfillment.DBModel;
 using Warehouse.Fulfillment.DBModel.Models;
 using Warehouse.Correlation;
 using Warehouse.Infrastructure.Correlation;
+using Warehouse.Infrastructure.Services;
 using Warehouse.ServiceModel.Clients;
 using Warehouse.ServiceModel.DTOs.Customers;
 using Warehouse.ServiceModel.DTOs.Fulfillment;
@@ -22,7 +22,7 @@ namespace Warehouse.Fulfillment.API.Services;
 /// Implements customer return (RMA) operations: create, confirm, receive, close, cancel, search.
 /// <para>See <see cref="ICustomerReturnService"/>.</para>
 /// </summary>
-public sealed class CustomerReturnService : BaseFulfillmentEntityService, ICustomerReturnService
+public sealed class CustomerReturnService : BaseEntityService<FulfillmentDbContext>, ICustomerReturnService
 {
     private readonly IPublishEndpoint _publishEndpoint;
     private readonly ICorrelationIdAccessor _correlationIdAccessor;

@@ -2,8 +2,8 @@ using AutoMapper;
 using Microsoft.EntityFrameworkCore;
 using Warehouse.Common.Models;
 using Warehouse.Infrastructure.Caching;
+using Warehouse.Infrastructure.Services;
 using Warehouse.Inventory.API.Interfaces.Products;
-using Warehouse.Inventory.API.Services.Base;
 using Warehouse.Inventory.DBModel;
 using Warehouse.Inventory.DBModel.Models;
 using Warehouse.ServiceModel.DTOs.Inventory;
@@ -16,7 +16,7 @@ namespace Warehouse.Inventory.API.Services.Products;
 /// Implements unit of measure management operations with Redis caching.
 /// <para>See <see cref="IUnitOfMeasureService"/>.</para>
 /// </summary>
-public sealed class UnitOfMeasureService : BaseInventoryEntityService, IUnitOfMeasureService
+public sealed class UnitOfMeasureService : BaseEntityService<InventoryDbContext>, IUnitOfMeasureService
 {
     private const string CacheKey = "inventory:units-of-measure:all";
     private static readonly TimeSpan CacheDuration = TimeSpan.FromMinutes(30);

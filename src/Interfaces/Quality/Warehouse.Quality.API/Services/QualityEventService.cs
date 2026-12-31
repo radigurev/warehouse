@@ -4,8 +4,8 @@ using Microsoft.EntityFrameworkCore;
 using Warehouse.Common.Models;
 using Warehouse.Correlation;
 using Warehouse.Infrastructure.Correlation;
+using Warehouse.Infrastructure.Services;
 using Warehouse.Quality.API.Interfaces;
-using Warehouse.Quality.API.Services.Base;
 using Warehouse.Quality.DBModel;
 using Warehouse.Quality.DBModel.Models;
 using Warehouse.ServiceModel.DTOs.Quality;
@@ -18,7 +18,7 @@ namespace Warehouse.Quality.API.Services;
 /// <summary>
 /// Implements quality event recording (immutable audit log) and search.
 /// </summary>
-public sealed class QualityEventService : BaseQualityEntityService, IQualityEventService
+public sealed class QualityEventService : BaseEntityService<QualityDbContext>, IQualityEventService
 {
     private readonly IPublishEndpoint _publishEndpoint;
     private readonly ICorrelationIdAccessor _correlationIdAccessor;

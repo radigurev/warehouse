@@ -5,9 +5,9 @@ using Warehouse.Common.ErrorCodes;
 using Warehouse.Common.Models;
 using Warehouse.Correlation;
 using Warehouse.Infrastructure.Correlation;
+using Warehouse.Infrastructure.Services;
 using Warehouse.Quality.API.Constants;
 using Warehouse.Quality.API.Interfaces;
-using Warehouse.Quality.API.Services.Base;
 using Warehouse.Quality.DBModel;
 using Warehouse.Quality.DBModel.Models;
 using Warehouse.ServiceModel.Clients;
@@ -23,7 +23,7 @@ namespace Warehouse.Quality.API.Services;
 /// <summary>
 /// Implements quality hold place/release/search operations.
 /// </summary>
-public sealed class QualityHoldService : BaseQualityEntityService, IQualityHoldService
+public sealed class QualityHoldService : BaseEntityService<QualityDbContext>, IQualityHoldService
 {
     private readonly IInventoryClient _inventoryClient;
     private readonly IQualityEventService _eventService;

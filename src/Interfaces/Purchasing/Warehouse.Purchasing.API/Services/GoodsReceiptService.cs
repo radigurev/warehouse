@@ -6,8 +6,8 @@ using Warehouse.Common.Models;
 using Warehouse.Correlation;
 using Warehouse.Infrastructure.Correlation;
 using Warehouse.Infrastructure.Sequences;
+using Warehouse.Infrastructure.Services;
 using Warehouse.Purchasing.API.Interfaces;
-using Warehouse.Purchasing.API.Services.Base;
 using Warehouse.Purchasing.DBModel;
 using Warehouse.Purchasing.DBModel.Models;
 using Warehouse.ServiceModel.DTOs.Purchasing;
@@ -21,7 +21,7 @@ namespace Warehouse.Purchasing.API.Services;
 /// Implements goods receipt operations: create, complete, search.
 /// <para>See <see cref="IGoodsReceiptService"/>.</para>
 /// </summary>
-public sealed class GoodsReceiptService : BasePurchasingEntityService, IGoodsReceiptService
+public sealed class GoodsReceiptService : BaseEntityService<PurchasingDbContext>, IGoodsReceiptService
 {
     private readonly IPublishEndpoint _publishEndpoint;
     private readonly ICorrelationIdAccessor _correlationIdAccessor;
