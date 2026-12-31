@@ -245,8 +245,8 @@ public sealed class InventoryAdjustmentServiceTests : InventoryTestBase
 
         // Assert
         result.IsSuccess.Should().BeTrue();
-        (await ReadOnHandAsync().ConfigureAwait(false)).Should().Equal(5m, 3m, 0m, 0m, -1m);
-        (await ReadMovementsAsync().ConfigureAwait(false)).Should().BeEquivalentTo(new[] { (-5m, sooner.BatchId), (-5m, later.BatchId), (-2m, undated.BatchId) });
+        (await ReadOnHandAsync().ConfigureAwait(false)).Should().Equal(5m, 2m, 0m, 0m, 0m);
+        (await ReadMovementsAsync().ConfigureAwait(false)).Should().BeEquivalentTo(new[] { (1m, null), (-5m, sooner.BatchId), (-5m, later.BatchId), (-3m, undated.BatchId) });
     }
 
     [Test]
@@ -270,15 +270,17 @@ public sealed class InventoryAdjustmentServiceTests : InventoryTestBase
         (await ReadMovementsAsync().ConfigureAwait(false)).Should().BeEmpty();
     }
 
-    [TestCase(10)]
     [TestCase(12)]
-    public async Task ApplyAsync_SurplusWithRowBelowZero_FillsItBeforeNewestBatch(decimal counted)
+    [TestCase(10)]
+    [TestCase(8)]
+    [TestCase(3)]
+    public async Task ApplyAsync_RowBelowZero_IsRaisedToZeroFirst(decimal counted)
     {
         // Arrange
         WarehouseEntity warehouse = await SeedWarehouseAsync().ConfigureAwait(false);
         Product product = await SeedProductAsync().ConfigureAwait(false);
         await SeedStockLevelAsync(product.Id, warehouse.Id, quantityOnHand: -4m).ConfigureAwait(false);
-        await SeedBatchRowAsync(warehouse.Id, await SeedBatchAsync(product.Id).ConfigureAwait(false), 10m).ConfigureAwait(false);
+        StockLevel batchRow = await SeedBatchRowAsync(warehouse.Id, await SeedBatchAsync(product.Id).ConfigureAwait(false), 10m).ConfigureAwait(false);
         int adjustmentId = await SeedApprovedLineAsync(warehouse.Id, product.Id, expected: 6m, actual: counted).ConfigureAwait(false);
 
         // Act
@@ -286,7 +288,8 @@ public sealed class InventoryAdjustmentServiceTests : InventoryTestBase
 
         // Assert
         (await ReadOnHandAsync().ConfigureAwait(false)).Should().Equal(0m, counted);
-        (await ReadMovementsAsync().ConfigureAwait(false)).Sum(m => m.Quantity).Should().Be(counted - 6m);
+        (decimal Quantity, int? BatchId)[] expected = [(4m, null), (counted - 10m, batchRow.BatchId)];
+        (await ReadMovementsAsync().ConfigureAwait(false)).Should().BeEquivalentTo(expected.Where(m => m.Quantity != 0m));
     }
 
     [Test]

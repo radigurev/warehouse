@@ -255,7 +255,7 @@ public sealed class InventoryAdjustmentService : BaseEntityService<InventoryDbCo
             if (rows.Count == 0)
                 rows.Add(AddEmptyStockRow(line));
 
-            foreach ((StockLevel row, decimal change) in SplitVariance(rows, variance))
+            foreach ((StockLevel row, decimal change) in rows.SplitDifference(variance, DateOnly.FromDateTime(DateTime.UtcNow)))
             {
                 row.QuantityOnHand += change;
                 row.ModifiedAtUtc = DateTime.UtcNow;
@@ -315,39 +315,6 @@ public sealed class InventoryAdjustmentService : BaseEntityService<InventoryDbCo
         };
         Context.StockLevels.Add(row);
         return row;
-    }
-
-    /// <summary>
-    /// Splits a difference over stock rows: a shortage in taking order, a surplus to rows below zero and then the newest batch.
-    /// </summary>
-    private static Dictionary<StockLevel, decimal> SplitVariance(List<StockLevel> rows, decimal variance)
-    {
-        DateOnly today = DateOnly.FromDateTime(DateTime.UtcNow);
-        IEnumerable<StockLevel> sources = rows.Where(r => variance < 0 ? r.QuantityOnHand > 0 : r.QuantityOnHand < 0);
-        Dictionary<StockLevel, decimal> changes = [];
-        decimal left = Math.Abs(variance);
-
-        foreach (StockLevel row in sources.InTakingOrder(today))
-        {
-            decimal share = Math.Min(left, Math.Abs(row.QuantityOnHand));
-            if (share == 0)
-                break;
-
-            changes[row] = Math.Sign(variance) * share;
-            left -= share;
-        }
-
-        if (left > 0)
-        {
-            StockLevel newest = rows
-                .OrderByDescending(r => r.Batch?.CreatedAtUtc)
-                .ThenByDescending(r => r.BatchId)
-                .ThenByDescending(r => r.Id)
-                .First();
-            changes[newest] = changes.GetValueOrDefault(newest) + left;
-        }
-
-        return changes;
     }
 
     /// <summary>

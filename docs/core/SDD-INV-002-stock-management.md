@@ -142,9 +142,10 @@ This spec defines the Stock Management sub-domain for the Warehouse Inventory sy
 
 - The system MUST support applying an approved adjustment. This sets the status to `Applied`.
 - Only adjustments with status `Approved` MAY be applied.
-- For each line with a difference (actual - expected), applying MUST change the stock rows of the line's product, warehouse and location by exactly that difference.
-- A shortage MUST be taken only from rows with a quantity on hand above zero, in the order of §2.6.
-- A surplus MUST first raise rows below zero up to zero, in the order of §2.6. The rest MUST go to the row of the newest batch: the latest batch `CreatedAtUtc`, then the highest batch ID. A row without a batch counts as older than every batch. With no stock row at all, a new row without a batch takes it.
+- For each line with a difference (actual - expected), applying MUST change the total of the stock rows of the line's product, warehouse and location by exactly that difference. A line without a difference changes nothing.
+- Applying such a line MUST first raise every one of these rows that is below zero to zero. Example: rows of -4 and 10, counted 3, end at 0 and 3.
+- What is then still missing MUST be taken from the rows above zero, in the order of §2.6. What is still extra MUST go to the row of the newest batch: the latest batch `CreatedAtUtc`, then the highest batch ID. A row without a batch counts as older than every batch. With no stock row at all, a new row without a batch takes it.
+- The rows are those in the place when the adjustment is applied, also batches that arrived after the count.
 - Applying MUST create one stock movement per changed row, with the row's batch. Reserved quantities MUST NOT change.
 - For manual adjustments, the stock movement reason code MUST be `Adjustment` with reference type `InventoryAdjustment`.
 - For stocktake-sourced adjustments (where `SourceStocktakeSessionId` is set), the reason code MUST be `CountAdjustment` with reference type `StocktakeSession` and reference ID pointing to the session.
@@ -288,7 +289,7 @@ Inventory hosts two MassTransit consumers that subscribe to domain events publis
 | V12 | ProductId | Required. Must reference an existing product. | `INVALID_PRODUCT` |
 | V13 | WarehouseId | Required. Must reference an existing warehouse. | `INVALID_WAREHOUSE` |
 | V14 | LocationId | Optional. Must reference an existing location when provided. | `INVALID_LOCATION` |
-| V15 | ExpectedQuantity | Required. Must be >= 0. | `INVALID_EXPECTED_QUANTITY` |
+| V15 | ExpectedQuantity | Set by the system (§2.3.1), not part of the request. Can be below zero. | — |
 | V16 | ActualQuantity | Required. Must be >= 0. | `INVALID_ACTUAL_QUANTITY` |
 
 ### 3.4 Batch
@@ -513,7 +514,7 @@ All error responses MUST use ProblemDetails (RFC 7807) format.
   - §6: new table `StockReservations`. The unique index on product, warehouse and location is no longer listed: it never existed, and one location holds one row per batch.
   - Divergence from `CHG-REFAC-009`: the consumer changes stock rows itself, as the other services do. `StockLevelManager` was never used and has been removed.
 
-- **v6 — Adjustments over several batches (2026-12-31)** (non-breaking): §2.3.1 and §2.3.6 work with the total of a location. Before, both used one stock row, so a shortage could be refused and a difference was computed or booked wrongly.
+- **v6 — Adjustments over several batches (2026-12-31)** (non-breaking): §2.3.1 and §2.3.6 work with the total of a location. Before, both used one stock row, so a shortage could be refused and a difference was computed or booked wrongly. V15 no longer asks for zero or more.
 
 ---
 
@@ -549,7 +550,7 @@ All error responses MUST use ProblemDetails (RFC 7807) format.
 - `ApplyAsync_NonApprovedAdjustment_ReturnsConflict` [Unit]
 - `ApplyAsync_InsufficientStock_ReturnsConflictAndRollsBack` [Unit]
 - `ApplyAsync_ShortageOverSeveralRows_TakesEarliestExpiryFirstExpiredLast` [Unit]
-- `ApplyAsync_SurplusWithRowBelowZero_FillsItBeforeNewestBatch` [Unit]
+- `ApplyAsync_RowBelowZero_IsRaisedToZeroFirst` [Unit]
 - `ApplyAsync_Surplus_GoesToNewestBatch` [Unit]
 - `ApplyAsync_SurplusWithoutStockRow_AddsRowWithoutBatch` [Unit]
 - `ApplyAsync_ShortageAbovePlaceTotal_ReturnsConflictAndBooksNothing` [Unit]

@@ -125,6 +125,7 @@ The service itself lives in the `auth-service` repo and is mapped in `docs/cross
 | `src/Interfaces/Inventory/Warehouse.Inventory.API/Services/StockMovementService.cs` | Service | Movement recording |
 | `src/Interfaces/Inventory/Warehouse.Inventory.API/Services/InventoryAdjustmentService.cs` | Service | Adjustment workflow |
 | `src/Interfaces/Inventory/Warehouse.Inventory.API/Services/BatchService.cs` | Service | Batch management |
+| `src/Interfaces/Inventory/Warehouse.Inventory.API/Services/Stock/StockRows.cs` | Extension | Order for taking stock and split of a difference over the rows of a place (§2.3.6, §2.6) |
 | `src/Databases/Warehouse.Inventory.DBModel/Models/StockLevel.cs` | Entity | Stock level entity |
 | `src/Databases/Warehouse.Inventory.DBModel/Models/StockMovement.cs` | Entity | Movement entity |
 | `src/Databases/Warehouse.Inventory.DBModel/Models/StockReservation.cs` | Entity | What each stock row holds for a pick list line (§2.6) |
@@ -173,6 +174,7 @@ The service itself lives in the `auth-service` repo and is mapped in `docs/cross
 | `src/Databases/Warehouse.Inventory.DBModel/Models/StocktakeCount.cs` | Entity | Count entry entity |
 | `src/Interfaces/Inventory/Warehouse.Inventory.API.Tests/Unit/Services/StocktakeSessionServiceTests.cs` | Test | Stocktake service tests |
 | `src/Interfaces/Inventory/Warehouse.Inventory.API.Tests/Unit/Services/StocktakeCountServiceTests.cs` | Test | Count entry service tests |
+| `src/Interfaces/Inventory/Warehouse.Inventory.API.Tests/Integration/StocktakeApiTests.cs` | Test | Stocktake from start to applied adjustment |
 
 ### SDD-INV-005 — Batch Creation on Goods Receipt
 
