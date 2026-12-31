@@ -224,7 +224,7 @@ One generic consumer, `OperationsEventConsumer<TEvent>`, MUST handle every domai
 #### 2.3.1 Consumer Behavior (all consumers)
 
 - Each consumer MUST create the appropriate derived entity type, populate all fields from the event message, set `ReceivedAtUtc` to the current UTC time, and save to the database.
-- An Auth event without a user MUST be saved with `UserId` 0, and one without a resource with `EntityType` `Unknown`. Its `EntityId` is always 0.
+- An Auth event without a user MUST be saved with `UserId` 0. Its `EntityId` is always 0.
 - Consumers MUST be idempotent — if a duplicate message is received (same Domain + EventType + EntityType + EntityId + OccurredAtUtc), the consumer MUST skip insertion without throwing an error.
 - Consumers MUST NOT throw exceptions for persistence failures — they MUST log the error via NLog and allow the message to be acknowledged. Failed events SHOULD be logged at `Error` level with the full event payload for manual recovery.
 - Consumers MUST NOT call back to source services to enrich data. All denormalized fields (SupplierName, CustomerName, etc.) MUST be provided in the event message by the publishing service.

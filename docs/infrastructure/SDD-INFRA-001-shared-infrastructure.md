@@ -304,7 +304,7 @@ Health check endpoints (registered in `UseWarehousePipeline`):
 
 - Inject the scoped `IPublishEndpoint`, never `IBus`, and `ICorrelationIdAccessor` into services that publish domain events. `IBus` would go around the in-memory outbox of the consumers.
 - Publish events after `SaveChangesAsync` succeeds.
-- Publish only with `PublishWithCorrelationAsync`. It sets the correlation ID and MUST NOT throw: a failed publish is logged as a warning with the event type and the event's fields. Callers MUST NOT wrap it in `try/catch`. RabbitMQ unavailability MUST NOT break the main operation (fire-and-forget).
+- Publish only with `PublishWithCorrelationAsync`. It sets the correlation ID and MUST NOT throw: a failed publish is logged as a warning with the event type and the event's fields. Callers MUST NOT wrap it in `try/catch`. While RabbitMQ is unreachable, the publish waits and the request gets no answer; the event is dropped with the warning when the request is cancelled or the publish fails.
 - Event contracts MUST be `sealed record` types with `required` properties, defined in `Warehouse.ServiceModel/Events/`.
 - Event naming convention: `{Entity}{PastTenseVerb}Event` (e.g., `StockMovementRecordedEvent`).
 
@@ -420,7 +420,7 @@ Swagger UI MUST only be enabled in Development environment (enforced by `UseWare
 - Syntax: clauses `(path,operator,'value')` joined with `and`. A row MUST match every clause. An apostrophe inside a value is written `\'`.
 - Operators: `cn` contains, `sw` starts with, `ew` ends with, `eq` equals, `nq` does not equal.
 - `path` is a property of the entity, or of an entity it points to (`category.name`), in any letter case.
-- The value MUST be searched exactly as typed. No text has a special meaning, not even `null`, `[a,b]` or double quotes. One exception: a text that ends like the start of a clause, for example `')and(name,cn,`, is split there when a filter on another column follows it, and the filter is usually refused as broken syntax. The SPA does not escape a backslash, so the two cannot be told apart.
+- The value MUST be searched exactly as typed. No text has a special meaning, not even `null`, `[a,b]` or double quotes. One exception: a text that ends like the start of a clause, for example `')and(name,cn,`, is split there when a filter on another column follows it, and the filter is usually refused as broken syntax.
 - An enum column MUST be compared by the name of its code, ignoring case: `cn` with `re` matches `Receipt` and `CustomerReturn`.
 - `nq` MUST also return the rows without a value.
 - An empty filter MUST return every row.
@@ -439,7 +439,7 @@ Swagger UI MUST only be enabled in Development environment (enforced by `UseWare
 | V3 | `Jwt:Audience` | Required. | App fails to start if missing. |
 | V4 | `ConnectionStrings:WarehouseDb` | Required for health checks. | SQL Server health check reports unhealthy. |
 | V5 | `ConnectionStrings:Redis` | Optional. Defaults to `"localhost:6379"`. | Cache operations fail; services fall back to database. |
-| V6 | `RabbitMQ:Host` | Optional. Defaults to `"localhost"`. | Events dropped, each with a warning in the log (fire-and-forget pattern). |
+| V6 | `RabbitMQ:Host` | Optional. Defaults to `"localhost"`. | While the host is unreachable, a request that publishes an event gets no answer (§2.11, E6). |
 | V7 | `RabbitMQ:Username` | Optional. Defaults to `"warehouse"`. | Connection fails if credentials are wrong. |
 | V8 | `RabbitMQ:Password` | Optional. Defaults to `"warehouse"`. | Connection fails if credentials are wrong. |
 | V9 | `OpenTelemetry:OtlpEndpoint` | Optional. Defaults to `"http://localhost:4317"`. | Traces not exported. |
@@ -464,7 +464,7 @@ Swagger UI MUST only be enabled in Development environment (enforced by `UseWare
 | E2 | Missing or invalid JWT token | 401 | *(JWT Bearer default)* | *(Framework default challenge response)* |
 | E3 | Valid JWT but insufficient permissions (`PermissionAuthorizationHandler` fails) | 403 | *(Framework default forbid response)* | *(Framework default forbid response)* |
 | E5 | Redis unavailable | -- | -- | Falls back to database. No error exposed to client. |
-| E6 | RabbitMQ unavailable during event publish | -- | -- | Event dropped with a warning in the log. No error exposed to client. |
+| E6 | RabbitMQ unavailable during event publish | -- | -- | No answer while the publish waits. The event is dropped with a warning in the log when the request is cancelled or the publish fails. |
 | E7 | OTLP endpoint unavailable | -- | -- | Traces not exported. No error exposed to client. |
 | E8 | `Result` failure mapped by `BaseApiController.ToProblemResult` | *(from Result)* | *(from Result)* | ProblemDetails with type `https://warehouse.local/errors/{errorCode}` |
 
@@ -508,7 +508,8 @@ All error responses produced by `BaseApiController` and `GlobalExceptionHandlerM
 - **v4 -- Plain code instead of patterns (2026-12-31)** (non-breaking in this repo)
   - §2.11 says how the queue of a generic consumer is named. Reason: EventLog now reads its seven queues with one generic consumer
   - Added §2.18, the column filters. Reason: the library is now only as large as the filters the SPA sends, a second navigation of the same type and an enum column answered 500, and some texts were read as commands
-  - §2.11, V6 and E6: `PublishWithCorrelationAsync` catches and logs a failed publish itself. Reason: four services dropped failed events without a log line and skipped the event after them
+  - §2.11, V6 and E6: `PublishWithCorrelationAsync` catches and logs a failed publish itself. Reason: four services dropped failed events without a log line and skipped the event after them. This replaces the try/catch in each service from `CHG-ENH-006`, Groups C and E
+  - §2.11, V6 and E6 also say what happens while RabbitMQ is unreachable. Reason: a test with an unreachable host showed that the publish waits instead of failing at once, as it did before this version
   - §2.10: services cache lists only through `DistributedCacheService<T>`. Reason: eight services had their own copy, and in four of them lists and saves answered 500 without Redis
 
 ---
