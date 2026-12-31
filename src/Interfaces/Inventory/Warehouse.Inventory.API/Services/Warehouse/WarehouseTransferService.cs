@@ -155,29 +155,23 @@ public sealed class WarehouseTransferService : BaseInventoryEntityService, IWare
         await SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
 
-        try
+        await _publishEndpoint.PublishWithCorrelationAsync(new WarehouseTransferCompletedEvent
         {
-            await _publishEndpoint.PublishWithCorrelationAsync(new WarehouseTransferCompletedEvent
-            {
-                TransferId = transfer.Id,
-                SourceWarehouseId = transfer.SourceWarehouseId,
-                DestinationWarehouseId = transfer.DestinationWarehouseId,
-                CompletedByUserId = userId,
-                CompletedAt = transfer.CompletedAtUtc!.Value
-            }, _correlationIdAccessor, cancellationToken).ConfigureAwait(false);
+            TransferId = transfer.Id,
+            SourceWarehouseId = transfer.SourceWarehouseId,
+            DestinationWarehouseId = transfer.DestinationWarehouseId,
+            CompletedByUserId = userId,
+            CompletedAt = transfer.CompletedAtUtc!.Value
+        }, _correlationIdAccessor, cancellationToken).ConfigureAwait(false);
 
-            await _publishEndpoint.PublishWithCorrelationAsync(new InventoryEventOccurredEvent
-            {
-                EventType = "TransferCompleted",
-                EntityType = "WarehouseTransfer",
-                EntityId = transfer.Id,
-                UserId = userId,
-                OccurredAtUtc = transfer.CompletedAtUtc!.Value
-            }, _correlationIdAccessor, cancellationToken).ConfigureAwait(false);
-        }
-        catch (Exception)
+        await _publishEndpoint.PublishWithCorrelationAsync(new InventoryEventOccurredEvent
         {
-        }
+            EventType = "TransferCompleted",
+            EntityType = "WarehouseTransfer",
+            EntityId = transfer.Id,
+            UserId = userId,
+            OccurredAtUtc = transfer.CompletedAtUtc!.Value
+        }, _correlationIdAccessor, cancellationToken).ConfigureAwait(false);
 
         WarehouseTransferDetailDto dto = Mapper.Map<WarehouseTransferDetailDto>(transfer);
         return Result<WarehouseTransferDetailDto>.Success(dto);

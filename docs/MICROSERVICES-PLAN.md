@@ -244,7 +244,7 @@ Extension method: `AddWarehouseHttpClient<TClient, TImpl>(baseAddress)` in `Ware
 
 | Feature | Description | Status |
 |---|---|---|
-| **Domain events** | Fire-and-forget publish via `IPublishEndpoint` (try/catch — RabbitMQ unavailability does not break main operations) | Done |
+| **Domain events** | Fire-and-forget publish with `PublishWithCorrelationAsync` (a failed publish is logged and does not break main operations) | Done |
 | **Event consumers** | EventLog.API consumes events from all domains via MassTransit consumers | Done |
 | **Centralized event log** | All domain events flow to `Warehouse.EventLog.API` for immutable storage in `eventlog.OperationsEvents` | Done |
 | **Management UI** | RabbitMQ management at `localhost:15672` (warehouse/warehouse) | Done |

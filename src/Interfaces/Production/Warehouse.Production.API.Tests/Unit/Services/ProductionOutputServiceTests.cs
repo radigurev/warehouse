@@ -1,8 +1,10 @@
 using FluentAssertions;
+using MassTransit;
 using Microsoft.EntityFrameworkCore;
 using Moq;
 using Warehouse.Common.ErrorCodes;
 using Warehouse.Common.Models;
+using Warehouse.Correlation;
 using Warehouse.Production.API.Constants;
 using Warehouse.Production.API.Interfaces;
 using Warehouse.Production.API.Services;
@@ -11,6 +13,7 @@ using Warehouse.Production.DBModel.Models;
 using Warehouse.ServiceModel.Clients;
 using Warehouse.ServiceModel.DTOs.Inventory;
 using Warehouse.ServiceModel.DTOs.Production;
+using Warehouse.ServiceModel.Events;
 using Warehouse.ServiceModel.Requests.Production;
 
 namespace Warehouse.Production.API.Tests.Unit.Services;
@@ -25,7 +28,8 @@ public sealed class ProductionOutputServiceTests : ProductionTestBase
 {
     private Mock<IInventoryClient> _mockInventoryClient = null!;
     private Mock<IProductionEventService> _mockEventService = null!;
-    private Mock<IPublishEndpointWrapper> _mockPublishWrapper = null!;
+    private Mock<IPublishEndpoint> _mockPublishEndpoint = null!;
+    private Mock<ICorrelationIdAccessor> _mockCorrelationIdAccessor = null!;
     private ProductionOutputService _sut = null!;
 
     [SetUp]
@@ -34,17 +38,20 @@ public sealed class ProductionOutputServiceTests : ProductionTestBase
         base.SetUp();
         _mockInventoryClient = new Mock<IInventoryClient>();
         _mockEventService = new Mock<IProductionEventService>();
-        _mockPublishWrapper = new Mock<IPublishEndpointWrapper>();
+        _mockPublishEndpoint = new Mock<IPublishEndpoint>();
+        _mockCorrelationIdAccessor = new Mock<ICorrelationIdAccessor>();
         ConfigureProductMock(requiresBatchTracking: false);
 
         _sut = new ProductionOutputService(
-            Context, Mapper, _mockInventoryClient.Object, _mockEventService.Object, _mockPublishWrapper.Object);
+            Context, Mapper, _mockInventoryClient.Object, _mockEventService.Object,
+            _mockPublishEndpoint.Object, _mockCorrelationIdAccessor.Object);
     }
 
     [Test]
     public async Task Record_ValidOutput_PersistsAndPublishesProductionOutputEvent_WithCorrelationId()
     {
         // Arrange
+        _mockCorrelationIdAccessor.SetupGet(a => a.CorrelationId).Returns("corr-1");
         WorkCenter wc = await SeedWorkCenterAsync().ConfigureAwait(false);
         ProductionOrder order = await SeedProductionOrderAsync(wc.Id, status: ProductionOrderStatus.InProgress).ConfigureAwait(false);
         ProductionOrderLine outputLine = order.Lines.First(l => l.LineKind == ProductionOrderLineKind.Output);
@@ -61,8 +68,14 @@ public sealed class ProductionOutputServiceTests : ProductionTestBase
         // Assert
         result.IsSuccess.Should().BeTrue();
         result.Value!.Quantity.Should().Be(4m);
-        _mockPublishWrapper.Verify(
-            p => p.PublishProductionOutputAsync(It.IsAny<ProductionOutput>(), order.MoNumber, It.IsAny<CancellationToken>()),
+        _mockPublishEndpoint.Verify(
+            p => p.Publish(
+                It.Is<ProductionOutputEvent>(e =>
+                    e.ProductionOrderId == order.Id && e.ProductionOrderNumber == order.MoNumber &&
+                    e.ProductionOutputId == result.Value.Id && e.ProductId == outputLine.ProductId &&
+                    e.WarehouseId == order.DestinationWarehouseId && e.Quantity == 4m &&
+                    e.ProducedByUserId == 1 && e.CorrelationId == "corr-1"),
+                It.IsAny<CancellationToken>()),
             Times.Once);
     }
 
@@ -236,7 +249,7 @@ public sealed class ProductionOutputServiceTests : ProductionTestBase
     [Test]
     public async Task Record_DoesNotPublishEvent_WhenInvalidLine()
     {
-        // Arrange — verifies the publish wrapper is invoked only on the success path. We use
+        // Arrange — verifies the event is published only on the success path. We use
         // an invalid line lookup to drive the early-return branch and confirm zero publishes.
         WorkCenter wc = await SeedWorkCenterAsync().ConfigureAwait(false);
         ProductionOrder order = await SeedProductionOrderAsync(wc.Id, status: ProductionOrderStatus.InProgress).ConfigureAwait(false);
@@ -252,8 +265,8 @@ public sealed class ProductionOutputServiceTests : ProductionTestBase
 
         // Assert
         result.IsSuccess.Should().BeFalse();
-        _mockPublishWrapper.Verify(
-            p => p.PublishProductionOutputAsync(It.IsAny<ProductionOutput>(), It.IsAny<string>(), It.IsAny<CancellationToken>()),
+        _mockPublishEndpoint.Verify(
+            p => p.Publish(It.IsAny<ProductionOutputEvent>(), It.IsAny<CancellationToken>()),
             Times.Never);
     }
 

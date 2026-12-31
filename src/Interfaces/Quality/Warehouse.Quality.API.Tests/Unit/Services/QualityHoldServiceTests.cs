@@ -1,7 +1,9 @@
 using FluentAssertions;
+using MassTransit;
 using Moq;
 using Warehouse.Common.ErrorCodes;
 using Warehouse.Common.Models;
+using Warehouse.Correlation;
 using Warehouse.Quality.API.Constants;
 using Warehouse.Quality.API.Interfaces;
 using Warehouse.Quality.API.Services;
@@ -10,6 +12,7 @@ using Warehouse.Quality.DBModel.Models;
 using Warehouse.ServiceModel.Clients;
 using Warehouse.ServiceModel.DTOs.Inventory;
 using Warehouse.ServiceModel.DTOs.Quality;
+using Warehouse.ServiceModel.Events;
 using Warehouse.ServiceModel.Requests.Quality;
 using Warehouse.ServiceModel.Responses;
 using Warehouse.ServiceModel.Responses.Quality;
@@ -25,7 +28,8 @@ public sealed class QualityHoldServiceTests : QualityTestBase
 {
     private Mock<IInventoryClient> _mockInventoryClient = null!;
     private Mock<IQualityEventService> _mockEventService = null!;
-    private Mock<IQualityPublishEndpointWrapper> _mockPublishWrapper = null!;
+    private Mock<IPublishEndpoint> _mockPublishEndpoint = null!;
+    private Mock<ICorrelationIdAccessor> _mockCorrelationIdAccessor = null!;
     private QualityHoldService _sut = null!;
 
     [SetUp]
@@ -34,10 +38,13 @@ public sealed class QualityHoldServiceTests : QualityTestBase
         base.SetUp();
         _mockInventoryClient = new Mock<IInventoryClient>(MockBehavior.Loose);
         _mockEventService = new Mock<IQualityEventService>();
-        _mockPublishWrapper = new Mock<IQualityPublishEndpointWrapper>();
+        _mockPublishEndpoint = new Mock<IPublishEndpoint>();
+        _mockCorrelationIdAccessor = new Mock<ICorrelationIdAccessor>();
 
         ConfigureDefaultInventory();
-        _sut = new QualityHoldService(Context, Mapper, _mockInventoryClient.Object, _mockEventService.Object, _mockPublishWrapper.Object);
+        _sut = new QualityHoldService(
+            Context, Mapper, _mockInventoryClient.Object, _mockEventService.Object,
+            _mockPublishEndpoint.Object, _mockCorrelationIdAccessor.Object);
     }
 
     private void ConfigureDefaultInventory()
@@ -104,7 +111,12 @@ public sealed class QualityHoldServiceTests : QualityTestBase
             result.IsSuccess.Should().BeTrue();
             result.Value!.Status.Should().Be(QualityHoldStatus.Active);
         }
-        _mockPublishWrapper.Verify(p => p.PublishHoldPlacedAsync(It.IsAny<QualityHold>(), It.IsAny<CancellationToken>()), Times.Once);
+        _mockPublishEndpoint.Verify(p => p.Publish(
+            It.Is<QualityHoldPlacedEvent>(e =>
+                e.QualityHoldId == result.Value.Id && e.ProductId == 101 && e.BatchId == 201 && e.WarehouseId == 1 &&
+                e.Reason == "Routine failed" && e.PlacedByUserId == 4),
+            It.IsAny<CancellationToken>()),
+            Times.Once);
     }
 
     [Test]
@@ -233,14 +245,14 @@ public sealed class QualityHoldServiceTests : QualityTestBase
     public async Task Place_PublishesQualityHoldPlacedEvent_WithCorrelationId()
     {
         // Arrange — Covers SDD-QUAL-001 §2.7.4 (correlation on publish).
-        // QualityPublishEndpointWrapper handles correlation; we assert publish invocation.
+        _mockCorrelationIdAccessor.SetupGet(a => a.CorrelationId).Returns("corr-1");
 
         // Act
         await _sut.PlaceAsync(BuildPlaceRequest(), userId: 9, CancellationToken.None);
 
         // Assert
-        _mockPublishWrapper.Verify(p => p.PublishHoldPlacedAsync(
-            It.Is<QualityHold>(h => h.PlacedByUserId == 9 && h.Status == QualityHoldStatus.Active),
+        _mockPublishEndpoint.Verify(p => p.Publish(
+            It.Is<QualityHoldPlacedEvent>(e => e.PlacedByUserId == 9 && e.CorrelationId == "corr-1"),
             It.IsAny<CancellationToken>()),
             Times.Once);
     }
@@ -261,7 +273,12 @@ public sealed class QualityHoldServiceTests : QualityTestBase
             result.IsSuccess.Should().BeTrue();
             result.Value!.Status.Should().Be(QualityHoldStatus.Released);
         }
-        _mockPublishWrapper.Verify(p => p.PublishHoldReleasedAsync(It.IsAny<QualityHold>(), It.IsAny<CancellationToken>()), Times.Once);
+        _mockPublishEndpoint.Verify(p => p.Publish(
+            It.Is<QualityHoldReleasedEvent>(e =>
+                e.QualityHoldId == hold.Id && e.ProductId == hold.ProductId && e.BatchId == hold.BatchId &&
+                e.PlacedByUserId == 1 && e.ReleasedByUserId == 2 && e.ReleaseReason == "Re-inspection passed"),
+            It.IsAny<CancellationToken>()),
+            Times.Once);
     }
 
     [Test]
@@ -305,14 +322,15 @@ public sealed class QualityHoldServiceTests : QualityTestBase
     public async Task Release_PublishesQualityHoldReleasedEvent_WithCorrelationId()
     {
         // Arrange — Covers SDD-QUAL-001 §2.7.4 (correlation on publish).
+        _mockCorrelationIdAccessor.SetupGet(a => a.CorrelationId).Returns("corr-1");
         QualityHold hold = await SeedQualityHoldAsync(status: QualityHoldStatus.Active);
 
         // Act
         await _sut.ReleaseAsync(hold.Id, new ReleaseQualityHoldRequest(), userId: 5, CancellationToken.None);
 
         // Assert
-        _mockPublishWrapper.Verify(p => p.PublishHoldReleasedAsync(
-            It.Is<QualityHold>(h => h.Status == QualityHoldStatus.Released && h.ReleasedByUserId == 5),
+        _mockPublishEndpoint.Verify(p => p.Publish(
+            It.Is<QualityHoldReleasedEvent>(e => e.ReleasedByUserId == 5 && e.CorrelationId == "corr-1"),
             It.IsAny<CancellationToken>()),
             Times.Once);
     }

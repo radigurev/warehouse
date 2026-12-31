@@ -1,5 +1,4 @@
 using MassTransit;
-using Microsoft.Extensions.Logging;
 using Moq;
 using Warehouse.Common.Models;
 using Warehouse.Fulfillment.API.Services;
@@ -23,7 +22,6 @@ public sealed class FulfillmentEventServiceTests : FulfillmentTestBase
     private FulfillmentEventService _sut = null!;
     private Mock<IPublishEndpoint> _mockPublishEndpoint = null!;
     private Mock<ICorrelationIdAccessor> _mockCorrelationIdAccessor = null!;
-    private Mock<ILogger<FulfillmentEventService>> _mockLogger = null!;
 
     [SetUp]
     public override void SetUp()
@@ -31,8 +29,7 @@ public sealed class FulfillmentEventServiceTests : FulfillmentTestBase
         base.SetUp();
         _mockPublishEndpoint = new Mock<IPublishEndpoint>();
         _mockCorrelationIdAccessor = new Mock<ICorrelationIdAccessor>();
-        _mockLogger = new Mock<ILogger<FulfillmentEventService>>();
-        _sut = new FulfillmentEventService(Context, Mapper, _mockPublishEndpoint.Object, _mockCorrelationIdAccessor.Object, _mockLogger.Object);
+        _sut = new FulfillmentEventService(Context, Mapper, _mockPublishEndpoint.Object, _mockCorrelationIdAccessor.Object);
     }
 
     [Test]

@@ -122,32 +122,26 @@ public sealed class CustomerService : BaseCustomerEntityService, ICustomerServic
         Context.Customers.Add(customer);
         await SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 
-        try
+        await _publishEndpoint.PublishWithCorrelationAsync(new CustomerCreatedEvent
         {
-            await _publishEndpoint.PublishWithCorrelationAsync(new CustomerCreatedEvent
-            {
-                CustomerId = customer.Id,
-                Code = customer.Code,
-                Name = customer.Name,
-                CategoryId = customer.CategoryId,
-                CreatedByUserId = userId,
-                CreatedAt = customer.CreatedAtUtc
-            }, _correlationIdAccessor, cancellationToken).ConfigureAwait(false);
+            CustomerId = customer.Id,
+            Code = customer.Code,
+            Name = customer.Name,
+            CategoryId = customer.CategoryId,
+            CreatedByUserId = userId,
+            CreatedAt = customer.CreatedAtUtc
+        }, _correlationIdAccessor, cancellationToken).ConfigureAwait(false);
 
-            await _publishEndpoint.PublishWithCorrelationAsync(new CustomerEventOccurredEvent
-            {
-                EventType = "CustomerCreated",
-                EntityType = "Customer",
-                EntityId = customer.Id,
-                UserId = userId,
-                OccurredAtUtc = customer.CreatedAtUtc,
-                CustomerName = customer.Name,
-                CustomerCode = customer.Code
-            }, _correlationIdAccessor, cancellationToken).ConfigureAwait(false);
-        }
-        catch (Exception)
+        await _publishEndpoint.PublishWithCorrelationAsync(new CustomerEventOccurredEvent
         {
-        }
+            EventType = "CustomerCreated",
+            EntityType = "Customer",
+            EntityId = customer.Id,
+            UserId = userId,
+            OccurredAtUtc = customer.CreatedAtUtc,
+            CustomerName = customer.Name,
+            CustomerCode = customer.Code
+        }, _correlationIdAccessor, cancellationToken).ConfigureAwait(false);
 
         Customer? created = await GetCustomerWithDetailsAsync(customer.Id, cancellationToken).ConfigureAwait(false);
         CustomerDetailDto dto = Mapper.Map<CustomerDetailDto>(created!);

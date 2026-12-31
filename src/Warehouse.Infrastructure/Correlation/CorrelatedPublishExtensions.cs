@@ -10,15 +10,17 @@ namespace Warehouse.Infrastructure.Correlation;
 /// </summary>
 public static class CorrelatedPublishExtensions
 {
+    private static readonly NLog.Logger Logger = NLog.LogManager.GetCurrentClassLogger();
+
     /// <summary>
-    /// Sets the <see cref="ICorrelatedEvent.CorrelationId"/> from the accessor and publishes the event.
+    /// Publishes the event with the current correlation ID; a failure is logged as a warning and never thrown.
     /// </summary>
     /// <typeparam name="T">The correlated event contract type.</typeparam>
     /// <param name="endpoint">The MassTransit publish endpoint.</param>
     /// <param name="event">The event instance to publish.</param>
     /// <param name="accessor">The correlation ID accessor for the current request.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
-    public static Task PublishWithCorrelationAsync<T>(
+    public static async Task PublishWithCorrelationAsync<T>(
         this IPublishEndpoint endpoint,
         T @event,
         ICorrelationIdAccessor accessor,
@@ -26,6 +28,14 @@ public static class CorrelatedPublishExtensions
         where T : class, ICorrelatedEvent
     {
         @event.CorrelationId = accessor.CorrelationId;
-        return endpoint.Publish(@event, cancellationToken);
+
+        try
+        {
+            await endpoint.Publish(@event, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            Logger.Warn(ex, "Failed to publish {EventType}: {@Event}", typeof(T).Name, @event);
+        }
     }
 }

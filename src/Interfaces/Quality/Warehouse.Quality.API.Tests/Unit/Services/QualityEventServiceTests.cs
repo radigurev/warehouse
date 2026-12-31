@@ -1,7 +1,6 @@
 using FluentAssertions;
 using MassTransit;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging;
 using Moq;
 using Warehouse.Common.Models;
 using Warehouse.Correlation;
@@ -25,7 +24,6 @@ public sealed class QualityEventServiceTests : QualityTestBase
 {
     private Mock<IPublishEndpoint> _mockPublishEndpoint = null!;
     private Mock<ICorrelationIdAccessor> _mockCorrelationIdAccessor = null!;
-    private Mock<ILogger<QualityEventService>> _mockLogger = null!;
     private QualityEventService _sut = null!;
 
     [SetUp]
@@ -34,14 +32,12 @@ public sealed class QualityEventServiceTests : QualityTestBase
         base.SetUp();
         _mockPublishEndpoint = new Mock<IPublishEndpoint>();
         _mockCorrelationIdAccessor = new Mock<ICorrelationIdAccessor>();
-        _mockLogger = new Mock<ILogger<QualityEventService>>();
         _mockCorrelationIdAccessor.SetupGet(c => c.CorrelationId).Returns("corr-abc-123");
 
         _sut = new QualityEventService(
             Context, Mapper,
             _mockPublishEndpoint.Object,
-            _mockCorrelationIdAccessor.Object,
-            _mockLogger.Object);
+            _mockCorrelationIdAccessor.Object);
     }
 
     [Test]

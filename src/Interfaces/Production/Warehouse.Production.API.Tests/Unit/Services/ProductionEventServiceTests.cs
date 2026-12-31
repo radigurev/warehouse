@@ -1,7 +1,6 @@
 using FluentAssertions;
 using MassTransit;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging;
 using Moq;
 using Warehouse.Common.Models;
 using Warehouse.Correlation;
@@ -25,7 +24,6 @@ public sealed class ProductionEventServiceTests : ProductionTestBase
 {
     private Mock<IPublishEndpoint> _mockPublishEndpoint = null!;
     private Mock<ICorrelationIdAccessor> _mockCorrelationIdAccessor = null!;
-    private Mock<ILogger<ProductionEventService>> _mockLogger = null!;
     private ProductionEventService _sut = null!;
 
     [SetUp]
@@ -34,9 +32,8 @@ public sealed class ProductionEventServiceTests : ProductionTestBase
         base.SetUp();
         _mockPublishEndpoint = new Mock<IPublishEndpoint>();
         _mockCorrelationIdAccessor = new Mock<ICorrelationIdAccessor>();
-        _mockLogger = new Mock<ILogger<ProductionEventService>>();
         _sut = new ProductionEventService(
-            Context, Mapper, _mockPublishEndpoint.Object, _mockCorrelationIdAccessor.Object, _mockLogger.Object);
+            Context, Mapper, _mockPublishEndpoint.Object, _mockCorrelationIdAccessor.Object);
     }
 
     [Test]

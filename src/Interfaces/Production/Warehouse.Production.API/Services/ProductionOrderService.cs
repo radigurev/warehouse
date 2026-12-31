@@ -1,7 +1,10 @@
 using AutoMapper;
+using MassTransit;
 using Microsoft.EntityFrameworkCore;
 using Warehouse.Common.ErrorCodes;
 using Warehouse.Common.Models;
+using Warehouse.Correlation;
+using Warehouse.Infrastructure.Correlation;
 using Warehouse.Infrastructure.Sequences;
 using Warehouse.Production.API.Constants;
 using Warehouse.Production.API.Interfaces;
@@ -11,6 +14,7 @@ using Warehouse.Production.DBModel.Models;
 using Warehouse.ServiceModel.Clients;
 using Warehouse.ServiceModel.DTOs.Inventory;
 using Warehouse.ServiceModel.DTOs.Production;
+using Warehouse.ServiceModel.Events;
 using Warehouse.ServiceModel.Requests.Production;
 using Warehouse.ServiceModel.Responses;
 
@@ -24,7 +28,8 @@ public sealed class ProductionOrderService : BaseProductionEntityService, IProdu
     private readonly IInventoryClient _inventoryClient;
     private readonly ISequenceGenerator _sequenceGenerator;
     private readonly IProductionEventService _eventService;
-    private readonly IPublishEndpointWrapper _publishWrapper;
+    private readonly IPublishEndpoint _publishEndpoint;
+    private readonly ICorrelationIdAccessor _correlationIdAccessor;
 
     /// <summary>
     /// Initializes a new instance with the specified dependencies.
@@ -35,13 +40,15 @@ public sealed class ProductionOrderService : BaseProductionEntityService, IProdu
         IInventoryClient inventoryClient,
         ISequenceGenerator sequenceGenerator,
         IProductionEventService eventService,
-        IPublishEndpointWrapper publishWrapper)
+        IPublishEndpoint publishEndpoint,
+        ICorrelationIdAccessor correlationIdAccessor)
         : base(context, mapper)
     {
         _inventoryClient = inventoryClient;
         _sequenceGenerator = sequenceGenerator;
         _eventService = eventService;
-        _publishWrapper = publishWrapper;
+        _publishEndpoint = publishEndpoint;
+        _correlationIdAccessor = correlationIdAccessor;
     }
 
     /// <inheritdoc />
@@ -328,7 +335,7 @@ public sealed class ProductionOrderService : BaseProductionEntityService, IProdu
         order.ModifiedByUserId = userId;
         await SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 
-        await _publishWrapper.PublishProductionOrderCompletedAsync(order, actualOutput, userId, cancellationToken).ConfigureAwait(false);
+        await PublishProductionOrderCompletedAsync(order, actualOutput, userId, cancellationToken).ConfigureAwait(false);
 
         await _eventService.RecordEventAsync(
             ProductionEventTypes.ProductionOrderCompleted,
@@ -513,5 +520,22 @@ public sealed class ProductionOrderService : BaseProductionEntityService, IProdu
             "status" => sortDescending ? query.OrderByDescending(p => p.Status) : query.OrderBy(p => p.Status),
             _ => sortDescending ? query.OrderByDescending(p => p.CreatedAtUtc) : query.OrderBy(p => p.CreatedAtUtc)
         };
+    }
+
+    /// <summary>
+    /// Publishes the event for a completed production order.
+    /// </summary>
+    private async Task PublishProductionOrderCompletedAsync(ProductionOrder order, decimal actualOutputQuantity, int completedByUserId, CancellationToken cancellationToken)
+    {
+        await _publishEndpoint.PublishWithCorrelationAsync(new ProductionOrderCompletedEvent
+        {
+            ProductionOrderId = order.Id,
+            ProductionOrderNumber = order.MoNumber,
+            ParentProductId = order.ParentProductId,
+            PlannedOutputQuantity = order.PlannedOutputQuantity,
+            ActualOutputQuantity = actualOutputQuantity,
+            CompletedByUserId = completedByUserId,
+            CompletedAtUtc = order.CompletedAtUtc ?? DateTime.UtcNow
+        }, _correlationIdAccessor, cancellationToken).ConfigureAwait(false);
     }
 }

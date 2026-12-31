@@ -204,27 +204,21 @@ public sealed class InventoryAdjustmentService : BaseInventoryEntityService, IIn
         await SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
 
-        try
+        await _publishEndpoint.PublishWithCorrelationAsync(new InventoryAdjustmentAppliedEvent
         {
-            await _publishEndpoint.PublishWithCorrelationAsync(new InventoryAdjustmentAppliedEvent
-            {
-                AdjustmentId = adjustment.Id,
-                AppliedByUserId = userId,
-                AppliedAt = adjustment.AppliedAtUtc!.Value
-            }, _correlationIdAccessor, cancellationToken).ConfigureAwait(false);
+            AdjustmentId = adjustment.Id,
+            AppliedByUserId = userId,
+            AppliedAt = adjustment.AppliedAtUtc!.Value
+        }, _correlationIdAccessor, cancellationToken).ConfigureAwait(false);
 
-            await _publishEndpoint.PublishWithCorrelationAsync(new InventoryEventOccurredEvent
-            {
-                EventType = "AdjustmentApplied",
-                EntityType = "InventoryAdjustment",
-                EntityId = adjustment.Id,
-                UserId = userId,
-                OccurredAtUtc = adjustment.AppliedAtUtc!.Value
-            }, _correlationIdAccessor, cancellationToken).ConfigureAwait(false);
-        }
-        catch (Exception)
+        await _publishEndpoint.PublishWithCorrelationAsync(new InventoryEventOccurredEvent
         {
-        }
+            EventType = "AdjustmentApplied",
+            EntityType = "InventoryAdjustment",
+            EntityId = adjustment.Id,
+            UserId = userId,
+            OccurredAtUtc = adjustment.AppliedAtUtc!.Value
+        }, _correlationIdAccessor, cancellationToken).ConfigureAwait(false);
 
         InventoryAdjustmentDetailDto dto = Mapper.Map<InventoryAdjustmentDetailDto>(adjustment);
         return Result<InventoryAdjustmentDetailDto>.Success(dto);

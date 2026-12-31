@@ -1,8 +1,11 @@
 using AutoMapper;
+using MassTransit;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Warehouse.Common.ErrorCodes;
 using Warehouse.Common.Models;
+using Warehouse.Correlation;
+using Warehouse.Infrastructure.Correlation;
 using Warehouse.Infrastructure.Sequences;
 using Warehouse.Quality.API.Constants;
 using Warehouse.Quality.API.Interfaces;
@@ -26,7 +29,8 @@ public sealed class InspectionOrderService : BaseQualityEntityService, IInspecti
     private readonly IInventoryClient _inventoryClient;
     private readonly ISequenceGenerator _sequenceGenerator;
     private readonly IQualityEventService _eventService;
-    private readonly IQualityPublishEndpointWrapper _publishWrapper;
+    private readonly IPublishEndpoint _publishEndpoint;
+    private readonly ICorrelationIdAccessor _correlationIdAccessor;
 
     /// <summary>
     /// Initializes a new instance with the specified dependencies.
@@ -37,13 +41,15 @@ public sealed class InspectionOrderService : BaseQualityEntityService, IInspecti
         IInventoryClient inventoryClient,
         ISequenceGenerator sequenceGenerator,
         IQualityEventService eventService,
-        IQualityPublishEndpointWrapper publishWrapper)
+        IPublishEndpoint publishEndpoint,
+        ICorrelationIdAccessor correlationIdAccessor)
         : base(context, mapper)
     {
         _inventoryClient = inventoryClient;
         _sequenceGenerator = sequenceGenerator;
         _eventService = eventService;
-        _publishWrapper = publishWrapper;
+        _publishEndpoint = publishEndpoint;
+        _correlationIdAccessor = correlationIdAccessor;
     }
 
     /// <inheritdoc />
@@ -78,7 +84,7 @@ public sealed class InspectionOrderService : BaseQualityEntityService, IInspecti
             order.Id, userId, payload: null, cancellationToken,
             inspectionOrderNumber: order.InspectionOrderNumber).ConfigureAwait(false);
 
-        await _publishWrapper.PublishInspectionCreatedAsync(order, userId, cancellationToken).ConfigureAwait(false);
+        await PublishInspectionCreatedAsync(order, userId, cancellationToken).ConfigureAwait(false);
 
         return await GetByIdAsync(order.Id, cancellationToken).ConfigureAwait(false);
     }
@@ -126,7 +132,7 @@ public sealed class InspectionOrderService : BaseQualityEntityService, IInspecti
         await RecordConsumerCreationAsync(order, userId, cancellationToken).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
 
-        await _publishWrapper.PublishInspectionCreatedAsync(order, userId, cancellationToken).ConfigureAwait(false);
+        await PublishInspectionCreatedAsync(order, userId, cancellationToken).ConfigureAwait(false);
 
         return Result<InspectionOrderDetailDto>.Success(Mapper.Map<InspectionOrderDetailDto>(order));
     }
@@ -345,11 +351,11 @@ public sealed class InspectionOrderService : BaseQualityEntityService, IInspecti
         ApplyLineResults(order, latestExecutions);
         await SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 
-        await _publishWrapper.PublishInspectionCompletedAsync(order, order.Lines.Count, failedCount, userId, cancellationToken).ConfigureAwait(false);
+        await PublishInspectionCompletedAsync(order, order.Lines.Count, failedCount, userId, cancellationToken).ConfigureAwait(false);
         if (aggregate != TestExecutionOutcome.Passed)
         {
             IReadOnlyList<QualityInspectionFailedLine> snapshots = BuildFailedLineSnapshots(order, latestExecutions);
-            await _publishWrapper.PublishInspectionFailedAsync(order, snapshots, cancellationToken).ConfigureAwait(false);
+            await PublishInspectionFailedAsync(order, snapshots, cancellationToken).ConfigureAwait(false);
         }
 
         await _eventService.RecordEventAsync(
@@ -695,5 +701,55 @@ public sealed class InspectionOrderService : BaseQualityEntityService, IInspecti
             "status" => sortDescending ? query.OrderByDescending(o => o.Status) : query.OrderBy(o => o.Status),
             _ => sortDescending ? query.OrderByDescending(o => o.CreatedAtUtc) : query.OrderBy(o => o.CreatedAtUtc)
         };
+    }
+
+    /// <summary>
+    /// Publishes the event for a created inspection order.
+    /// </summary>
+    private async Task PublishInspectionCreatedAsync(InspectionOrder order, int userId, CancellationToken cancellationToken)
+    {
+        await _publishEndpoint.PublishWithCorrelationAsync(new QualityInspectionCreatedEvent
+        {
+            InspectionOrderId = order.Id,
+            InspectionOrderNumber = order.InspectionOrderNumber,
+            TriggerSource = order.TriggerSource,
+            SourceReferenceType = order.SourceReferenceType,
+            SourceReferenceId = order.SourceReferenceId,
+            WarehouseId = order.WarehouseId,
+            CreatedByUserId = userId,
+            CreatedAtUtc = order.CreatedAtUtc
+        }, _correlationIdAccessor, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Publishes the event for a completed inspection order.
+    /// </summary>
+    private async Task PublishInspectionCompletedAsync(InspectionOrder order, int lineCount, int failedLineCount, int userId, CancellationToken cancellationToken)
+    {
+        await _publishEndpoint.PublishWithCorrelationAsync(new QualityInspectionCompletedEvent
+        {
+            InspectionOrderId = order.Id,
+            InspectionOrderNumber = order.InspectionOrderNumber,
+            Result = order.AggregateResult,
+            LineCount = lineCount,
+            FailedLineCount = failedLineCount,
+            CompletedByUserId = userId,
+            CompletedAtUtc = order.CompletedAtUtc ?? DateTime.UtcNow
+        }, _correlationIdAccessor, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Publishes the event for an inspection order with a failed or inconclusive result.
+    /// </summary>
+    private async Task PublishInspectionFailedAsync(InspectionOrder order, IReadOnlyList<QualityInspectionFailedLine> failedSnapshots, CancellationToken cancellationToken)
+    {
+        await _publishEndpoint.PublishWithCorrelationAsync(new QualityInspectionFailedEvent
+        {
+            InspectionOrderId = order.Id,
+            InspectionOrderNumber = order.InspectionOrderNumber,
+            Result = order.AggregateResult,
+            FailedLineSnapshots = failedSnapshots,
+            CompletedAtUtc = order.CompletedAtUtc ?? DateTime.UtcNow
+        }, _correlationIdAccessor, cancellationToken).ConfigureAwait(false);
     }
 }

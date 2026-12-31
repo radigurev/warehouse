@@ -1,7 +1,6 @@
 using AutoMapper;
 using MassTransit;
 using Microsoft.EntityFrameworkCore;
-using NLog;
 using Warehouse.Common.Enums;
 using Warehouse.Common.Models;
 using Warehouse.Correlation;
@@ -24,7 +23,6 @@ namespace Warehouse.Purchasing.API.Services;
 /// </summary>
 public sealed class GoodsReceiptService : BasePurchasingEntityService, IGoodsReceiptService
 {
-    private static readonly NLog.Logger Logger = LogManager.GetCurrentClassLogger();
     private readonly IPublishEndpoint _publishEndpoint;
     private readonly ICorrelationIdAccessor _correlationIdAccessor;
     private readonly IPurchaseEventService _eventService;
@@ -183,17 +181,13 @@ public sealed class GoodsReceiptService : BasePurchasingEntityService, IGoodsRec
 
         if (acceptedLines.Count == 0) return;
 
-        try
+        await _publishEndpoint.PublishWithCorrelationAsync(new GoodsReceiptCompletedEvent
         {
-            await _publishEndpoint.PublishWithCorrelationAsync(new GoodsReceiptCompletedEvent
-            {
-                GoodsReceiptId = receipt.Id, GoodsReceiptNumber = receipt.ReceiptNumber,
-                PurchaseOrderId = receipt.PurchaseOrderId, PurchaseOrderNumber = po?.OrderNumber ?? string.Empty,
-                WarehouseId = receipt.WarehouseId, LocationId = receipt.LocationId,
-                ReceivedByUserId = userId, ReceivedAtUtc = receipt.ReceivedAtUtc, Lines = acceptedLines
-            }, _correlationIdAccessor, cancellationToken).ConfigureAwait(false);
-        }
-        catch (Exception ex) { Logger.Warn(ex, "Failed to publish {EventType} event", "GoodsReceiptCompleted"); }
+            GoodsReceiptId = receipt.Id, GoodsReceiptNumber = receipt.ReceiptNumber,
+            PurchaseOrderId = receipt.PurchaseOrderId, PurchaseOrderNumber = po?.OrderNumber ?? string.Empty,
+            WarehouseId = receipt.WarehouseId, LocationId = receipt.LocationId,
+            ReceivedByUserId = userId, ReceivedAtUtc = receipt.ReceivedAtUtc, Lines = acceptedLines
+        }, _correlationIdAccessor, cancellationToken).ConfigureAwait(false);
     }
 
     private async Task<GoodsReceipt?> GetReceiptWithDetailsAsync(int id, CancellationToken cancellationToken)

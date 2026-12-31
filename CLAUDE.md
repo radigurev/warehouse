@@ -87,7 +87,7 @@ If a request is outside scope, contradicts a spec, or is ambiguous — **STOP an
 | **Error codes & ProblemDetails** | `CHG-ENH-005` | All `Result.Failure(...)` and `.WithErrorCode(...)` calls reference a constant in `Warehouse.Common/ErrorCodes/<Domain>ErrorCodes.cs` — **never** raw string literals. `title` = machine code (SCREAMING_SNAKE_CASE); `detail` = developer English; `type` = `https://warehouse.local/errors/{code}`. Validation responses MUST use the customized factory (codes in `errors` dictionary, not English). Add a matching `errors.<CODE>` entry in `frontend/src/shared/i18n/locales/{en,bg}.ts` in the SAME PR. |
 | **Auth / RBAC** | `SDD-AUTH-001`, `SDD-INFRA-001` §2.3 | Every controller uses `[RequirePermission("resource:action")]`. JWT decoded via `Warehouse.Infrastructure` registration — do NOT add bespoke auth. Audit-worthy state changes publish to `auth.UserActionLogs` via `IAuditService` (in the `auth-service` repo) or to EventLog. |
 | **Sequence generation** | `SDD-INFRA-003` | Human-readable numbers (SO, PO, RMA, PL, SH, …) come from `ISequenceGenerator` — never hand-rolled formatting. |
-| **Domain events** | `SDD-EVTLOG-001`, `.claude/context/infrastructure.md` (MassTransit section) | Event records live in `Warehouse.ServiceModel/Events/`, are `sealed record` with `required` properties + `CorrelationId`. Publishing is fire-and-forget wrapped in try/catch. |
+| **Domain events** | `SDD-EVTLOG-001`, `.claude/context/infrastructure.md` (MassTransit section) | Event records live in `Warehouse.ServiceModel/Events/`, are `sealed record` with `required` properties + `CorrelationId`. Publishing is fire-and-forget: only with `PublishWithCorrelationAsync`, which logs a failed publish and never throws. |
 | **Caching** | `.claude/context/infrastructure.md` (Redis section) | Cache only lookup/reference data, key pattern `{service}:{entity}:all`. Transactional data (stock levels, movements, orders) MUST NOT be cached. Invalidate on any write. |
 | **ISA-95 compliance** | `.claude/context/isa95.md` | New entities classified; new operations mapped; spec references ISA-95 part/section; immutable events for state changes; movement reason codes from the ISA-95 reference. |
 
@@ -206,7 +206,7 @@ Describe proposed changes. Live in `docs/changes/`.
 | 1 | `Nullable` enabled in `.csproj` | Default template setting | Review — may disable if not desired |
 | 2 | `ImplicitUsings` enabled | Default template setting | Review — may disable for explicit control |
 | 3 | `Warehouse.Mapping` references multiple DBModel projects | Shared AutoMapper profiles | Split per-domain if isolation becomes critical |
-| 4 | MassTransit events are fire-and-forget (try/catch) | No outbox pattern yet | Replace with MassTransit transactional outbox when guaranteed delivery is required |
+| 4 | MassTransit events are fire-and-forget (`PublishWithCorrelationAsync` logs a failed publish) | No outbox pattern yet | Replace with MassTransit transactional outbox when guaranteed delivery is required |
 
 ---
 

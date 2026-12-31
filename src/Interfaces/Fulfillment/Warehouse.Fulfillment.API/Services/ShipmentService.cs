@@ -1,7 +1,6 @@
 using AutoMapper;
 using MassTransit;
 using Microsoft.EntityFrameworkCore;
-using NLog;
 using Warehouse.Common.Enums;
 using Warehouse.Common.Models;
 using Warehouse.Fulfillment.API.Interfaces;
@@ -24,7 +23,6 @@ namespace Warehouse.Fulfillment.API.Services;
 /// </summary>
 public sealed class ShipmentService : BaseFulfillmentEntityService, IShipmentService
 {
-    private static readonly NLog.Logger Logger = LogManager.GetCurrentClassLogger();
     private static readonly HashSet<string> TerminalStatuses = [nameof(ShipmentStatus.Delivered), nameof(ShipmentStatus.Returned)];
     private static readonly Dictionary<string, HashSet<string>> ValidTransitions = new()
     {
@@ -255,17 +253,13 @@ public sealed class ShipmentService : BaseFulfillmentEntityService, IShipmentSer
 
     private async Task PublishShipmentDispatchedEventAsync(Shipment shipment, SalesOrder so, int userId, CancellationToken cancellationToken)
     {
-        try
+        await _publishEndpoint.PublishWithCorrelationAsync(new ShipmentDispatchedEvent
         {
-            await _publishEndpoint.PublishWithCorrelationAsync(new ShipmentDispatchedEvent
-            {
-                ShipmentId = shipment.Id, ShipmentNumber = shipment.ShipmentNumber,
-                SalesOrderId = so.Id, SalesOrderNumber = so.OrderNumber,
-                WarehouseId = so.WarehouseId, DispatchedByUserId = userId, DispatchedAtUtc = shipment.DispatchedAtUtc,
-                Lines = shipment.Lines.Select(l => new ShipmentDispatchedLine { ShipmentLineId = l.Id, ProductId = l.ProductId, Quantity = l.Quantity, LocationId = l.LocationId, BatchId = l.BatchId }).ToList()
-            }, _correlationIdAccessor, cancellationToken).ConfigureAwait(false);
-        }
-        catch (Exception ex) { Logger.Warn(ex, "Failed to publish {EventType} event", "ShipmentDispatched"); }
+            ShipmentId = shipment.Id, ShipmentNumber = shipment.ShipmentNumber,
+            SalesOrderId = so.Id, SalesOrderNumber = so.OrderNumber,
+            WarehouseId = so.WarehouseId, DispatchedByUserId = userId, DispatchedAtUtc = shipment.DispatchedAtUtc,
+            Lines = shipment.Lines.Select(l => new ShipmentDispatchedLine { ShipmentLineId = l.Id, ProductId = l.ProductId, Quantity = l.Quantity, LocationId = l.LocationId, BatchId = l.BatchId }).ToList()
+        }, _correlationIdAccessor, cancellationToken).ConfigureAwait(false);
     }
 
     private async Task<Shipment?> GetShipmentWithDetailsAsync(int id, CancellationToken cancellationToken)

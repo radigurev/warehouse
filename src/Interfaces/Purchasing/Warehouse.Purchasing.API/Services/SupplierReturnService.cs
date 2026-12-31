@@ -1,7 +1,6 @@
 using AutoMapper;
 using MassTransit;
 using Microsoft.EntityFrameworkCore;
-using NLog;
 using Warehouse.Common.Enums;
 using Warehouse.Common.ErrorCodes;
 using Warehouse.Common.Models;
@@ -26,7 +25,6 @@ namespace Warehouse.Purchasing.API.Services;
 /// </summary>
 public sealed class SupplierReturnService : BasePurchasingEntityService, ISupplierReturnService
 {
-    private static readonly NLog.Logger Logger = LogManager.GetCurrentClassLogger();
     private readonly IPublishEndpoint _publishEndpoint;
     private readonly ICorrelationIdAccessor _correlationIdAccessor;
     private readonly IPurchaseEventService _eventService;
@@ -125,20 +123,16 @@ public sealed class SupplierReturnService : BasePurchasingEntityService, ISuppli
         sr.Status = nameof(SupplierReturnStatus.Confirmed); sr.ConfirmedAtUtc = DateTime.UtcNow; sr.ConfirmedByUserId = userId;
         await SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 
-        try
+        await _publishEndpoint.PublishWithCorrelationAsync(new SupplierReturnCompletedEvent
         {
-            await _publishEndpoint.PublishWithCorrelationAsync(new SupplierReturnCompletedEvent
+            SupplierReturnId = sr.Id, SupplierReturnNumber = sr.ReturnNumber, SupplierId = sr.SupplierId,
+            ConfirmedByUserId = userId, ConfirmedAtUtc = sr.ConfirmedAtUtc!.Value,
+            Lines = sr.Lines.Select(l => new SupplierReturnCompletedLine
             {
-                SupplierReturnId = sr.Id, SupplierReturnNumber = sr.ReturnNumber, SupplierId = sr.SupplierId,
-                ConfirmedByUserId = userId, ConfirmedAtUtc = sr.ConfirmedAtUtc!.Value,
-                Lines = sr.Lines.Select(l => new SupplierReturnCompletedLine
-                {
-                    SupplierReturnLineId = l.Id, ProductId = l.ProductId, WarehouseId = l.WarehouseId,
-                    LocationId = l.LocationId, Quantity = l.Quantity, BatchId = l.BatchId
-                }).ToList()
-            }, _correlationIdAccessor, cancellationToken).ConfigureAwait(false);
-        }
-        catch (Exception ex) { Logger.Warn(ex, "Failed to publish {EventType} event", "SupplierReturnCompleted"); }
+                SupplierReturnLineId = l.Id, ProductId = l.ProductId, WarehouseId = l.WarehouseId,
+                LocationId = l.LocationId, Quantity = l.Quantity, BatchId = l.BatchId
+            }).ToList()
+        }, _correlationIdAccessor, cancellationToken).ConfigureAwait(false);
 
         await _eventService.RecordEventAsync("SupplierReturnConfirmed", "SupplierReturn", id, userId, null, cancellationToken).ConfigureAwait(false);
 

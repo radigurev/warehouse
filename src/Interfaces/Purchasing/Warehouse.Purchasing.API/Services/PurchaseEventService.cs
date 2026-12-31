@@ -23,7 +23,6 @@ public sealed class PurchaseEventService : BasePurchasingEntityService, IPurchas
 {
     private readonly IPublishEndpoint _publishEndpoint;
     private readonly ICorrelationIdAccessor _correlationIdAccessor;
-    private readonly ILogger<PurchaseEventService> _logger;
 
     /// <summary>
     /// Initializes a new instance with the specified dependencies.
@@ -32,13 +31,11 @@ public sealed class PurchaseEventService : BasePurchasingEntityService, IPurchas
         PurchasingDbContext context,
         IMapper mapper,
         IPublishEndpoint publishEndpoint,
-        ICorrelationIdAccessor correlationIdAccessor,
-        ILogger<PurchaseEventService> logger)
+        ICorrelationIdAccessor correlationIdAccessor)
         : base(context, mapper)
     {
         _publishEndpoint = publishEndpoint;
         _correlationIdAccessor = correlationIdAccessor;
-        _logger = logger;
     }
 
     /// <inheritdoc />
@@ -65,25 +62,17 @@ public sealed class PurchaseEventService : BasePurchasingEntityService, IPurchas
         Context.PurchaseEvents.Add(purchaseEvent);
         await SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 
-        try
+        await _publishEndpoint.PublishWithCorrelationAsync(new PurchaseEventOccurredEvent
         {
-            await _publishEndpoint.PublishWithCorrelationAsync(new PurchaseEventOccurredEvent
-            {
-                EventType = eventType,
-                EntityType = entityType,
-                EntityId = entityId,
-                UserId = userId,
-                OccurredAtUtc = purchaseEvent.OccurredAtUtc,
-                Payload = payload,
-                SupplierName = supplierName,
-                DocumentNumber = documentNumber
-            }, _correlationIdAccessor, cancellationToken).ConfigureAwait(false);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "Failed to publish PurchaseEventOccurredEvent for {EventType} {EntityType}:{EntityId}",
-                eventType, entityType, entityId);
-        }
+            EventType = eventType,
+            EntityType = entityType,
+            EntityId = entityId,
+            UserId = userId,
+            OccurredAtUtc = purchaseEvent.OccurredAtUtc,
+            Payload = payload,
+            SupplierName = supplierName,
+            DocumentNumber = documentNumber
+        }, _correlationIdAccessor, cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc />

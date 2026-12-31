@@ -303,9 +303,9 @@ Health check endpoints (registered in `UseWarehousePipeline`):
 
 **Event publishing pattern** (enforced by consuming services):
 
-- Inject `IPublishEndpoint` into services that publish domain events.
+- Inject the scoped `IPublishEndpoint`, never `IBus`, and `ICorrelationIdAccessor` into services that publish domain events. `IBus` would go around the in-memory outbox of the consumers.
 - Publish events after `SaveChangesAsync` succeeds.
-- Wrap `_publishEndpoint.Publish(...)` in `try/catch` with an empty catch or logged warning -- RabbitMQ unavailability MUST NOT break the main operation (fire-and-forget).
+- Publish only with `PublishWithCorrelationAsync`. It sets the correlation ID and MUST NOT throw: a failed publish is logged as a warning with the event type and the event's fields. Callers MUST NOT wrap it in `try/catch`. RabbitMQ unavailability MUST NOT break the main operation (fire-and-forget).
 - Event contracts MUST be `sealed record` types with `required` properties, defined in `Warehouse.ServiceModel/Events/`.
 - Event naming convention: `{Entity}{PastTenseVerb}Event` (e.g., `StockMovementRecordedEvent`).
 
@@ -440,7 +440,7 @@ Swagger UI MUST only be enabled in Development environment (enforced by `UseWare
 | V3 | `Jwt:Audience` | Required. | App fails to start if missing. |
 | V4 | `ConnectionStrings:WarehouseDb` | Required for health checks. | SQL Server health check reports unhealthy. |
 | V5 | `ConnectionStrings:Redis` | Optional. Defaults to `"localhost:6379"`. | Cache operations fail; services fall back to database. |
-| V6 | `RabbitMQ:Host` | Optional. Defaults to `"localhost"`. | Events silently dropped (fire-and-forget pattern). |
+| V6 | `RabbitMQ:Host` | Optional. Defaults to `"localhost"`. | Events dropped, each with a warning in the log (fire-and-forget pattern). |
 | V7 | `RabbitMQ:Username` | Optional. Defaults to `"warehouse"`. | Connection fails if credentials are wrong. |
 | V8 | `RabbitMQ:Password` | Optional. Defaults to `"warehouse"`. | Connection fails if credentials are wrong. |
 | V9 | `OpenTelemetry:OtlpEndpoint` | Optional. Defaults to `"http://localhost:4317"`. | Traces not exported. |
@@ -465,7 +465,7 @@ Swagger UI MUST only be enabled in Development environment (enforced by `UseWare
 | E2 | Missing or invalid JWT token | 401 | *(JWT Bearer default)* | *(Framework default challenge response)* |
 | E3 | Valid JWT but insufficient permissions (`PermissionAuthorizationHandler` fails) | 403 | *(Framework default forbid response)* | *(Framework default forbid response)* |
 | E5 | Redis unavailable | -- | -- | Falls back to database. No error exposed to client. |
-| E6 | RabbitMQ unavailable during event publish | -- | -- | Event silently dropped. No error exposed to client. |
+| E6 | RabbitMQ unavailable during event publish | -- | -- | Event dropped with a warning in the log. No error exposed to client. |
 | E7 | OTLP endpoint unavailable | -- | -- | Traces not exported. No error exposed to client. |
 | E8 | `Result` failure mapped by `BaseApiController.ToProblemResult` | *(from Result)* | *(from Result)* | ProblemDetails with type `https://warehouse.local/errors/{errorCode}` |
 
@@ -509,6 +509,7 @@ All error responses produced by `BaseApiController` and `GlobalExceptionHandlerM
 - **v4 -- Plain code instead of patterns (2026-12-31)** (non-breaking in this repo)
   - §2.11 says how the queue of a generic consumer is named. Reason: EventLog now reads its seven queues with one generic consumer
   - Added §2.18, the column filters. Reason: the library is now only as large as the filters the SPA sends, a second navigation of the same type and an enum column answered 500, and some texts were read as commands
+  - §2.11, V6 and E6: `PublishWithCorrelationAsync` catches and logs a failed publish itself. Reason: four services dropped failed events without a log line and skipped the event after them
 
 ---
 
@@ -565,6 +566,11 @@ All error responses produced by `BaseApiController` and `GlobalExceptionHandlerM
 - `SendAsync_CorrelationIdInContext_AddsHeaderToOutboundRequest` [Unit]
 - `SendAsync_NoCorrelationId_DoesNotAddHeader` [Unit]
 
+### Unit Tests -- CorrelatedPublishExtensionsTests
+
+- `PublishWithCorrelationAsync_PublishFails_LogsWarningAndReturns` [Unit]
+- `CustomerServiceTests.CreateAsync_PublishFails_SucceedsAndPublishesAuditEvent` [Unit] (in `Warehouse.Customers.API.Tests`)
+
 ### Unit Tests -- IQueryableExtensionsTests (in `Warehouse.Inventory.API.Tests`)
 
 - `ApplyFilter_EachOperatorAndPath_ReturnsMatchingRows` [Unit]
@@ -594,6 +600,7 @@ All error responses produced by `BaseApiController` and `GlobalExceptionHandlerM
 | `src/Warehouse.Infrastructure/Controllers/BaseApiController.cs` | Abstract base controller with Result helpers |
 | `src/Warehouse.Infrastructure/Services/BaseEntityService.cs` | Abstract base service with EF Core helpers |
 | `src/Warehouse.Infrastructure/Services/PrimaryFlagHelper.cs` | Static utility for IsPrimary/IsDefault management |
+| `src/Warehouse.Infrastructure/Correlation/CorrelatedPublishExtensions.cs` | `PublishWithCorrelationAsync`, the only way to publish a domain event |
 | `src/Warehouse.Infrastructure/Configuration/FeatureFlags.cs` | Feature flag name constants |
 | `src/Warehouse.Auth.AspNetCore/Configuration/JwtSettings.cs` | Strongly-typed JWT configuration model (extracted package, CHG-REFAC-015) |
 | `src/Warehouse.GenericFiltering/Extensions/IQueryableExtensions.cs` | `ApplyFilter`, the column filters of the list endpoints |

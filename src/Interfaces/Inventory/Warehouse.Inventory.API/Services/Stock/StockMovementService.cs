@@ -201,33 +201,27 @@ public sealed class StockMovementService : BaseInventoryEntityService, IStockMov
     /// <inheritdoc />
     public async Task PublishRecordedAsync(StockMovement movement, CancellationToken cancellationToken)
     {
-        try
+        await _publishEndpoint.PublishWithCorrelationAsync(new StockMovementRecordedEvent
         {
-            await _publishEndpoint.PublishWithCorrelationAsync(new StockMovementRecordedEvent
-            {
-                MovementId = movement.Id,
-                ProductId = movement.ProductId,
-                WarehouseId = movement.WarehouseId,
-                Quantity = movement.Quantity,
-                ReasonCode = movement.ReasonCode,
-                CreatedByUserId = movement.CreatedByUserId,
-                Timestamp = movement.CreatedAtUtc
-            }, _correlationIdAccessor, cancellationToken).ConfigureAwait(false);
+            MovementId = movement.Id,
+            ProductId = movement.ProductId,
+            WarehouseId = movement.WarehouseId,
+            Quantity = movement.Quantity,
+            ReasonCode = movement.ReasonCode,
+            CreatedByUserId = movement.CreatedByUserId,
+            Timestamp = movement.CreatedAtUtc
+        }, _correlationIdAccessor, cancellationToken).ConfigureAwait(false);
 
-            await _publishEndpoint.PublishWithCorrelationAsync(new InventoryEventOccurredEvent
-            {
-                EventType = "StockMovementRecorded",
-                EntityType = "StockMovement",
-                EntityId = movement.Id,
-                UserId = movement.CreatedByUserId,
-                OccurredAtUtc = movement.CreatedAtUtc,
-                WarehouseName = movement.WarehouseId.ToString(),
-                ProductInfo = movement.ProductId.ToString()
-            }, _correlationIdAccessor, cancellationToken).ConfigureAwait(false);
-        }
-        catch (Exception)
+        await _publishEndpoint.PublishWithCorrelationAsync(new InventoryEventOccurredEvent
         {
-        }
+            EventType = "StockMovementRecorded",
+            EntityType = "StockMovement",
+            EntityId = movement.Id,
+            UserId = movement.CreatedByUserId,
+            OccurredAtUtc = movement.CreatedAtUtc,
+            WarehouseName = movement.WarehouseId.ToString(),
+            ProductInfo = movement.ProductId.ToString()
+        }, _correlationIdAccessor, cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc />

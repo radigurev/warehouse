@@ -1,8 +1,10 @@
 using FluentAssertions;
+using MassTransit;
 using Microsoft.EntityFrameworkCore;
 using Moq;
 using Warehouse.Common.ErrorCodes;
 using Warehouse.Common.Models;
+using Warehouse.Correlation;
 using Warehouse.Infrastructure.Sequences;
 using Warehouse.Quality.API.Constants;
 using Warehouse.Quality.API.Interfaces;
@@ -28,7 +30,8 @@ public sealed class InspectionOrderServiceTests : QualityTestBase
     private Mock<IInventoryClient> _mockInventoryClient = null!;
     private Mock<ISequenceGenerator> _mockSequenceGenerator = null!;
     private Mock<IQualityEventService> _mockEventService = null!;
-    private Mock<IQualityPublishEndpointWrapper> _mockPublishWrapper = null!;
+    private Mock<IPublishEndpoint> _mockPublishEndpoint = null!;
+    private Mock<ICorrelationIdAccessor> _mockCorrelationIdAccessor = null!;
     private InspectionOrderService _sut = null!;
 
     [SetUp]
@@ -38,7 +41,8 @@ public sealed class InspectionOrderServiceTests : QualityTestBase
         _mockInventoryClient = new Mock<IInventoryClient>(MockBehavior.Loose);
         _mockSequenceGenerator = new Mock<ISequenceGenerator>();
         _mockEventService = new Mock<IQualityEventService>();
-        _mockPublishWrapper = new Mock<IQualityPublishEndpointWrapper>();
+        _mockPublishEndpoint = new Mock<IPublishEndpoint>();
+        _mockCorrelationIdAccessor = new Mock<ICorrelationIdAccessor>();
 
         ConfigureDefaultInventory();
         _mockSequenceGenerator
@@ -47,7 +51,8 @@ public sealed class InspectionOrderServiceTests : QualityTestBase
 
         _sut = new InspectionOrderService(
             Context, Mapper, _mockInventoryClient.Object,
-            _mockSequenceGenerator.Object, _mockEventService.Object, _mockPublishWrapper.Object);
+            _mockSequenceGenerator.Object, _mockEventService.Object,
+            _mockPublishEndpoint.Object, _mockCorrelationIdAccessor.Object);
     }
 
     private void ConfigureDefaultInventory(bool requiresBatchTracking = false)
@@ -480,11 +485,14 @@ public sealed class InspectionOrderServiceTests : QualityTestBase
             result.Value!.Status.Should().Be(InspectionOrderStatus.Completed);
             result.Value.AggregateResult.Should().Be(TestExecutionOutcome.Passed);
         }
-        _mockPublishWrapper.Verify(p => p.PublishInspectionCompletedAsync(
-            It.IsAny<InspectionOrder>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()),
+        _mockPublishEndpoint.Verify(p => p.Publish(
+            It.Is<QualityInspectionCompletedEvent>(e =>
+                e.InspectionOrderId == order.Id && e.Result == TestExecutionOutcome.Passed &&
+                e.LineCount == 1 && e.FailedLineCount == 0 && e.CompletedByUserId == 1),
+            It.IsAny<CancellationToken>()),
             Times.Once);
-        _mockPublishWrapper.Verify(p => p.PublishInspectionFailedAsync(
-            It.IsAny<InspectionOrder>(), It.IsAny<IReadOnlyList<QualityInspectionFailedLine>>(), It.IsAny<CancellationToken>()),
+        _mockPublishEndpoint.Verify(p => p.Publish(
+            It.IsAny<QualityInspectionFailedEvent>(), It.IsAny<CancellationToken>()),
             Times.Never);
     }
 
@@ -508,9 +516,10 @@ public sealed class InspectionOrderServiceTests : QualityTestBase
             result.IsSuccess.Should().BeTrue();
             result.Value!.AggregateResult.Should().Be(TestExecutionOutcome.Failed);
         }
-        _mockPublishWrapper.Verify(p => p.PublishInspectionFailedAsync(
-            It.IsAny<InspectionOrder>(),
-            It.Is<IReadOnlyList<QualityInspectionFailedLine>>(snaps => snaps.Count == 1),
+        _mockPublishEndpoint.Verify(p => p.Publish(
+            It.Is<QualityInspectionFailedEvent>(e =>
+                e.InspectionOrderId == order.Id && e.Result == TestExecutionOutcome.Failed &&
+                e.FailedLineSnapshots.Count == 1 && e.FailedLineSnapshots[0].ProductId == 200),
             It.IsAny<CancellationToken>()),
             Times.Once);
     }
@@ -533,8 +542,10 @@ public sealed class InspectionOrderServiceTests : QualityTestBase
         // Assert
         result.IsSuccess.Should().BeTrue();
         result.Value!.AggregateResult.Should().Be(TestExecutionOutcome.Inconclusive);
-        _mockPublishWrapper.Verify(p => p.PublishInspectionFailedAsync(
-            It.IsAny<InspectionOrder>(), It.IsAny<IReadOnlyList<QualityInspectionFailedLine>>(), It.IsAny<CancellationToken>()),
+        _mockPublishEndpoint.Verify(p => p.Publish(
+            It.Is<QualityInspectionFailedEvent>(e =>
+                e.InspectionOrderId == order.Id && e.Result == TestExecutionOutcome.Inconclusive && e.FailedLineSnapshots.Count == 1),
+            It.IsAny<CancellationToken>()),
             Times.Once);
     }
 

@@ -120,7 +120,6 @@ static void ConfigureCrossServiceClients(IServiceCollection services, IConfigura
 static void ConfigureApplicationServices(IServiceCollection services)
 {
     services.AddScoped<IQualityEventService, QualityEventService>();
-    services.AddScoped<IQualityPublishEndpointWrapper, QualityPublishEndpointWrapper>();
     services.AddScoped<IQualityTestService, QualityTestService>();
     services.AddScoped<IInspectionOrderService, InspectionOrderService>();
     services.AddScoped<ITestExecutionService, TestExecutionService>();

@@ -1,7 +1,10 @@
 using AutoMapper;
+using MassTransit;
 using Microsoft.EntityFrameworkCore;
 using Warehouse.Common.ErrorCodes;
 using Warehouse.Common.Models;
+using Warehouse.Correlation;
+using Warehouse.Infrastructure.Correlation;
 using Warehouse.Quality.API.Constants;
 using Warehouse.Quality.API.Interfaces;
 using Warehouse.Quality.API.Services.Base;
@@ -10,6 +13,7 @@ using Warehouse.Quality.DBModel.Models;
 using Warehouse.ServiceModel.Clients;
 using Warehouse.ServiceModel.DTOs.Inventory;
 using Warehouse.ServiceModel.DTOs.Quality;
+using Warehouse.ServiceModel.Events;
 using Warehouse.ServiceModel.Requests.Quality;
 using Warehouse.ServiceModel.Responses;
 using Warehouse.ServiceModel.Responses.Quality;
@@ -23,7 +27,8 @@ public sealed class QualityHoldService : BaseQualityEntityService, IQualityHoldS
 {
     private readonly IInventoryClient _inventoryClient;
     private readonly IQualityEventService _eventService;
-    private readonly IQualityPublishEndpointWrapper _publishWrapper;
+    private readonly IPublishEndpoint _publishEndpoint;
+    private readonly ICorrelationIdAccessor _correlationIdAccessor;
 
     /// <summary>
     /// Initializes a new instance with the specified dependencies.
@@ -33,12 +38,14 @@ public sealed class QualityHoldService : BaseQualityEntityService, IQualityHoldS
         IMapper mapper,
         IInventoryClient inventoryClient,
         IQualityEventService eventService,
-        IQualityPublishEndpointWrapper publishWrapper)
+        IPublishEndpoint publishEndpoint,
+        ICorrelationIdAccessor correlationIdAccessor)
         : base(context, mapper)
     {
         _inventoryClient = inventoryClient;
         _eventService = eventService;
-        _publishWrapper = publishWrapper;
+        _publishEndpoint = publishEndpoint;
+        _correlationIdAccessor = correlationIdAccessor;
     }
 
     /// <inheritdoc />
@@ -98,7 +105,7 @@ public sealed class QualityHoldService : BaseQualityEntityService, IQualityHoldS
             QualityEventTypes.QualityHoldPlaced, QualityEntityTypes.QualityHold,
             hold.Id, userId, payload: null, cancellationToken).ConfigureAwait(false);
 
-        await _publishWrapper.PublishHoldPlacedAsync(hold, cancellationToken).ConfigureAwait(false);
+        await PublishHoldPlacedAsync(hold, cancellationToken).ConfigureAwait(false);
 
         return MapToResult<QualityHold, QualityHoldDto>(hold);
     }
@@ -122,7 +129,7 @@ public sealed class QualityHoldService : BaseQualityEntityService, IQualityHoldS
             QualityEventTypes.QualityHoldReleased, QualityEntityTypes.QualityHold,
             hold.Id, userId, payload: null, cancellationToken).ConfigureAwait(false);
 
-        await _publishWrapper.PublishHoldReleasedAsync(hold, cancellationToken).ConfigureAwait(false);
+        await PublishHoldReleasedAsync(hold, cancellationToken).ConfigureAwait(false);
 
         return MapToResult<QualityHold, QualityHoldDto>(hold);
     }
@@ -238,5 +245,46 @@ public sealed class QualityHoldService : BaseQualityEntityService, IQualityHoldS
             query = query.Where(h => h.PlacedAtUtc <= request.PlacedTo.Value);
 
         return query;
+    }
+
+    /// <summary>
+    /// Publishes the event for a placed quality hold.
+    /// </summary>
+    private async Task PublishHoldPlacedAsync(QualityHold hold, CancellationToken cancellationToken)
+    {
+        await _publishEndpoint.PublishWithCorrelationAsync(new QualityHoldPlacedEvent
+        {
+            QualityHoldId = hold.Id,
+            ProductId = hold.ProductId,
+            BatchId = hold.BatchId,
+            WarehouseId = hold.WarehouseId,
+            LocationId = hold.LocationId,
+            Reason = hold.Reason,
+            InspectionOrderId = hold.InspectionOrderId,
+            PlacedByUserId = hold.PlacedByUserId,
+            PlacedAtUtc = hold.PlacedAtUtc
+        }, _correlationIdAccessor, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Publishes the event for a released quality hold.
+    /// </summary>
+    private async Task PublishHoldReleasedAsync(QualityHold hold, CancellationToken cancellationToken)
+    {
+        await _publishEndpoint.PublishWithCorrelationAsync(new QualityHoldReleasedEvent
+        {
+            QualityHoldId = hold.Id,
+            ProductId = hold.ProductId,
+            BatchId = hold.BatchId,
+            WarehouseId = hold.WarehouseId,
+            LocationId = hold.LocationId,
+            Reason = hold.Reason,
+            InspectionOrderId = hold.InspectionOrderId,
+            PlacedByUserId = hold.PlacedByUserId,
+            PlacedAtUtc = hold.PlacedAtUtc,
+            ReleasedByUserId = hold.ReleasedByUserId ?? 0,
+            ReleasedAtUtc = hold.ReleasedAtUtc ?? DateTime.UtcNow,
+            ReleaseReason = hold.ReleaseReason
+        }, _correlationIdAccessor, cancellationToken).ConfigureAwait(false);
     }
 }

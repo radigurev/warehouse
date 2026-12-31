@@ -72,7 +72,7 @@ docker compose -f docker-compose.infrastructure.yml up -d
 - **When to publish:** All operations that change material state (movements, adjustments, transfers) and key business events (customer created) MUST publish a domain event via `IPublishEndpoint`.
 - **Event contracts:** Define as `sealed record` in `src/Warehouse.ServiceModel/Events/`. Use `required` properties. **Include `CorrelationId` property** on the parent event (not on sub-records).
 - **Event naming:** `{Entity}{PastTenseVerb}Event` (e.g., `StockMovementRecordedEvent`, `CustomerCreatedEvent`)
-- **Fire-and-forget:** Wrap `_publishEndpoint.Publish(...)` in try/catch — RabbitMQ unavailability MUST NOT break the main operation.
+- **Fire-and-forget:** Publish only with `PublishWithCorrelationAsync`. It logs a failed publish as a warning and never throws, so no try/catch around it.
 - **Extension method:** `services.AddWarehouseMessageBus(configuration)` — already called in Customers, Inventory `Program.cs`. Add to new services that publish events.
 - **Config keys:** `RabbitMQ:Host`, `RabbitMQ:Username`, `RabbitMQ:Password`
 - **Testing:** Use `services.AddMassTransitTestHarness()` in integration test `ConfigureTestServices` to avoid real RabbitMQ connections.

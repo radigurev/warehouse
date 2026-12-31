@@ -22,7 +22,6 @@ public sealed class QualityEventService : BaseQualityEntityService, IQualityEven
 {
     private readonly IPublishEndpoint _publishEndpoint;
     private readonly ICorrelationIdAccessor _correlationIdAccessor;
-    private readonly ILogger<QualityEventService> _logger;
 
     /// <summary>
     /// Initializes a new instance with the specified dependencies.
@@ -31,13 +30,11 @@ public sealed class QualityEventService : BaseQualityEntityService, IQualityEven
         QualityDbContext context,
         IMapper mapper,
         IPublishEndpoint publishEndpoint,
-        ICorrelationIdAccessor correlationIdAccessor,
-        ILogger<QualityEventService> logger)
+        ICorrelationIdAccessor correlationIdAccessor)
         : base(context, mapper)
     {
         _publishEndpoint = publishEndpoint;
         _correlationIdAccessor = correlationIdAccessor;
-        _logger = logger;
     }
 
     /// <inheritdoc />
@@ -67,25 +64,17 @@ public sealed class QualityEventService : BaseQualityEntityService, IQualityEven
         Context.QualityEvents.Add(qualityEvent);
         await SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 
-        try
+        await _publishEndpoint.PublishWithCorrelationAsync(new QualityEventOccurredEvent
         {
-            await _publishEndpoint.PublishWithCorrelationAsync(new QualityEventOccurredEvent
-            {
-                EventType = eventType,
-                EntityType = entityType,
-                EntityId = entityId,
-                UserId = userId,
-                OccurredAtUtc = qualityEvent.OccurredAtUtc,
-                Payload = payload,
-                InspectionOrderNumber = inspectionOrderNumber,
-                QualityTestCode = qualityTestCode
-            }, _correlationIdAccessor, cancellationToken).ConfigureAwait(false);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "Failed to publish QualityEventOccurredEvent for {EventType} {EntityType}:{EntityId}",
-                eventType, entityType, entityId);
-        }
+            EventType = eventType,
+            EntityType = entityType,
+            EntityId = entityId,
+            UserId = userId,
+            OccurredAtUtc = qualityEvent.OccurredAtUtc,
+            Payload = payload,
+            InspectionOrderNumber = inspectionOrderNumber,
+            QualityTestCode = qualityTestCode
+        }, _correlationIdAccessor, cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc />

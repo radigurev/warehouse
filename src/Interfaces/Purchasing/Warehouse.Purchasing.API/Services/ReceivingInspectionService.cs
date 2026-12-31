@@ -1,7 +1,6 @@
 using AutoMapper;
 using MassTransit;
 using Microsoft.EntityFrameworkCore;
-using NLog;
 using Warehouse.Common.Enums;
 using Warehouse.Common.Models;
 using Warehouse.Correlation;
@@ -22,7 +21,6 @@ namespace Warehouse.Purchasing.API.Services;
 /// </summary>
 public sealed class ReceivingInspectionService : BasePurchasingEntityService, IReceivingInspectionService
 {
-    private static readonly NLog.Logger Logger = LogManager.GetCurrentClassLogger();
     private readonly IPublishEndpoint _publishEndpoint;
     private readonly ICorrelationIdAccessor _correlationIdAccessor;
     private readonly IPurchaseEventService _eventService;
@@ -85,21 +83,17 @@ public sealed class ReceivingInspectionService : BasePurchasingEntityService, IR
 
         if (request.Resolution == nameof(InspectionStatus.Accepted))
         {
-            try
+            await _publishEndpoint.PublishWithCorrelationAsync(new GoodsReceiptLineAcceptedEvent
             {
-                await _publishEndpoint.PublishWithCorrelationAsync(new GoodsReceiptLineAcceptedEvent
-                {
-                    GoodsReceiptId = receiptId, GoodsReceiptLineId = lineId,
-                    ProductId = line.PurchaseOrderLine?.ProductId ?? 0,
-                    WarehouseId = line.GoodsReceipt.WarehouseId, LocationId = line.GoodsReceipt.LocationId,
-                    Quantity = line.ReceivedQuantity, BatchNumber = line.BatchNumber,
-                    ManufacturingDate = line.ManufacturingDate, ExpiryDate = line.ExpiryDate,
-                    PurchaseOrderNumber = line.GoodsReceipt.PurchaseOrder.OrderNumber,
-                    GoodsReceiptNumber = line.GoodsReceipt.ReceiptNumber,
-                    AcceptedByUserId = userId, AcceptedAtUtc = DateTime.UtcNow
-                }, _correlationIdAccessor, cancellationToken).ConfigureAwait(false);
-            }
-            catch (Exception ex) { Logger.Warn(ex, "Failed to publish {EventType} event", "GoodsReceiptLineAccepted"); }
+                GoodsReceiptId = receiptId, GoodsReceiptLineId = lineId,
+                ProductId = line.PurchaseOrderLine?.ProductId ?? 0,
+                WarehouseId = line.GoodsReceipt.WarehouseId, LocationId = line.GoodsReceipt.LocationId,
+                Quantity = line.ReceivedQuantity, BatchNumber = line.BatchNumber,
+                ManufacturingDate = line.ManufacturingDate, ExpiryDate = line.ExpiryDate,
+                PurchaseOrderNumber = line.GoodsReceipt.PurchaseOrder.OrderNumber,
+                GoodsReceiptNumber = line.GoodsReceipt.ReceiptNumber,
+                AcceptedByUserId = userId, AcceptedAtUtc = DateTime.UtcNow
+            }, _correlationIdAccessor, cancellationToken).ConfigureAwait(false);
         }
 
         return MapToResult<GoodsReceiptLine, GoodsReceiptLineDto>(line);

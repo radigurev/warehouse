@@ -1,7 +1,6 @@
 using AutoMapper;
 using MassTransit;
 using Microsoft.EntityFrameworkCore;
-using NLog;
 using Warehouse.Common.Enums;
 using Warehouse.Common.ErrorCodes;
 using Warehouse.Common.Models;
@@ -27,7 +26,6 @@ namespace Warehouse.Fulfillment.API.Services;
 /// </summary>
 public sealed class PickListService : BaseFulfillmentEntityService, IPickListService
 {
-    private static readonly NLog.Logger Logger = LogManager.GetCurrentClassLogger();
     private readonly IPublishEndpoint _publishEndpoint;
     private readonly ICorrelationIdAccessor _correlationIdAccessor;
     private readonly IFulfillmentEventService _eventService;
@@ -430,47 +428,35 @@ public sealed class PickListService : BaseFulfillmentEntityService, IPickListSer
 
     private async Task PublishReservationRequestedAsync(PickList pickList, SalesOrder so, int userId, CancellationToken cancellationToken)
     {
-        try
+        await _publishEndpoint.PublishWithCorrelationAsync(new StockReservationRequestedEvent
         {
-            await _publishEndpoint.PublishWithCorrelationAsync(new StockReservationRequestedEvent
-            {
-                PickListId = pickList.Id, PickListNumber = pickList.PickListNumber,
-                SalesOrderId = so.Id, SalesOrderNumber = so.OrderNumber,
-                RequestedByUserId = userId, RequestedAtUtc = DateTime.UtcNow,
-                Lines = pickList.Lines.Select(l => new StockReservationLine { PickListLineId = l.Id, ProductId = l.ProductId, WarehouseId = l.WarehouseId, LocationId = l.LocationId, Quantity = l.RequestedQuantity }).ToList()
-            }, _correlationIdAccessor, cancellationToken).ConfigureAwait(false);
-        }
-        catch (Exception ex) { Logger.Warn(ex, "Failed to publish {EventType} event", "StockReservationRequested"); }
+            PickListId = pickList.Id, PickListNumber = pickList.PickListNumber,
+            SalesOrderId = so.Id, SalesOrderNumber = so.OrderNumber,
+            RequestedByUserId = userId, RequestedAtUtc = DateTime.UtcNow,
+            Lines = pickList.Lines.Select(l => new StockReservationLine { PickListLineId = l.Id, ProductId = l.ProductId, WarehouseId = l.WarehouseId, LocationId = l.LocationId, Quantity = l.RequestedQuantity }).ToList()
+        }, _correlationIdAccessor, cancellationToken).ConfigureAwait(false);
     }
 
     private async Task PublishReservationReleasedForShortPickAsync(PickList pickList, PickListLine line, int userId, CancellationToken cancellationToken)
     {
         decimal releasedQty = line.RequestedQuantity - (line.ActualQuantity ?? 0);
-        try
+        await _publishEndpoint.PublishWithCorrelationAsync(new StockReservationReleasedEvent
         {
-            await _publishEndpoint.PublishWithCorrelationAsync(new StockReservationReleasedEvent
-            {
-                PickListId = pickList.Id, PickListNumber = pickList.PickListNumber,
-                SalesOrderId = pickList.SalesOrderId, ReleasedByUserId = userId, ReleasedAtUtc = DateTime.UtcNow,
-                Lines = [new StockReservationLine { PickListLineId = line.Id, ProductId = line.ProductId, WarehouseId = line.WarehouseId, LocationId = line.LocationId, Quantity = releasedQty }]
-            }, _correlationIdAccessor, cancellationToken).ConfigureAwait(false);
-        }
-        catch (Exception ex) { Logger.Warn(ex, "Failed to publish {EventType} event", "StockReservationReleased"); }
+            PickListId = pickList.Id, PickListNumber = pickList.PickListNumber,
+            SalesOrderId = pickList.SalesOrderId, ReleasedByUserId = userId, ReleasedAtUtc = DateTime.UtcNow,
+            Lines = [new StockReservationLine { PickListLineId = line.Id, ProductId = line.ProductId, WarehouseId = line.WarehouseId, LocationId = line.LocationId, Quantity = releasedQty }]
+        }, _correlationIdAccessor, cancellationToken).ConfigureAwait(false);
     }
 
     private async Task PublishReservationReleasedForCancelAsync(PickList pickList, List<PickListLine> unpickedLines, int userId, CancellationToken cancellationToken)
     {
         if (unpickedLines.Count == 0) return;
-        try
+        await _publishEndpoint.PublishWithCorrelationAsync(new StockReservationReleasedEvent
         {
-            await _publishEndpoint.PublishWithCorrelationAsync(new StockReservationReleasedEvent
-            {
-                PickListId = pickList.Id, PickListNumber = pickList.PickListNumber,
-                SalesOrderId = pickList.SalesOrderId, ReleasedByUserId = userId, ReleasedAtUtc = DateTime.UtcNow,
-                Lines = unpickedLines.Select(l => new StockReservationLine { PickListLineId = l.Id, ProductId = l.ProductId, WarehouseId = l.WarehouseId, LocationId = l.LocationId, Quantity = l.RequestedQuantity }).ToList()
-            }, _correlationIdAccessor, cancellationToken).ConfigureAwait(false);
-        }
-        catch (Exception ex) { Logger.Warn(ex, "Failed to publish {EventType} event", "StockReservationReleased"); }
+            PickListId = pickList.Id, PickListNumber = pickList.PickListNumber,
+            SalesOrderId = pickList.SalesOrderId, ReleasedByUserId = userId, ReleasedAtUtc = DateTime.UtcNow,
+            Lines = unpickedLines.Select(l => new StockReservationLine { PickListLineId = l.Id, ProductId = l.ProductId, WarehouseId = l.WarehouseId, LocationId = l.LocationId, Quantity = l.RequestedQuantity }).ToList()
+        }, _correlationIdAccessor, cancellationToken).ConfigureAwait(false);
     }
 
     private async Task<string> GeneratePickListNumberAsync(CancellationToken cancellationToken)

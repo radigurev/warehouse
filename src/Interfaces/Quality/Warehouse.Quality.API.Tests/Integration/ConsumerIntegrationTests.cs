@@ -209,7 +209,7 @@ public sealed class ConsumerIntegrationTests : QualityApiTestBase
         await harness.InactivityTask;
 
         // Assert
-        // The QualityInspectionCreatedEvent is published by the wrapper using the ambient
+        // The QualityInspectionCreatedEvent is published by the service using the ambient
         // correlation id; the InboundCorrelationFilter writes the inbound id into the scoped
         // accessor. We assert the order was created (downstream verification of the publish
         // chain belongs in dedicated MassTransit harness assertions which are flaky on

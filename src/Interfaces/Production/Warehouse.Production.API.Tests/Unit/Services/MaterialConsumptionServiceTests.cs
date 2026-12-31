@@ -1,8 +1,10 @@
 using FluentAssertions;
+using MassTransit;
 using Microsoft.EntityFrameworkCore;
 using Moq;
 using Warehouse.Common.ErrorCodes;
 using Warehouse.Common.Models;
+using Warehouse.Correlation;
 using Warehouse.Production.API.Constants;
 using Warehouse.Production.API.Interfaces;
 using Warehouse.Production.API.Services;
@@ -11,6 +13,7 @@ using Warehouse.Production.DBModel.Models;
 using Warehouse.ServiceModel.Clients;
 using Warehouse.ServiceModel.DTOs.Inventory;
 using Warehouse.ServiceModel.DTOs.Production;
+using Warehouse.ServiceModel.Events;
 using Warehouse.ServiceModel.Requests.Production;
 using Warehouse.ServiceModel.Responses;
 
@@ -30,7 +33,8 @@ public sealed class MaterialConsumptionServiceTests : ProductionTestBase
 
     private Mock<IInventoryClient> _mockInventoryClient = null!;
     private Mock<IProductionEventService> _mockEventService = null!;
-    private Mock<IPublishEndpointWrapper> _mockPublishWrapper = null!;
+    private Mock<IPublishEndpoint> _mockPublishEndpoint = null!;
+    private Mock<ICorrelationIdAccessor> _mockCorrelationIdAccessor = null!;
     private MaterialConsumptionService _sut = null!;
 
     [SetUp]
@@ -39,13 +43,15 @@ public sealed class MaterialConsumptionServiceTests : ProductionTestBase
         base.SetUp();
         _mockInventoryClient = new Mock<IInventoryClient>();
         _mockEventService = new Mock<IProductionEventService>();
-        _mockPublishWrapper = new Mock<IPublishEndpointWrapper>();
+        _mockPublishEndpoint = new Mock<IPublishEndpoint>();
+        _mockCorrelationIdAccessor = new Mock<ICorrelationIdAccessor>();
 
         ConfigureProductMock(requiresBatchTracking: false);
         ConfigureStockMock(AmpleStockQuantity);
 
         _sut = new MaterialConsumptionService(
-            Context, Mapper, _mockInventoryClient.Object, _mockEventService.Object, _mockPublishWrapper.Object);
+            Context, Mapper, _mockInventoryClient.Object, _mockEventService.Object,
+            _mockPublishEndpoint.Object, _mockCorrelationIdAccessor.Object);
     }
 
     [Test]
@@ -68,8 +74,13 @@ public sealed class MaterialConsumptionServiceTests : ProductionTestBase
         // Assert
         result.IsSuccess.Should().BeTrue();
         result.Value!.Quantity.Should().Be(5m);
-        _mockPublishWrapper.Verify(
-            p => p.PublishMaterialConsumedAsync(It.IsAny<MaterialConsumption>(), order.MoNumber, It.IsAny<CancellationToken>()),
+        _mockPublishEndpoint.Verify(
+            p => p.Publish(
+                It.Is<MaterialConsumedEvent>(e =>
+                    e.ProductionOrderId == order.Id && e.ProductionOrderNumber == order.MoNumber &&
+                    e.MaterialConsumptionId == result.Value.Id && e.ProductId == inputLine.ProductId &&
+                    e.WarehouseId == order.DestinationWarehouseId && e.Quantity == 5m && e.ConsumedByUserId == 1),
+                It.IsAny<CancellationToken>()),
             Times.Once);
     }
 

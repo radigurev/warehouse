@@ -104,7 +104,6 @@ static void ConfigureCrossServiceClients(IServiceCollection services, IConfigura
 static void ConfigureApplicationServices(IServiceCollection services)
 {
     services.AddScoped<IProductionEventService, ProductionEventService>();
-    services.AddScoped<IPublishEndpointWrapper, PublishEndpointWrapper>();
     services.AddScoped<IWorkCenterService, WorkCenterService>();
     services.AddScoped<IProductionOrderService, ProductionOrderService>();
     services.AddScoped<IMaterialConsumptionService, MaterialConsumptionService>();

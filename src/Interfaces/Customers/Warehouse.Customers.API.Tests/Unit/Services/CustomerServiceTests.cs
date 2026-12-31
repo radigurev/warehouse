@@ -7,6 +7,7 @@ using Warehouse.Customers.API.Services;
 using Warehouse.Customers.API.Tests.Fixtures;
 using Warehouse.Customers.DBModel.Models;
 using Warehouse.ServiceModel.DTOs.Customers;
+using Warehouse.ServiceModel.Events;
 using Warehouse.ServiceModel.Requests.Customers;
 using Warehouse.ServiceModel.Responses;
 
@@ -57,6 +58,26 @@ public sealed class CustomerServiceTests : CustomerTestBase
         result.Value.TaxId.Should().Be("BG123456789");
         result.Value.IsActive.Should().BeTrue();
         result.Value.CategoryName.Should().Be("Wholesale");
+    }
+
+    [Test]
+    [Category("SDD-INFRA-001")]
+    public async Task CreateAsync_PublishFails_SucceedsAndPublishesAuditEvent()
+    {
+        // Arrange — an empty NLog configuration, because no host loads nlog.config in a unit test.
+        NLog.LogManager.Configuration = new NLog.Config.LoggingConfiguration();
+        _mockPublishEndpoint
+            .Setup(p => p.Publish(It.IsAny<CustomerCreatedEvent>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("Broker unreachable"));
+        CreateCustomerRequest request = new() { Name = "Acme Corp", Code = "ACME-001" };
+
+        // Act
+        Result<CustomerDetailDto> result = await _sut.CreateAsync(request, 1, CancellationToken.None).ConfigureAwait(false);
+
+        // Assert
+        result.IsSuccess.Should().BeTrue();
+        Context.Customers.Should().ContainSingle(c => c.Code == "ACME-001");
+        _mockPublishEndpoint.Verify(p => p.Publish(It.IsAny<CustomerEventOccurredEvent>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Test]

@@ -22,7 +22,6 @@ public sealed class ProductionEventService : BaseProductionEntityService, IProdu
 {
     private readonly IPublishEndpoint _publishEndpoint;
     private readonly ICorrelationIdAccessor _correlationIdAccessor;
-    private readonly ILogger<ProductionEventService> _logger;
 
     /// <summary>
     /// Initializes a new instance with the specified dependencies.
@@ -31,13 +30,11 @@ public sealed class ProductionEventService : BaseProductionEntityService, IProdu
         ProductionDbContext context,
         IMapper mapper,
         IPublishEndpoint publishEndpoint,
-        ICorrelationIdAccessor correlationIdAccessor,
-        ILogger<ProductionEventService> logger)
+        ICorrelationIdAccessor correlationIdAccessor)
         : base(context, mapper)
     {
         _publishEndpoint = publishEndpoint;
         _correlationIdAccessor = correlationIdAccessor;
-        _logger = logger;
     }
 
     /// <inheritdoc />
@@ -67,25 +64,17 @@ public sealed class ProductionEventService : BaseProductionEntityService, IProdu
         Context.ProductionEvents.Add(productionEvent);
         await SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 
-        try
+        await _publishEndpoint.PublishWithCorrelationAsync(new ProductionEventOccurredEvent
         {
-            await _publishEndpoint.PublishWithCorrelationAsync(new ProductionEventOccurredEvent
-            {
-                EventType = eventType,
-                EntityType = entityType,
-                EntityId = entityId,
-                UserId = userId,
-                OccurredAtUtc = productionEvent.OccurredAtUtc,
-                Payload = payload,
-                MoNumber = moNumber,
-                WorkCenterName = workCenterName
-            }, _correlationIdAccessor, cancellationToken).ConfigureAwait(false);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "Failed to publish ProductionEventOccurredEvent for {EventType} {EntityType}:{EntityId}",
-                eventType, entityType, entityId);
-        }
+            EventType = eventType,
+            EntityType = entityType,
+            EntityId = entityId,
+            UserId = userId,
+            OccurredAtUtc = productionEvent.OccurredAtUtc,
+            Payload = payload,
+            MoNumber = moNumber,
+            WorkCenterName = workCenterName
+        }, _correlationIdAccessor, cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc />

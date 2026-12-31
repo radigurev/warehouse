@@ -1,7 +1,6 @@
 using AutoMapper;
 using MassTransit;
 using Microsoft.EntityFrameworkCore;
-using NLog;
 using Warehouse.Common.Enums;
 using Warehouse.Common.Models;
 using Warehouse.Fulfillment.API.Interfaces;
@@ -25,7 +24,6 @@ namespace Warehouse.Fulfillment.API.Services;
 /// </summary>
 public sealed class CustomerReturnService : BaseFulfillmentEntityService, ICustomerReturnService
 {
-    private static readonly NLog.Logger Logger = LogManager.GetCurrentClassLogger();
     private readonly IPublishEndpoint _publishEndpoint;
     private readonly ICorrelationIdAccessor _correlationIdAccessor;
     private readonly IFulfillmentEventService _eventService;
@@ -275,16 +273,12 @@ public sealed class CustomerReturnService : BaseFulfillmentEntityService, ICusto
 
     private async Task PublishCustomerReturnReceivedEventAsync(CustomerReturn cr, int userId, CancellationToken cancellationToken)
     {
-        try
+        await _publishEndpoint.PublishWithCorrelationAsync(new CustomerReturnReceivedEvent
         {
-            await _publishEndpoint.PublishWithCorrelationAsync(new CustomerReturnReceivedEvent
-            {
-                CustomerReturnId = cr.Id, CustomerReturnNumber = cr.ReturnNumber, CustomerId = cr.CustomerId,
-                SalesOrderId = cr.SalesOrderId, ReceivedByUserId = userId, ReceivedAtUtc = cr.ReceivedAtUtc!.Value,
-                Lines = cr.Lines.Select(l => new CustomerReturnReceivedLine { CustomerReturnLineId = l.Id, ProductId = l.ProductId, WarehouseId = l.WarehouseId, LocationId = l.LocationId, Quantity = l.Quantity, BatchId = l.BatchId }).ToList()
-            }, _correlationIdAccessor, cancellationToken).ConfigureAwait(false);
-        }
-        catch (Exception ex) { Logger.Warn(ex, "Failed to publish {EventType} event", "CustomerReturnReceived"); }
+            CustomerReturnId = cr.Id, CustomerReturnNumber = cr.ReturnNumber, CustomerId = cr.CustomerId,
+            SalesOrderId = cr.SalesOrderId, ReceivedByUserId = userId, ReceivedAtUtc = cr.ReceivedAtUtc!.Value,
+            Lines = cr.Lines.Select(l => new CustomerReturnReceivedLine { CustomerReturnLineId = l.Id, ProductId = l.ProductId, WarehouseId = l.WarehouseId, LocationId = l.LocationId, Quantity = l.Quantity, BatchId = l.BatchId }).ToList()
+        }, _correlationIdAccessor, cancellationToken).ConfigureAwait(false);
     }
 
     private async Task<CustomerReturn?> GetReturnWithDetailsAsync(int id, CancellationToken cancellationToken)
