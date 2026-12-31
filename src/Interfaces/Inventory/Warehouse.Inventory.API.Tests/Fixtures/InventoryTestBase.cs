@@ -313,4 +313,24 @@ public abstract class InventoryTestBase
         await Context.SaveChangesAsync(CancellationToken.None).ConfigureAwait(false);
         return batch;
     }
+
+    /// <summary>
+    /// Seeds a batch with an expiry date.
+    /// </summary>
+    protected async Task<Batch> SeedDatedBatchAsync(int productId, string batchNumber, DateOnly expiryDate)
+    {
+        Batch batch = await SeedBatchAsync(productId, batchNumber).ConfigureAwait(false);
+        batch.ExpiryDate = expiryDate;
+        return batch;
+    }
+
+    /// <summary>
+    /// Seeds a stock row for a batch, without a location by default.
+    /// </summary>
+    protected async Task<StockLevel> SeedBatchRowAsync(int warehouseId, Batch batch, decimal quantityOnHand, int? locationId = null)
+    {
+        StockLevel row = await SeedStockLevelAsync(batch.ProductId, warehouseId, locationId, quantityOnHand).ConfigureAwait(false);
+        row.BatchId = batch.Id;
+        return row;
+    }
 }

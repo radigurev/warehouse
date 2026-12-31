@@ -336,26 +336,6 @@ public sealed class InventoryAdjustmentServiceTests : InventoryTestBase
     }
 
     /// <summary>
-    /// Seeds a batch with an expiry date.
-    /// </summary>
-    private async Task<Batch> SeedDatedBatchAsync(int productId, string batchNumber, DateOnly expiryDate)
-    {
-        Batch batch = await SeedBatchAsync(productId, batchNumber).ConfigureAwait(false);
-        batch.ExpiryDate = expiryDate;
-        return batch;
-    }
-
-    /// <summary>
-    /// Seeds a stock row without a location for a batch.
-    /// </summary>
-    private async Task<StockLevel> SeedBatchRowAsync(int warehouseId, Batch batch, decimal quantityOnHand)
-    {
-        StockLevel row = await SeedStockLevelAsync(batch.ProductId, warehouseId, quantityOnHand: quantityOnHand).ConfigureAwait(false);
-        row.BatchId = batch.Id;
-        return row;
-    }
-
-    /// <summary>
     /// Saves an approved adjustment with one line, empties the change tracker and returns the adjustment's id.
     /// </summary>
     private async Task<int> SeedApprovedLineAsync(int warehouseId, int productId, decimal expected, decimal actual)

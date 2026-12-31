@@ -248,7 +248,7 @@ public sealed class InventoryAdjustmentService : BaseEntityService<InventoryDbCo
             decimal variance = line.ActualQuantity - line.ExpectedQuantity;
             if (variance == 0) continue;
 
-            List<StockLevel> rows = await LoadStockRowsAsync(line, cancellationToken).ConfigureAwait(false);
+            List<StockLevel> rows = await Context.LoadStockRowsAsync(line.ProductId, line.WarehouseId, line.LocationId, cancellationToken).ConfigureAwait(false);
             if (rows.Sum(r => r.QuantityOnHand) + variance < 0)
                 return Result.Failure("INSUFFICIENT_STOCK", "Applying adjustment would result in negative stock.", 409);
 
@@ -276,28 +276,6 @@ public sealed class InventoryAdjustmentService : BaseEntityService<InventoryDbCo
         }
 
         return null;
-    }
-
-    /// <summary>
-    /// Loads all stock rows of a line's product and location, including rows an earlier line has changed or added.
-    /// </summary>
-    private async Task<List<StockLevel>> LoadStockRowsAsync(InventoryAdjustmentLine line, CancellationToken cancellationToken)
-    {
-        await Context.StockLevels
-            .Include(s => s.Batch)
-            .Where(s =>
-                s.ProductId == line.ProductId &&
-                s.WarehouseId == line.WarehouseId &&
-                s.LocationId == line.LocationId)
-            .LoadAsync(cancellationToken)
-            .ConfigureAwait(false);
-
-        return Context.StockLevels.Local
-            .Where(s =>
-                s.ProductId == line.ProductId &&
-                s.WarehouseId == line.WarehouseId &&
-                s.LocationId == line.LocationId)
-            .ToList();
     }
 
     /// <summary>

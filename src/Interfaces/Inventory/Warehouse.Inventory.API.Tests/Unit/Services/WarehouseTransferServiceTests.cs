@@ -1,5 +1,6 @@
 using FluentAssertions;
 using MassTransit;
+using Microsoft.EntityFrameworkCore;
 using Moq;
 using Warehouse.Common.Models;
 using Warehouse.Correlation;
@@ -19,6 +20,8 @@ namespace Warehouse.Inventory.API.Tests.Unit.Services;
 [Category("SDD-INV-003")]
 public sealed class WarehouseTransferServiceTests : InventoryTestBase
 {
+    private static readonly DateOnly Today = DateOnly.FromDateTime(DateTime.UtcNow);
+
     private Mock<IPublishEndpoint> _mockPublishEndpoint = null!;
     private Mock<ICorrelationIdAccessor> _mockCorrelationIdAccessor = null!;
     private WarehouseTransferService _sut = null!;
@@ -130,6 +133,82 @@ public sealed class WarehouseTransferServiceTests : InventoryTestBase
     }
 
     [Test]
+    public async Task CompleteAsync_SeveralBatches_TakesEarliestExpiryFirstExpiredLast()
+    {
+        // Arrange
+        WarehouseEntity source = await SeedWarehouseAsync(code: "SRC-007", name: "Source WH 7").ConfigureAwait(false);
+        WarehouseEntity destination = await SeedWarehouseAsync(code: "DST-007", name: "Destination WH 7").ConfigureAwait(false);
+        Product product = await SeedProductAsync().ConfigureAwait(false);
+        await SeedBatchRowAsync(source.Id, await SeedDatedBatchAsync(product.Id, "EXPIRED", Today.AddDays(-1)).ConfigureAwait(false), 4m).ConfigureAwait(false);
+        await SeedStockLevelAsync(product.Id, source.Id, quantityOnHand: 4m).ConfigureAwait(false);
+        StockLevel later = await SeedBatchRowAsync(source.Id, await SeedDatedBatchAsync(product.Id, "IN-20-DAYS", Today.AddDays(20)).ConfigureAwait(false), 4m).ConfigureAwait(false);
+        StockLevel sooner = await SeedBatchRowAsync(source.Id, await SeedDatedBatchAsync(product.Id, "IN-10-DAYS", Today.AddDays(10)).ConfigureAwait(false), 4m).ConfigureAwait(false);
+        await SeedBatchRowAsync(source.Id, await SeedDatedBatchAsync(product.Id, "BELOW-ZERO", Today.AddDays(1)).ConfigureAwait(false), -1m).ConfigureAwait(false);
+        WarehouseTransfer transfer = await SeedTransferAsync(source.Id, destination.Id, productId: product.Id, quantity: 10m).ConfigureAwait(false);
+        Context.ChangeTracker.Clear();
+
+        // Act
+        Result<WarehouseTransferDetailDto> result = await _sut.CompleteAsync(transfer.Id, new CompleteTransferRequest(), 2, CancellationToken.None).ConfigureAwait(false);
+
+        // Assert
+        result.IsSuccess.Should().BeTrue();
+        (await ReadRowsAsync(source.Id).ConfigureAwait(false)).Select(r => r.QuantityOnHand).Should().Equal(4m, 2m, 0m, 0m, -1m);
+        (await ReadRowsAsync(destination.Id).ConfigureAwait(false)).Select(r => (r.BatchId, r.QuantityOnHand))
+            .Should().BeEquivalentTo(new[] { (sooner.BatchId, 4m), (later.BatchId, 4m), (null, 2m) });
+    }
+
+    [Test]
+    public async Task CompleteAsync_PlaceTotalBelowQuantity_ReturnsConflictAndBooksNothing()
+    {
+        // Arrange
+        WarehouseEntity source = await SeedWarehouseAsync(code: "SRC-008", name: "Source WH 8").ConfigureAwait(false);
+        WarehouseEntity destination = await SeedWarehouseAsync(code: "DST-008", name: "Destination WH 8").ConfigureAwait(false);
+        Product product = await SeedProductAsync().ConfigureAwait(false);
+        StorageLocation shelf = await SeedLocationAsync(source.Id).ConfigureAwait(false);
+        await SeedBatchRowAsync(source.Id, await SeedBatchAsync(product.Id, "A").ConfigureAwait(false), 5m).ConfigureAwait(false);
+        await SeedBatchRowAsync(source.Id, await SeedBatchAsync(product.Id, "B").ConfigureAwait(false), -2m).ConfigureAwait(false);
+        await SeedStockLevelAsync(product.Id, source.Id, shelf.Id, 50m).ConfigureAwait(false);
+        WarehouseTransfer transfer = await SeedTransferAsync(source.Id, destination.Id, productId: product.Id, quantity: 4m).ConfigureAwait(false);
+        Context.ChangeTracker.Clear();
+
+        // Act
+        Result<WarehouseTransferDetailDto> result = await _sut.CompleteAsync(transfer.Id, new CompleteTransferRequest(), 2, CancellationToken.None).ConfigureAwait(false);
+
+        // Assert
+        result.ErrorCode.Should().Be("INSUFFICIENT_STOCK");
+        result.StatusCode.Should().Be(409);
+        Context.ChangeTracker.HasChanges().Should().BeFalse();
+        (await ReadRowsAsync(source.Id).ConfigureAwait(false)).Select(r => r.QuantityOnHand).Should().Equal(5m, -2m, 50m);
+        (await Context.StockMovements.CountAsync().ConfigureAwait(false)).Should().Be(0);
+    }
+
+    [Test]
+    public async Task CompleteAsync_SameBatchFromTwoLines_FillsOneDestinationRow()
+    {
+        // Arrange
+        WarehouseEntity source = await SeedWarehouseAsync(code: "SRC-009", name: "Source WH 9").ConfigureAwait(false);
+        WarehouseEntity destination = await SeedWarehouseAsync(code: "DST-009", name: "Destination WH 9").ConfigureAwait(false);
+        Product product = await SeedProductAsync().ConfigureAwait(false);
+        Batch batch = await SeedBatchAsync(product.Id).ConfigureAwait(false);
+        StorageLocation first = await SeedLocationAsync(source.Id, code: "A-01").ConfigureAwait(false);
+        StorageLocation second = await SeedLocationAsync(source.Id, code: "A-02").ConfigureAwait(false);
+        await SeedBatchRowAsync(source.Id, batch, 3m, first.Id).ConfigureAwait(false);
+        await SeedBatchRowAsync(source.Id, batch, 3m, second.Id).ConfigureAwait(false);
+        WarehouseTransfer transfer = await SeedTransferAsync(source.Id, destination.Id).ConfigureAwait(false);
+        transfer.Lines.Add(new WarehouseTransferLine { ProductId = product.Id, Quantity = 2m, SourceLocationId = first.Id });
+        transfer.Lines.Add(new WarehouseTransferLine { ProductId = product.Id, Quantity = 2m, SourceLocationId = second.Id });
+        await Context.SaveChangesAsync(CancellationToken.None).ConfigureAwait(false);
+        Context.ChangeTracker.Clear();
+
+        // Act
+        await _sut.CompleteAsync(transfer.Id, new CompleteTransferRequest(), 2, CancellationToken.None).ConfigureAwait(false);
+
+        // Assert
+        StockLevel row = (await ReadRowsAsync(destination.Id).ConfigureAwait(false)).Should().ContainSingle().Subject;
+        (row.BatchId, row.QuantityOnHand).Should().Be((batch.Id, 4m));
+    }
+
+    [Test]
     public async Task CompleteAsync_NonDraftTransfer_ReturnsInvalidStatus()
     {
         // Arrange
@@ -197,4 +276,10 @@ public sealed class WarehouseTransferServiceTests : InventoryTestBase
         result.ErrorCode.Should().Be("TRANSFER_NOT_FOUND");
         result.StatusCode.Should().Be(404);
     }
+
+    /// <summary>
+    /// Reads the saved stock rows of a warehouse in the order they were added.
+    /// </summary>
+    private async Task<List<StockLevel>> ReadRowsAsync(int warehouseId) =>
+        await Context.StockLevels.AsNoTracking().Where(s => s.WarehouseId == warehouseId).OrderBy(s => s.Id).ToListAsync().ConfigureAwait(false);
 }

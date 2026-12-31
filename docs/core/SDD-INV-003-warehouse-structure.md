@@ -1,7 +1,7 @@
 # SDD-INV-003 — Warehouse Structure
 
 > Status: Implemented
-> Last updated: 2026-04-09
+> Last updated: 2026-12-31
 > Owner: TBD
 > Category: Core
 
@@ -144,10 +144,15 @@ This spec defines the Warehouse Structure sub-domain for the Warehouse Inventory
 #### 2.4.4 Complete Transfer
 
 - The system MUST support completing a draft transfer. This sets the status to `Completed`.
-- Completing a transfer MUST create stock movements: outbound at source, inbound at destination for each line.
+- The source place of a line is all stock rows of its product in the source warehouse and source location; the destination place is the same for the destination. An empty location means only the rows without a location, not the whole warehouse.
+- The system MUST prevent completion if the total quantity on hand of a source place, rows below zero included, is less than the quantity of the line. This MUST return a 409 Conflict error and change nothing. One row holding less than the quantity is not an error.
+- The quantity MUST be taken only from rows above zero, in the order of `SDD-INV-002` §2.6. Rows at or below zero MUST NOT change.
+- What a source row gives MUST go to the destination row with the same batch, or to a new row with that batch when there is none. Pieces without a batch go to the row without a batch.
+- Completing MUST create one outbound movement at the source and one inbound movement at the destination for each source row used, both with that row's batch.
 - The stock movement reason code MUST be `Transfer`.
+- Lines are applied one after the other, so a later line sees what an earlier one took or added.
+- The check counts the quantity on hand, not the free quantity. Reserved quantities MUST NOT change.
 - Completing MUST be performed within a single database transaction.
-- The system MUST prevent completion if any line would result in negative stock at the source. This MUST return a 409 Conflict error.
 
 #### 2.4.5 Cancel Transfer
 
@@ -375,6 +380,8 @@ All error responses MUST use ProblemDetails (RFC 7807) format.
   - Get Warehouse by ID now returns `WarehouseDetailDto` including zones
   - Added reactivate test plan entries
 
+- **v4 — Transfers over several batches (2026-12-31)** (non-breaking): §2.4.4 works with the total of a place and keeps the batch of the pieces at the destination. Before, one stock row was used, so a transfer could be refused although the place had enough, and the pieces lost their batch.
+
 ---
 
 ## 8. Test Plan
@@ -420,6 +427,9 @@ All error responses MUST use ProblemDetails (RFC 7807) format.
 - `CompleteAsync_DraftTransfer_SetsCompletedAndCreatesMovements` [Unit]
 - `CompleteAsync_NonDraftTransfer_ReturnsConflict` [Unit]
 - `CompleteAsync_InsufficientStock_ReturnsConflict` [Unit]
+- `CompleteAsync_SeveralBatches_TakesEarliestExpiryFirstExpiredLast` [Unit]
+- `CompleteAsync_PlaceTotalBelowQuantity_ReturnsConflictAndBooksNothing` [Unit]
+- `CompleteAsync_SameBatchFromTwoLines_FillsOneDestinationRow` [Unit]
 - `CancelAsync_DraftTransfer_SetsCancelled` [Unit]
 - `CancelAsync_NonDraftTransfer_ReturnsConflict` [Unit]
 
@@ -464,6 +474,10 @@ All error responses MUST use ProblemDetails (RFC 7807) format.
 - `CreateTransfer_SameWarehouse_Returns400` [Integration]
 - `CompleteTransfer_DraftStatus_Returns200` [Integration]
 - `CancelTransfer_DraftStatus_Returns200` [Integration]
+
+### Integration Tests -- WarehouseStructureApiTests (§2.4.4)
+
+- `CompleteTransfer_SeveralBatches_TakesFromAllAndKeepsTheBatch` [Integration]
 
 ---
 

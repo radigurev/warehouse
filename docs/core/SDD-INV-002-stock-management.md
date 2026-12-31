@@ -86,7 +86,7 @@ This spec defines the Stock Management sub-domain for the Warehouse Inventory sy
 - The system MUST record `CreatedAtUtc` and `CreatedByUserId` on every movement.
 - Stock movements are immutable -- they MUST NOT be updated or deleted after creation.
 - If a product has `RequiresBatchTracking = true` (see SDD-INV-001), the movement MUST include a `BatchId`. Omitting it MUST return a 400 error with code `BATCH_REQUIRED`.
-- **Exception:** a shipment or supplier return (§2.6) that uses a stock row without a batch, or finds no stock row, is recorded without a batch. So is an applied adjustment (§2.3.6) that changes or adds a stock row without a batch.
+- **Exception:** a shipment or supplier return (§2.6) that uses a stock row without a batch, or finds no stock row, is recorded without a batch. So is an applied adjustment (§2.3.6) that changes or adds a stock row without a batch, and a completed transfer (`SDD-INV-003` §2.4.4) that moves pieces of a stock row without a batch.
 
 **Edge cases:**
 - Recording a movement for a non-existent product MUST return a 400 Validation error with code `INVALID_PRODUCT`.
@@ -515,6 +515,8 @@ All error responses MUST use ProblemDetails (RFC 7807) format.
   - Divergence from `CHG-REFAC-009`: the consumer changes stock rows itself, as the other services do. `StockLevelManager` was never used and has been removed.
 
 - **v6 — Adjustments over several batches (2026-12-31)** (non-breaking): §2.3.1 and §2.3.6 work with the total of a location. Before, both used one stock row, so a shortage could be refused and a difference was computed or booked wrongly. V15 no longer asks for zero or more.
+
+- **v7 — Movements of transfers (2026-12-31)** (non-breaking): §2.2.1: pieces without a batch are transferred without a batch, also for a product with batch tracking.
 
 ---
 

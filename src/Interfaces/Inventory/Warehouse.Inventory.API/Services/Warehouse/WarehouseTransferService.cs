@@ -9,6 +9,7 @@ using Warehouse.Correlation;
 using Warehouse.Infrastructure.Correlation;
 using Warehouse.Infrastructure.Services;
 using Warehouse.Inventory.API.Interfaces.Warehouse;
+using Warehouse.Inventory.API.Services.Stock;
 using Warehouse.Inventory.DBModel;
 using Warehouse.Inventory.DBModel.Models;
 using Warehouse.ServiceModel.DTOs.Inventory;
@@ -216,8 +217,7 @@ public sealed class WarehouseTransferService : BaseEntityService<InventoryDbCont
     }
 
     /// <summary>
-    /// Adjusts stock levels and records movements for a single transfer line.
-    /// Returns a failure result if the source stock level is insufficient.
+    /// Moves a line's quantity batch by batch and records the movements, or returns a failure if the source place holds too little.
     /// </summary>
     private async Task<Result?> AdjustStockForTransferLineAsync(
         WarehouseTransfer transfer,
@@ -225,81 +225,81 @@ public sealed class WarehouseTransferService : BaseEntityService<InventoryDbCont
         int userId,
         CancellationToken cancellationToken)
     {
-        StockLevel sourceLevel = await FindOrCreateStockLevelAsync(
+        List<StockLevel> sourceRows = await Context.LoadStockRowsAsync(
             line.ProductId, transfer.SourceWarehouseId, line.SourceLocationId, cancellationToken).ConfigureAwait(false);
 
-        if (sourceLevel.QuantityOnHand < line.Quantity)
+        if (sourceRows.Sum(row => row.QuantityOnHand) < line.Quantity)
             return Result.Failure("INSUFFICIENT_STOCK", "Insufficient stock at source for transfer.", 409);
 
-        sourceLevel.QuantityOnHand -= line.Quantity;
-        sourceLevel.ModifiedAtUtc = DateTime.UtcNow;
-
-        StockLevel destLevel = await FindOrCreateStockLevelAsync(
+        List<StockLevel> destinationRows = await Context.LoadStockRowsAsync(
             line.ProductId, transfer.DestinationWarehouseId, line.DestinationLocationId, cancellationToken).ConfigureAwait(false);
-        destLevel.QuantityOnHand += line.Quantity;
-        destLevel.ModifiedAtUtc = DateTime.UtcNow;
 
-        Context.StockMovements.Add(CreateTransferMovement(line, transfer, userId, -line.Quantity, transfer.SourceWarehouseId, line.SourceLocationId));
-        Context.StockMovements.Add(CreateTransferMovement(line, transfer, userId, line.Quantity, transfer.DestinationWarehouseId, line.DestinationLocationId));
+        Dictionary<StockLevel, decimal> changes = sourceRows
+            .Where(row => row.QuantityOnHand > 0)
+            .ToList()
+            .SplitDifference(-line.Quantity, DateOnly.FromDateTime(DateTime.UtcNow));
+
+        foreach ((StockLevel source, decimal change) in changes)
+        {
+            StockLevel destination = FindOrAddDestinationRow(destinationRows, transfer, line, source.BatchId);
+
+            source.QuantityOnHand += change;
+            source.ModifiedAtUtc = DateTime.UtcNow;
+            destination.QuantityOnHand -= change;
+            destination.ModifiedAtUtc = DateTime.UtcNow;
+
+            Context.StockMovements.Add(CreateTransferMovement(source, transfer.Id, userId, change));
+            Context.StockMovements.Add(CreateTransferMovement(destination, transfer.Id, userId, -change));
+        }
 
         return null;
     }
 
     /// <summary>
-    /// Creates a stock movement for a transfer operation.
+    /// Creates a transfer movement for the place and batch of a stock row.
     /// </summary>
-    private static StockMovement CreateTransferMovement(
-        WarehouseTransferLine line,
-        WarehouseTransfer transfer,
-        int userId,
-        decimal quantity,
-        int warehouseId,
-        int? locationId)
+    private static StockMovement CreateTransferMovement(StockLevel row, int transferId, int userId, decimal quantity)
     {
         return new StockMovement
         {
-            ProductId = line.ProductId,
-            WarehouseId = warehouseId,
-            LocationId = locationId,
+            ProductId = row.ProductId,
+            WarehouseId = row.WarehouseId,
+            LocationId = row.LocationId,
+            BatchId = row.BatchId,
             Quantity = quantity,
             ReasonCode = StockMovementReason.Transfer,
             ReferenceType = StockMovementReferenceType.WarehouseTransfer,
-            ReferenceId = transfer.Id,
+            ReferenceId = transferId,
             CreatedAtUtc = DateTime.UtcNow,
             CreatedByUserId = userId
         };
     }
 
     /// <summary>
-    /// Finds or creates a stock level record.
+    /// Finds the destination row of a batch or adds an empty one.
     /// </summary>
-    private async Task<StockLevel> FindOrCreateStockLevelAsync(
-        int productId,
-        int warehouseId,
-        int? locationId,
-        CancellationToken cancellationToken)
+    private StockLevel FindOrAddDestinationRow(
+        List<StockLevel> rows,
+        WarehouseTransfer transfer,
+        WarehouseTransferLine line,
+        int? batchId)
     {
-        StockLevel? level = await Context.StockLevels
-            .FirstOrDefaultAsync(s =>
-                s.ProductId == productId &&
-                s.WarehouseId == warehouseId &&
-                s.LocationId == locationId,
-                cancellationToken)
-            .ConfigureAwait(false);
+        StockLevel? row = rows.FirstOrDefault(r => r.BatchId == batchId);
+        if (row is not null)
+            return row;
 
-        if (level is not null)
-            return level;
-
-        level = new StockLevel
+        row = new StockLevel
         {
-            ProductId = productId,
-            WarehouseId = warehouseId,
-            LocationId = locationId,
+            ProductId = line.ProductId,
+            WarehouseId = transfer.DestinationWarehouseId,
+            LocationId = line.DestinationLocationId,
+            BatchId = batchId,
             QuantityOnHand = 0,
             QuantityReserved = 0
         };
-        Context.StockLevels.Add(level);
-        return level;
+        Context.StockLevels.Add(row);
+        rows.Add(row);
+        return row;
     }
 
     /// <summary>

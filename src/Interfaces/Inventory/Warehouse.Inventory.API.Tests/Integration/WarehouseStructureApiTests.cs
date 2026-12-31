@@ -145,6 +145,39 @@ public sealed class WarehouseStructureApiTests : InventoryApiTestBase
     }
 
     [Test]
+    public async Task CompleteTransfer_SeveralBatches_TakesFromAllAndKeepsTheBatch()
+    {
+        // Arrange
+        await SeedStockAsync();
+        DateOnly today = DateOnly.FromDateTime(DateTime.UtcNow);
+        await SeedAsync(
+            new Batch { Id = 601, ProductId = 101, BatchNumber = "PROD-001-202612-001", ExpiryDate = today.AddDays(10) },
+            new Batch { Id = 602, ProductId = 101, BatchNumber = "PROD-001-202612-002", ExpiryDate = today.AddDays(20) },
+            new StockLevel { ProductId = 101, WarehouseId = 201, LocationId = 301, BatchId = 601, QuantityOnHand = 2m },
+            new StockLevel { ProductId = 101, WarehouseId = 201, LocationId = 301, BatchId = 602, QuantityOnHand = 3m });
+        HttpClient clerk = CreateAuthenticatedClient("warehouse-transfers:all");
+        JsonNode transfer = await CreateTransferAsync(clerk, quantity: 103m);
+        await SeedAsync(new StockLevel { ProductId = 101, WarehouseId = 202, LocationId = 302, BatchId = 602, QuantityOnHand = 1m });
+
+        // Act
+        HttpResponseMessage completed = await clerk.PostAsJsonAsync($"{Transfers}/{transfer["id"]}/complete", new { });
+
+        // Assert
+        await ReadJsonAsync(completed);
+        List<StockLevel> levels = await QueryAsync(db => db.StockLevels.ToListAsync());
+        List<StockMovement> movements = await QueryAsync(db => db.StockMovements.ToListAsync());
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                levels.Select(l => (l.WarehouseId, l.BatchId, l.QuantityOnHand)),
+                Is.EquivalentTo(new[] { (201, (int?)null, 2m), (201, 601, 0m), (201, 602, 0m), (202, 601, 2m), (202, 602, 4m), (202, null, 98m) }));
+            Assert.That(
+                movements.Select(m => (m.WarehouseId, m.BatchId, m.Quantity)),
+                Is.EquivalentTo(new[] { (201, (int?)601, -2m), (202, 601, 2m), (201, 602, -3m), (202, 602, 3m), (201, null, -98m), (202, null, 98m) }));
+        });
+    }
+
+    [Test]
     public async Task CompleteTransfer_MoreThanOnHand_Returns409AndMovesNothing()
     {
         // Arrange

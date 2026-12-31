@@ -1,12 +1,41 @@
+using Microsoft.EntityFrameworkCore;
+using Warehouse.Inventory.DBModel;
 using Warehouse.Inventory.DBModel.Models;
 
 namespace Warehouse.Inventory.API.Services.Stock;
 
 /// <summary>
-/// Orders the stock rows of a product and splits a counted difference over them.
+/// Loads and orders the stock rows of a place and splits a quantity difference over them.
 /// </summary>
 internal static class StockRows
 {
+    /// <summary>
+    /// Loads all stock rows of a place, including rows changed or added earlier in the same request.
+    /// </summary>
+    public static async Task<List<StockLevel>> LoadStockRowsAsync(
+        this InventoryDbContext context,
+        int productId,
+        int warehouseId,
+        int? locationId,
+        CancellationToken cancellationToken)
+    {
+        await context.StockLevels
+            .Include(s => s.Batch)
+            .Where(s =>
+                s.ProductId == productId &&
+                s.WarehouseId == warehouseId &&
+                s.LocationId == locationId)
+            .LoadAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        return context.StockLevels.Local
+            .Where(s =>
+                s.ProductId == productId &&
+                s.WarehouseId == warehouseId &&
+                s.LocationId == locationId)
+            .ToList();
+    }
+
     /// <summary>
     /// Sorts the rows by earliest expiry first, with expired batches last.
     /// </summary>

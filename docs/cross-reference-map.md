@@ -1,6 +1,6 @@
 # Cross-Reference Map
 
-> Last updated: 2026-12-27
+> Last updated: 2026-12-31
 >
 > Note: Phase 3 (Production + Quality) complete and all SDD-QUAL-001 open questions resolved via CHG-FEAT-008/009/010 + CHG-ENH-007/008. Finance is an external separate project (see `docs/MICROSERVICES-PLAN.md` §Phase 4 §10).
 
@@ -125,7 +125,7 @@ The service itself lives in the `auth-service` repo and is mapped in `docs/cross
 | `src/Interfaces/Inventory/Warehouse.Inventory.API/Services/StockMovementService.cs` | Service | Movement recording |
 | `src/Interfaces/Inventory/Warehouse.Inventory.API/Services/InventoryAdjustmentService.cs` | Service | Adjustment workflow |
 | `src/Interfaces/Inventory/Warehouse.Inventory.API/Services/BatchService.cs` | Service | Batch management |
-| `src/Interfaces/Inventory/Warehouse.Inventory.API/Services/Stock/StockRows.cs` | Extension | Order for taking stock and split of a difference over the rows of a place (§2.3.6, §2.6) |
+| `src/Interfaces/Inventory/Warehouse.Inventory.API/Services/Stock/StockRows.cs` | Extension | Loading and taking order of the stock rows of a place, split of a difference (§2.3.6, §2.6, SDD-INV-003 §2.4.4) |
 | `src/Databases/Warehouse.Inventory.DBModel/Models/StockLevel.cs` | Entity | Stock level entity |
 | `src/Databases/Warehouse.Inventory.DBModel/Models/StockMovement.cs` | Entity | Movement entity |
 | `src/Databases/Warehouse.Inventory.DBModel/Models/StockReservation.cs` | Entity | What each stock row holds for a pick list line (§2.6) |
@@ -153,7 +153,7 @@ The service itself lives in the `auth-service` repo and is mapped in `docs/cross
 | `src/Interfaces/Inventory/Warehouse.Inventory.API/Services/WarehouseService.cs` | Service | Warehouse business logic |
 | `src/Interfaces/Inventory/Warehouse.Inventory.API/Services/ZoneService.cs` | Service | Zone business logic |
 | `src/Interfaces/Inventory/Warehouse.Inventory.API/Services/StorageLocationService.cs` | Service | Location business logic |
-| `src/Interfaces/Inventory/Warehouse.Inventory.API/Services/WarehouseTransferService.cs` | Service | Transfer workflow |
+| `src/Interfaces/Inventory/Warehouse.Inventory.API/Services/Warehouse/WarehouseTransferService.cs` | Service | Transfer workflow |
 | `src/Databases/Warehouse.Inventory.DBModel/Models/WarehouseEntity.cs` | Entity | Warehouse entity |
 | `src/Databases/Warehouse.Inventory.DBModel/Models/Zone.cs` | Entity | Zone entity |
 | `src/Databases/Warehouse.Inventory.DBModel/Models/StorageLocation.cs` | Entity | Location entity |
@@ -161,6 +161,7 @@ The service itself lives in the `auth-service` repo and is mapped in `docs/cross
 | `src/Interfaces/Inventory/Warehouse.Inventory.API.Tests/Unit/Services/WarehouseServiceTests.cs` | Test | Warehouse service tests |
 | `src/Interfaces/Inventory/Warehouse.Inventory.API.Tests/Unit/Services/ZoneServiceTests.cs` | Test | Zone service tests |
 | `src/Interfaces/Inventory/Warehouse.Inventory.API.Tests/Unit/Services/WarehouseTransferServiceTests.cs` | Test | Transfer service tests |
+| `src/Interfaces/Inventory/Warehouse.Inventory.API.Tests/Integration/WarehouseStructureApiTests.cs` | Test | Warehouses, zones, locations and transfers over HTTP |
 
 ### SDD-INV-004 — Stocktaking
 
@@ -449,6 +450,7 @@ The service itself lives in the `auth-service` repo and is mapped in `docs/cross
 | `src/Interfaces/Inventory/Warehouse.Inventory.API.Tests/Integration/Consumers/GoodsReceiptStockIntakeTests.cs` | SDD-INV-005 |
 | `src/Interfaces/Inventory/Warehouse.Inventory.API.Tests/Unit/Consumers/InventoryStockEventsConsumerTests.cs` | SDD-INV-002 |
 | `src/Interfaces/Inventory/Warehouse.Inventory.API.Tests/Integration/Consumers/StockEventsTests.cs` | SDD-INV-002 |
+| `src/Interfaces/Inventory/Warehouse.Inventory.API.Tests/Integration/WarehouseStructureApiTests.cs` | SDD-INV-003 |
 | `src/Databases/Warehouse.Purchasing.DBModel/Models/*` | SDD-PURCH-001 |
 | `src/Databases/Warehouse.Purchasing.DBModel/PurchasingDbContext.cs` | SDD-PURCH-001 |
 | `src/Interfaces/Purchasing/Warehouse.Purchasing.API/Controllers/*` | SDD-PURCH-001 |
