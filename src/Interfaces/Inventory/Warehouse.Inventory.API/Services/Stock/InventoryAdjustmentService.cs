@@ -4,7 +4,6 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Warehouse.Common.Enums;
 using Warehouse.Common.Models;
-using Warehouse.Common.Workflow;
 using Warehouse.GenericFiltering;
 using Warehouse.Correlation;
 using Warehouse.Infrastructure.Correlation;
@@ -21,14 +20,12 @@ namespace Warehouse.Inventory.API.Services.Stock;
 
 /// <summary>
 /// Implements inventory adjustment operations: create, approve, reject, apply, get, and search.
-/// Uses the workflow engine for state transition validation and field assignments.
 /// <para>See <see cref="IInventoryAdjustmentService"/>.</para>
 /// </summary>
 public sealed class InventoryAdjustmentService : BaseInventoryEntityService, IInventoryAdjustmentService
 {
     private readonly IPublishEndpoint _publishEndpoint;
     private readonly ICorrelationIdAccessor _correlationIdAccessor;
-    private readonly IWorkflowEngine<InventoryAdjustment> _workflowEngine;
 
     /// <summary>
     /// Initializes a new instance with the specified dependencies.
@@ -37,13 +34,11 @@ public sealed class InventoryAdjustmentService : BaseInventoryEntityService, IIn
         InventoryDbContext context,
         IMapper mapper,
         IPublishEndpoint publishEndpoint,
-        ICorrelationIdAccessor correlationIdAccessor,
-        IWorkflowEngine<InventoryAdjustment> workflowEngine)
+        ICorrelationIdAccessor correlationIdAccessor)
         : base(context, mapper)
     {
         _publishEndpoint = publishEndpoint;
         _correlationIdAccessor = correlationIdAccessor;
-        _workflowEngine = workflowEngine;
     }
 
     /// <inheritdoc />
@@ -97,7 +92,7 @@ public sealed class InventoryAdjustmentService : BaseInventoryEntityService, IIn
         {
             Reason = request.Reason,
             Notes = request.Notes,
-            Status = "Pending",
+            Status = nameof(AdjustmentStatus.Pending),
             CreatedAtUtc = DateTime.UtcNow,
             CreatedByUserId = userId
         };
@@ -136,11 +131,12 @@ public sealed class InventoryAdjustmentService : BaseInventoryEntityService, IIn
         if (adjustment is null)
             return Result<InventoryAdjustmentDetailDto>.Failure("ADJUSTMENT_NOT_FOUND", "Inventory adjustment not found.", 404);
 
-        if (!_workflowEngine.CanTransition(adjustment.Status, "Approved"))
+        if (adjustment.Status != nameof(AdjustmentStatus.Pending))
             return Result<InventoryAdjustmentDetailDto>.Failure("ADJUSTMENT_NOT_PENDING", "Only pending adjustments can be approved.", 409);
 
-        WorkflowContext context = new() { UserId = userId, TimestampUtc = DateTime.UtcNow };
-        await _workflowEngine.TransitionAsync(adjustment, adjustment.Status, "Approved", context, cancellationToken).ConfigureAwait(false);
+        adjustment.Status = nameof(AdjustmentStatus.Approved);
+        adjustment.ApprovedAtUtc = DateTime.UtcNow;
+        adjustment.ApprovedByUserId = userId;
 
         if (!string.IsNullOrWhiteSpace(request.Notes))
             adjustment.Notes = $"{adjustment.Notes}\n[Approval] {request.Notes}".Trim();
@@ -163,11 +159,12 @@ public sealed class InventoryAdjustmentService : BaseInventoryEntityService, IIn
         if (adjustment is null)
             return Result<InventoryAdjustmentDetailDto>.Failure("ADJUSTMENT_NOT_FOUND", "Inventory adjustment not found.", 404);
 
-        if (!_workflowEngine.CanTransition(adjustment.Status, "Rejected"))
+        if (adjustment.Status != nameof(AdjustmentStatus.Pending))
             return Result<InventoryAdjustmentDetailDto>.Failure("ADJUSTMENT_NOT_PENDING", "Only pending adjustments can be rejected.", 409);
 
-        WorkflowContext context = new() { UserId = userId, TimestampUtc = DateTime.UtcNow };
-        await _workflowEngine.TransitionAsync(adjustment, adjustment.Status, "Rejected", context, cancellationToken).ConfigureAwait(false);
+        adjustment.Status = nameof(AdjustmentStatus.Rejected);
+        adjustment.RejectedAtUtc = DateTime.UtcNow;
+        adjustment.RejectedByUserId = userId;
         adjustment.RejectionReason = request.Notes;
 
         await SaveChangesAsync(cancellationToken).ConfigureAwait(false);
@@ -187,7 +184,7 @@ public sealed class InventoryAdjustmentService : BaseInventoryEntityService, IIn
         if (adjustment is null)
             return Result<InventoryAdjustmentDetailDto>.Failure("ADJUSTMENT_NOT_FOUND", "Inventory adjustment not found.", 404);
 
-        if (!_workflowEngine.CanTransition(adjustment.Status, "Applied"))
+        if (adjustment.Status != nameof(AdjustmentStatus.Approved))
             return Result<InventoryAdjustmentDetailDto>.Failure("ADJUSTMENT_NOT_APPROVED", "Only approved adjustments can be applied.", 409);
 
         await using IDbContextTransaction transaction = await Context.Database
@@ -200,8 +197,9 @@ public sealed class InventoryAdjustmentService : BaseInventoryEntityService, IIn
             return Result<InventoryAdjustmentDetailDto>.Failure(stockValidation.ErrorCode!, stockValidation.ErrorMessage!, stockValidation.StatusCode!.Value);
         }
 
-        WorkflowContext context = new() { UserId = userId, TimestampUtc = DateTime.UtcNow };
-        await _workflowEngine.TransitionAsync(adjustment, adjustment.Status, "Applied", context, cancellationToken).ConfigureAwait(false);
+        adjustment.Status = nameof(AdjustmentStatus.Applied);
+        adjustment.AppliedAtUtc = DateTime.UtcNow;
+        adjustment.AppliedByUserId = userId;
 
         await SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);

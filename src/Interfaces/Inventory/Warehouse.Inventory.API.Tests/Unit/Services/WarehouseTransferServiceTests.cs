@@ -2,11 +2,9 @@ using FluentAssertions;
 using MassTransit;
 using Moq;
 using Warehouse.Common.Models;
-using Warehouse.Common.Workflow;
 using Warehouse.Correlation;
 using Warehouse.Inventory.API.Services.Warehouse;
 using Warehouse.Inventory.API.Tests.Fixtures;
-using Warehouse.Inventory.API.Workflow.Transfer;
 using Warehouse.Inventory.DBModel.Models;
 using Warehouse.ServiceModel.DTOs.Inventory;
 using Warehouse.ServiceModel.Requests.Inventory;
@@ -31,22 +29,7 @@ public sealed class WarehouseTransferServiceTests : InventoryTestBase
         base.SetUp();
         _mockPublishEndpoint = new Mock<IPublishEndpoint>();
         _mockCorrelationIdAccessor = new Mock<ICorrelationIdAccessor>();
-        IWorkflowEngine<WarehouseTransfer> workflowEngine = CreateTransferWorkflowEngine();
-        _sut = new WarehouseTransferService(Context, Mapper, _mockPublishEndpoint.Object, _mockCorrelationIdAccessor.Object, workflowEngine);
-    }
-
-    /// <summary>
-    /// Creates a workflow engine with all transfer states registered.
-    /// </summary>
-    private static IWorkflowEngine<WarehouseTransfer> CreateTransferWorkflowEngine()
-    {
-        List<IWorkflowState<WarehouseTransfer>> states =
-        [
-            new TransferDraftState(),
-            new TransferCompletedState(),
-            new TransferCancelledState()
-        ];
-        return new WorkflowEngine<WarehouseTransfer>(states);
+        _sut = new WarehouseTransferService(Context, Mapper, _mockPublishEndpoint.Object, _mockCorrelationIdAccessor.Object);
     }
 
     [Test]
@@ -179,6 +162,8 @@ public sealed class WarehouseTransferServiceTests : InventoryTestBase
         result.IsSuccess.Should().BeTrue();
         WarehouseTransfer? cancelled = await Context.WarehouseTransfers.FindAsync(transfer.Id).ConfigureAwait(false);
         cancelled!.Status.Should().Be("Cancelled");
+        cancelled.CompletedAtUtc.Should().BeNull();
+        cancelled.CompletedByUserId.Should().BeNull();
     }
 
     [Test]

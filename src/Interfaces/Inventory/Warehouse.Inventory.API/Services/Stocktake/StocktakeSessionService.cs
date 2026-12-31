@@ -1,7 +1,7 @@
 using AutoMapper;
 using Microsoft.EntityFrameworkCore;
+using Warehouse.Common.Enums;
 using Warehouse.Common.Models;
-using Warehouse.Common.Workflow;
 using Warehouse.GenericFiltering;
 using Warehouse.Inventory.API.Interfaces.Stocktake;
 using Warehouse.Inventory.API.Services.Base;
@@ -15,20 +15,16 @@ namespace Warehouse.Inventory.API.Services.Stocktake;
 
 /// <summary>
 /// Implements stocktake session lifecycle operations: create, start, complete, cancel, get, and search.
-/// Uses the workflow engine for state transition validation and field assignments.
 /// <para>See <see cref="IStocktakeSessionService"/>.</para>
 /// </summary>
 public sealed class StocktakeSessionService : BaseInventoryEntityService, IStocktakeSessionService
 {
-    private readonly IWorkflowEngine<StocktakeSession> _workflowEngine;
-
     /// <summary>
     /// Initializes a new instance with the specified dependencies.
     /// </summary>
-    public StocktakeSessionService(InventoryDbContext context, IMapper mapper, IWorkflowEngine<StocktakeSession> workflowEngine)
+    public StocktakeSessionService(InventoryDbContext context, IMapper mapper)
         : base(context, mapper)
     {
-        _workflowEngine = workflowEngine;
     }
 
     /// <inheritdoc />
@@ -84,7 +80,7 @@ public sealed class StocktakeSessionService : BaseInventoryEntityService, IStock
             ZoneId = request.ZoneId,
             Name = request.Name,
             Notes = request.Notes,
-            Status = "Draft",
+            Status = nameof(StocktakeStatus.Draft),
             CreatedAtUtc = DateTime.UtcNow,
             CreatedByUserId = userId
         };
@@ -105,11 +101,11 @@ public sealed class StocktakeSessionService : BaseInventoryEntityService, IStock
         if (session is null)
             return Result<StocktakeSessionDetailDto>.Failure("SESSION_NOT_FOUND", "Stocktake session not found.", 404);
 
-        if (!_workflowEngine.CanTransition(session.Status, "InProgress"))
+        if (session.Status != nameof(StocktakeStatus.Draft))
             return Result<StocktakeSessionDetailDto>.Failure("SESSION_NOT_DRAFT", "Only draft sessions can be started. Current status: " + session.Status + ".", 409);
 
-        WorkflowContext context = new() { UserId = 0, TimestampUtc = DateTime.UtcNow };
-        await _workflowEngine.TransitionAsync(session, session.Status, "InProgress", context, cancellationToken).ConfigureAwait(false);
+        session.Status = nameof(StocktakeStatus.InProgress);
+        session.StartedAtUtc = DateTime.UtcNow;
 
         await SnapshotStockLevelsAsync(session, cancellationToken).ConfigureAwait(false);
         await SaveChangesAsync(cancellationToken).ConfigureAwait(false);
@@ -130,11 +126,12 @@ public sealed class StocktakeSessionService : BaseInventoryEntityService, IStock
         if (session is null)
             return Result<StocktakeSessionDetailDto>.Failure("SESSION_NOT_FOUND", "Stocktake session not found.", 404);
 
-        if (!_workflowEngine.CanTransition(session.Status, "Completed"))
+        if (session.Status != nameof(StocktakeStatus.InProgress))
             return Result<StocktakeSessionDetailDto>.Failure("SESSION_NOT_IN_PROGRESS", "Only in-progress sessions can be completed. Current status: " + session.Status + ".", 409);
 
-        WorkflowContext context = new() { UserId = userId, TimestampUtc = DateTime.UtcNow };
-        await _workflowEngine.TransitionAsync(session, session.Status, "Completed", context, cancellationToken).ConfigureAwait(false);
+        session.Status = nameof(StocktakeStatus.Completed);
+        session.CompletedAtUtc = DateTime.UtcNow;
+        session.CompletedByUserId = userId;
 
         await SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 
@@ -152,11 +149,10 @@ public sealed class StocktakeSessionService : BaseInventoryEntityService, IStock
         if (session is null)
             return Result.Failure("SESSION_NOT_FOUND", "Stocktake session not found.", 404);
 
-        if (!_workflowEngine.CanTransition(session.Status, "Cancelled"))
+        if (session.Status is not (nameof(StocktakeStatus.Draft) or nameof(StocktakeStatus.InProgress)))
             return Result.Failure("SESSION_CANNOT_CANCEL", "Cannot cancel a session with status: " + session.Status + ".", 409);
 
-        WorkflowContext context = new() { UserId = 0, TimestampUtc = DateTime.UtcNow };
-        await _workflowEngine.TransitionAsync(session, session.Status, "Cancelled", context, cancellationToken).ConfigureAwait(false);
+        session.Status = nameof(StocktakeStatus.Cancelled);
 
         await SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         return Result.Success();
@@ -175,7 +171,7 @@ public sealed class StocktakeSessionService : BaseInventoryEntityService, IStock
         if (session is null)
             return Result<IReadOnlyList<StocktakeCountDto>>.Failure("SESSION_NOT_FOUND", "Stocktake session not found.", 404);
 
-        if (session.Status != "Completed")
+        if (session.Status != nameof(StocktakeStatus.Completed))
             return Result<IReadOnlyList<StocktakeCountDto>>.Failure("SESSION_NOT_COMPLETED", "Variance report is only available for completed sessions.", 409);
 
         List<StocktakeCount> varianceCounts = await Context.StocktakeCounts
@@ -201,7 +197,7 @@ public sealed class StocktakeSessionService : BaseInventoryEntityService, IStock
         if (session is null)
             return Result<InventoryAdjustmentDetailDto>.Failure("SESSION_NOT_FOUND", "Stocktake session not found.", 404);
 
-        if (session.Status != "Completed")
+        if (session.Status != nameof(StocktakeStatus.Completed))
             return Result<InventoryAdjustmentDetailDto>.Failure("SESSION_NOT_COMPLETED", "Adjustments can only be created from completed sessions.", 409);
 
         List<StocktakeCount> varianceCounts = session.Counts
@@ -233,7 +229,7 @@ public sealed class StocktakeSessionService : BaseInventoryEntityService, IStock
         {
             Reason = "Stocktake variance",
             Notes = $"Auto-generated from stocktake session #{session.Id}: {session.Name}",
-            Status = "Pending",
+            Status = nameof(AdjustmentStatus.Pending),
             SourceStocktakeSessionId = session.Id,
             CreatedAtUtc = DateTime.UtcNow,
             CreatedByUserId = userId
