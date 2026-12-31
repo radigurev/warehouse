@@ -14,11 +14,9 @@ namespace Warehouse.Inventory.API.Services.Products;
 
 /// <summary>
 /// Implements product lifecycle operations: CRUD, search, soft-delete, and reactivation.
-/// Inherits search/paginate template from SearchableServiceBase.
 /// <para>See <see cref="IProductService"/>.</para>
 /// </summary>
-public sealed class ProductService
-    : SearchableServiceBase<InventoryDbContext, Product, ProductDto, SearchProductsRequest>, IProductService
+public sealed class ProductService : BaseEntityService<InventoryDbContext>, IProductService
 {
     /// <summary>
     /// Initializes a new instance with the specified dependencies.
@@ -45,7 +43,29 @@ public sealed class ProductService
         SearchProductsRequest request,
         CancellationToken cancellationToken)
     {
-        return await SearchEntitiesAsync(request, cancellationToken).ConfigureAwait(false);
+        IQueryable<Product> query = BuildSearchQuery(request);
+
+        int totalCount = await query.CountAsync(cancellationToken).ConfigureAwait(false);
+
+        query = ApplySorting(query, request);
+
+        List<Product> items = await query
+            .Skip((request.Page - 1) * request.PageSize)
+            .Take(request.PageSize)
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        IReadOnlyList<ProductDto> dtos = Mapper.Map<IReadOnlyList<ProductDto>>(items);
+
+        PaginatedResponse<ProductDto> response = new()
+        {
+            Items = dtos,
+            Page = request.Page,
+            PageSize = request.PageSize,
+            TotalCount = totalCount
+        };
+
+        return Result<PaginatedResponse<ProductDto>>.Success(response);
     }
 
     /// <inheritdoc />
@@ -196,7 +216,7 @@ public sealed class ProductService
     /// <summary>
     /// Builds the search query with optional filters.
     /// </summary>
-    protected override IQueryable<Product> BuildSearchQuery(SearchProductsRequest request)
+    private IQueryable<Product> BuildSearchQuery(SearchProductsRequest request)
     {
         IQueryable<Product> query = Context.Products
             .AsNoTracking()
@@ -223,7 +243,7 @@ public sealed class ProductService
     /// <summary>
     /// Applies sorting to the query based on the sort field from the request.
     /// </summary>
-    protected override IQueryable<Product> ApplySorting(IQueryable<Product> query, SearchProductsRequest request)
+    private static IQueryable<Product> ApplySorting(IQueryable<Product> query, SearchProductsRequest request)
     {
         return request.SortBy?.ToLowerInvariant() switch
         {
