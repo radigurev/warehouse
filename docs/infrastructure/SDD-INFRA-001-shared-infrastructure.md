@@ -420,11 +420,11 @@ Swagger UI MUST only be enabled in Development environment (enforced by `UseWare
 - Syntax: clauses `(path,operator,'value')` joined with `and`. A row MUST match every clause. An apostrophe inside a value is written `\'`.
 - Operators: `cn` contains, `sw` starts with, `ew` ends with, `eq` equals, `nq` does not equal.
 - `path` is a property of the entity, or of an entity it points to (`category.name`), in any letter case.
-- The value MUST be searched exactly as typed. No text has a special meaning, not even `null`, `[a,b]` or double quotes.
+- The value MUST be searched exactly as typed. No text has a special meaning, not even `null`, `[a,b]` or double quotes. One exception: a text that ends like the start of a clause, for example `')and(name,cn,`, is split there when a filter on another column follows it, and the filter is usually refused as broken syntax. The SPA does not escape a backslash, so the two cannot be told apart.
 - An enum column MUST be compared by the name of its code, ignoring case: `cn` with `re` matches `Receipt` and `CustomerReturn`.
 - `nq` MUST also return the rows without a value.
 - An empty filter MUST return every row.
-- Broken syntax, an unknown path or operator, or a column that is neither text nor enum MUST throw `FilterException`, which the client gets as HTTP 500 (§2.4). No screen sends such a filter.
+- Broken syntax, an unknown path or operator, or a column that is neither text nor enum MUST throw `FilterException`, which the client gets as HTTP 500 (§2.4). Apart from the exception above, no screen sends such a filter.
 
 ---
 

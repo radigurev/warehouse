@@ -49,6 +49,7 @@ public sealed class IQueryableExtensionsTests : InventoryTestBase
     [TestCase(" padded ")]
     [TestCase("a)b")]
     [TestCase("x')and(name,cn,'y")]
+    [TestCase("x')and(name,cn,")]
     public async Task ApplyFilter_SpecialCharacters_FindsTheTextAsTyped(string name)
     {
         // Arrange

@@ -10,7 +10,7 @@ namespace Warehouse.GenericFiltering;
 public static class IQueryableExtensions
 {
     private static readonly Regex Clause = new(
-        @"\G\((?<path>[\w.]+),(?<op>cn|sw|ew|eq|nq),'(?<value>(?:[^']|(?<=\\)')*?)'\)(?:\z|and(?=\([\w.]+,(?:cn|sw|ew|eq|nq),'))",
+        @"\G\((?<path>[\w.]+),(?<op>cn|sw|ew|eq|nq),'(?<value>(?:[^']|(?<=\\)')*?)'\)(?:\z|and(?=\([\w.]+,(?:cn|sw|ew|eq|nq),'(?!\)\z)))",
         RegexOptions.Compiled);
 
     /// <summary>
