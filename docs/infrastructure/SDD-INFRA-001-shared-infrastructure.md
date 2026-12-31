@@ -29,6 +29,7 @@ This spec defines the cross-cutting infrastructure provided by the `Warehouse.In
 - Polly resilience for typed HttpClients (retry, circuit breaker, timeouts)
 - Feature flag registration (`IFeatureManager`)
 - OpenTelemetry distributed tracing registration
+- Column filters of the list endpoints (`Warehouse.GenericFiltering`)
 - `Result` and `Result<T>` outcome types (defined in `Warehouse.Common`, consumed heavily here)
 
 **Out of scope:**
@@ -413,6 +414,19 @@ Swagger UI MUST only be enabled in Development environment (enforced by `UseWare
 - If the OTLP endpoint is unreachable, trace export fails silently -- the service MUST continue operating normally.
 - Health check requests (`/health/*`) MUST be filtered out from tracing to reduce noise.
 
+### 2.18 Column Filters
+
+`ApplyFilter(query, rawFilter)` applies the `filter` parameter of the list endpoints. The SPA builds it in `buildFilterString.ts`.
+
+- Syntax: clauses `(path,operator,'value')` joined with `and`. A row MUST match every clause. An apostrophe inside a value is written `\'`.
+- Operators: `cn` contains, `sw` starts with, `ew` ends with, `eq` equals, `nq` does not equal.
+- `path` is a property of the entity, or of an entity it points to (`category.name`), in any letter case.
+- The value MUST be searched exactly as typed. No text has a special meaning, not even `null`, `[a,b]` or double quotes.
+- An enum column MUST be compared by the name of its code, ignoring case: `cn` with `re` matches `Receipt` and `CustomerReturn`.
+- `nq` MUST also return the rows without a value.
+- An empty filter MUST return every row.
+- Broken syntax, an unknown path or operator, or a column that is neither text nor enum MUST throw `FilterException`, which the client gets as HTTP 500 (§2.4). No screen sends such a filter.
+
 ---
 
 ## 3. Validation Rules
@@ -494,6 +508,7 @@ All error responses produced by `BaseApiController` and `GlobalExceptionHandlerM
 
 - **v4 -- Plain code instead of patterns (2026-12-31)** (non-breaking in this repo)
   - §2.11 says how the queue of a generic consumer is named. Reason: EventLog now reads its seven queues with one generic consumer
+  - Added §2.18, the column filters. Reason: the library is now only as large as the filters the SPA sends, a second navigation of the same type and an enum column answered 500, and some texts were read as commands
 
 ---
 
@@ -550,6 +565,15 @@ All error responses produced by `BaseApiController` and `GlobalExceptionHandlerM
 - `SendAsync_CorrelationIdInContext_AddsHeaderToOutboundRequest` [Unit]
 - `SendAsync_NoCorrelationId_DoesNotAddHeader` [Unit]
 
+### Unit Tests -- IQueryableExtensionsTests (in `Warehouse.Inventory.API.Tests`)
+
+- `ApplyFilter_EachOperatorAndPath_ReturnsMatchingRows` [Unit]
+- `ApplyFilter_SpecialCharacters_FindsTheTextAsTyped` [Unit]
+- `ApplyFilter_SecondNavigationOfTheSameType_FiltersByThatNavigation` [Unit]
+- `ApplyFilter_ReasonCode_MatchesTheCodeName` [Unit]
+- `ApplyFilter_NotEqualsOnMissingLocation_KeepsRowsWithoutLocation` [Unit]
+- `ApplyFilter_BrokenFilter_ThrowsFilterException` [Unit]
+
 ---
 
 ## Key Files
@@ -572,6 +596,7 @@ All error responses produced by `BaseApiController` and `GlobalExceptionHandlerM
 | `src/Warehouse.Infrastructure/Services/PrimaryFlagHelper.cs` | Static utility for IsPrimary/IsDefault management |
 | `src/Warehouse.Infrastructure/Configuration/FeatureFlags.cs` | Feature flag name constants |
 | `src/Warehouse.Auth.AspNetCore/Configuration/JwtSettings.cs` | Strongly-typed JWT configuration model (extracted package, CHG-REFAC-015) |
+| `src/Warehouse.GenericFiltering/Extensions/IQueryableExtensions.cs` | `ApplyFilter`, the column filters of the list endpoints |
 | `src/Warehouse.Common/Models/Result.cs` | Non-generic Result outcome type |
 | `src/Warehouse.Common/Models/ResultT.cs` | Generic Result<T> outcome type |
 | `src/Warehouse.Common/Interfaces/IEntity.cs` | Entity marker interface with int Id |

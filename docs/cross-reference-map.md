@@ -338,6 +338,7 @@ The service itself lives in the `auth-service` repo and is mapped in `docs/cross
 | `src/Warehouse.Infrastructure/Services/PrimaryFlagHelper.cs` | Utility | Static primary/default flag management |
 | `src/Warehouse.Infrastructure/Configuration/FeatureFlags.cs` | Configuration | Feature flag name constants |
 | `src/Warehouse.Infrastructure/Configuration/JwtSettings.cs` | Configuration | Strongly-typed JWT configuration model |
+| `src/Warehouse.GenericFiltering/Extensions/IQueryableExtensions.cs` | Extension | `ApplyFilter`, the column filters of the list endpoints |
 | `src/Warehouse.Common/Models/Result.cs` | Model | Non-generic Result outcome type |
 | `src/Warehouse.Common/Models/ResultT.cs` | Model | Generic Result<T> outcome type |
 | `src/Warehouse.Common/Interfaces/IEntity.cs` | Interface | Entity marker interface with int Id |
