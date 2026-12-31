@@ -33,6 +33,13 @@ public sealed class CustomerServiceTests : CustomerTestBase
         _sut = new CustomerService(Context, Mapper, _mockPublishEndpoint.Object, _mockCorrelationIdAccessor.Object);
     }
 
+    [TearDown]
+    public override void TearDown()
+    {
+        NLog.LogManager.Configuration = null;
+        base.TearDown();
+    }
+
     [Test]
     public async Task CreateAsync_ValidRequest_ReturnsCreatedCustomer()
     {
