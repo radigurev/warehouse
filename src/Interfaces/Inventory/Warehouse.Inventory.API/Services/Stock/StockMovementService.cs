@@ -4,7 +4,6 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Warehouse.Common.ErrorCodes;
 using Warehouse.Common.Models;
-using Warehouse.Common.Validation;
 using Warehouse.GenericFiltering;
 using Warehouse.Correlation;
 using Warehouse.Infrastructure.Correlation;
@@ -27,7 +26,6 @@ public sealed class StockMovementService : BaseInventoryEntityService, IStockMov
 {
     private readonly IPublishEndpoint _publishEndpoint;
     private readonly ICorrelationIdAccessor _correlationIdAccessor;
-    private readonly ValidationChain<RecordStockMovementRequest> _validationChain;
     private readonly ILogger<StockMovementService> _logger;
 
     /// <summary>
@@ -38,13 +36,11 @@ public sealed class StockMovementService : BaseInventoryEntityService, IStockMov
         IMapper mapper,
         IPublishEndpoint publishEndpoint,
         ICorrelationIdAccessor correlationIdAccessor,
-        ValidationChain<RecordStockMovementRequest> validationChain,
         ILogger<StockMovementService> logger)
         : base(context, mapper)
     {
         _publishEndpoint = publishEndpoint;
         _correlationIdAccessor = correlationIdAccessor;
-        _validationChain = validationChain;
         _logger = logger;
     }
 
@@ -59,9 +55,8 @@ public sealed class StockMovementService : BaseInventoryEntityService, IStockMov
         if (duplicate is not null)
             return duplicate;
 
-        Result? validation = await _validationChain.ExecuteAsync(request, cancellationToken).ConfigureAwait(false);
-        bool isAllowedShortage = allowNegativeStock && validation?.ErrorCode == CommonErrorCodes.InsufficientStock;
-        if (validation is not null && !isAllowedShortage)
+        Result? validation = await ValidateAsync(request, allowNegativeStock, cancellationToken).ConfigureAwait(false);
+        if (validation is not null)
             return Result<StockMovementDto>.Failure(validation.ErrorCode!, validation.ErrorMessage!, validation.StatusCode!.Value);
 
         StockMovement movement = CreateMovementEntity(request, userId);
@@ -82,6 +77,51 @@ public sealed class StockMovementService : BaseInventoryEntityService, IStockMov
         StockMovement? created = await GetMovementWithDetailsAsync(movement.Id, cancellationToken).ConfigureAwait(false);
         StockMovementDto dto = Mapper.Map<StockMovementDto>(created!);
         return Result<StockMovementDto>.Success(dto);
+    }
+
+    /// <summary>
+    /// Checks the product, its batch, the warehouse and the stock, and returns the first failure or null.
+    /// </summary>
+    private async Task<Result?> ValidateAsync(
+        RecordStockMovementRequest request,
+        bool allowNegativeStock,
+        CancellationToken cancellationToken)
+    {
+        bool? requiresBatch = await Context.Products
+            .Where(p => p.Id == request.ProductId && !p.IsDeleted)
+            .Select(p => (bool?)p.RequiresBatchTracking)
+            .FirstOrDefaultAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        if (requiresBatch is null)
+            return Result.Failure(InventoryErrorCodes.InvalidProduct, "The specified product does not exist.", 400);
+
+        if (requiresBatch.Value && request.BatchId is null)
+            return Result.Failure(CommonErrorCodes.BatchRequired, "This product requires batch tracking. A BatchId must be provided.", 400);
+
+        bool warehouseExists = await Context.Warehouses
+            .AnyAsync(w => w.Id == request.WarehouseId && !w.IsDeleted, cancellationToken)
+            .ConfigureAwait(false);
+
+        if (!warehouseExists)
+            return Result.Failure(InventoryErrorCodes.InvalidWarehouse, "The specified warehouse does not exist.", 400);
+
+        if (allowNegativeStock || request.Quantity >= 0)
+            return null;
+
+        decimal available = await Context.StockLevels
+            .Where(s =>
+                s.ProductId == request.ProductId &&
+                s.WarehouseId == request.WarehouseId &&
+                s.LocationId == request.LocationId &&
+                s.BatchId == request.BatchId)
+            .Select(s => s.QuantityOnHand)
+            .FirstOrDefaultAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        return available < Math.Abs(request.Quantity)
+            ? Result.Failure(CommonErrorCodes.InsufficientStock, "Insufficient stock for this movement.", 409)
+            : null;
     }
 
     /// <summary>

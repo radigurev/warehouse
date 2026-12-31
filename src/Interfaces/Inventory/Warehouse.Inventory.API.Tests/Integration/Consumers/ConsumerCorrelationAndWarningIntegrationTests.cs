@@ -6,13 +6,11 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Warehouse.Common.Enums;
-using Warehouse.Common.Validation;
 using Warehouse.Correlation;
 using Warehouse.Infrastructure.Correlation;
 using Warehouse.Inventory.API.Consumers;
 using Warehouse.Inventory.API.Services.Stock;
 using Warehouse.Inventory.API.Tests.Fixtures;
-using Warehouse.Inventory.API.Validators.Chain;
 using Warehouse.Inventory.DBModel.Models;
 using Warehouse.ServiceModel.Events;
 
@@ -65,21 +63,11 @@ public sealed class ConsumerCorrelationAndWarningIntegrationTests : InventoryTes
         services.AddSingleton<IMutableCorrelationIdAccessor>(_mutableAccessor);
         _consumeScopeProvider = services.BuildServiceProvider();
 
-        ValidationChain<Warehouse.ServiceModel.Requests.Inventory.RecordStockMovementRequest> validationChain =
-            new(new IChainValidator<Warehouse.ServiceModel.Requests.Inventory.RecordStockMovementRequest>[]
-            {
-                new ProductExistsValidator(Context),
-                new BatchTrackingValidator(Context),
-                new WarehouseExistsValidator(Context),
-                new SufficientStockValidator(Context)
-            });
-
         _service = new StockMovementService(
             Context,
             Mapper,
             _mockPublishEndpoint.Object,
             _compositeAccessor,
-            validationChain,
             NullLogger<StockMovementService>.Instance);
 
         _mockConsumerLogger = new Mock<ILogger<MaterialConsumedEventConsumer>>();

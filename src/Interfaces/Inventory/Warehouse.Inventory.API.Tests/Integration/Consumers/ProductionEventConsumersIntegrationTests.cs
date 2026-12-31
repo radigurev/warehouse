@@ -5,12 +5,10 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Warehouse.Common.Enums;
 using Warehouse.Common.Models;
-using Warehouse.Common.Validation;
 using Warehouse.Correlation;
 using Warehouse.Inventory.API.Consumers;
 using Warehouse.Inventory.API.Services.Stock;
 using Warehouse.Inventory.API.Tests.Fixtures;
-using Warehouse.Inventory.API.Validators.Chain;
 using Warehouse.Inventory.DBModel.Models;
 using Warehouse.ServiceModel.Events;
 
@@ -38,21 +36,11 @@ public sealed class ProductionEventConsumersIntegrationTests : InventoryTestBase
         _mockPublishEndpoint = new Mock<IPublishEndpoint>();
         _mockCorrelationIdAccessor = new Mock<ICorrelationIdAccessor>();
 
-        ValidationChain<Warehouse.ServiceModel.Requests.Inventory.RecordStockMovementRequest> validationChain =
-            new(new IChainValidator<Warehouse.ServiceModel.Requests.Inventory.RecordStockMovementRequest>[]
-            {
-                new ProductExistsValidator(Context),
-                new BatchTrackingValidator(Context),
-                new WarehouseExistsValidator(Context),
-                new SufficientStockValidator(Context)
-            });
-
         _service = new StockMovementService(
             Context,
             Mapper,
             _mockPublishEndpoint.Object,
             _mockCorrelationIdAccessor.Object,
-            validationChain,
             NullLogger<StockMovementService>.Instance);
 
         _consumptionConsumer = new MaterialConsumedEventConsumer(
