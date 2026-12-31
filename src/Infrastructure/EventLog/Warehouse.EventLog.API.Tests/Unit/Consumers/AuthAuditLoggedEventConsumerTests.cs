@@ -15,8 +15,8 @@ namespace Warehouse.EventLog.API.Tests.Unit.Consumers;
 public sealed class AuthAuditLoggedEventConsumerTests
 {
     private EventLogDbContext _context = null!;
-    private AuthAuditLoggedEventConsumer _sut = null!;
-    private Mock<ILogger<AuthAuditLoggedEventConsumer>> _mockLogger = null!;
+    private OperationsEventConsumer<AuthAuditLoggedEvent> _sut = null!;
+    private Mock<ILogger<OperationsEventConsumer<AuthAuditLoggedEvent>>> _mockLogger = null!;
 
     [SetUp]
     public void SetUp()
@@ -26,8 +26,8 @@ public sealed class AuthAuditLoggedEventConsumerTests
             .Options;
 
         _context = new EventLogDbContext(options);
-        _mockLogger = new Mock<ILogger<AuthAuditLoggedEventConsumer>>();
-        _sut = new AuthAuditLoggedEventConsumer(_context, _mockLogger.Object);
+        _mockLogger = new Mock<ILogger<OperationsEventConsumer<AuthAuditLoggedEvent>>>();
+        _sut = new OperationsEventConsumer<AuthAuditLoggedEvent>(_context, _mockLogger.Object);
     }
 
     [TearDown]

@@ -1,7 +1,7 @@
 # SDD-INFRA-001 — Shared Infrastructure Library
 
 > Status: Implemented
-> Last updated: 2026-12-27
+> Last updated: 2026-12-31
 > Owner: TBD
 > Category: Infrastructure
 
@@ -298,7 +298,7 @@ Health check endpoints (registered in `UseWarehousePipeline`):
 - Call `cfg.ConfigureEndpoints(context)` for automatic consumer endpoint registration.
 - If `configureConsumers` is provided, invoke it to register consumer types.
 
-**Consumer naming:** Consumer class names MUST be unique across all services on the broker. `ConfigureEndpoints` names each queue after the consumer class, so two services that share a class name share one queue, and each message reaches only one of them.
+**Consumer naming:** Consumer class names MUST be unique across all services on the broker. `ConfigureEndpoints` names each queue after the consumer class, so two services that share a class name share one queue, and each message reaches only one of them. A generic consumer gets one queue per message type, named after the message: `OperationsEventConsumer<AuthAuditLoggedEvent>` reads `AuthAuditLoggedEvent`.
 
 **Event publishing pattern** (enforced by consuming services):
 
@@ -491,6 +491,9 @@ All error responses produced by `BaseApiController` and `GlobalExceptionHandlerM
 - **v3 -- Unused members removed (2026-12-27)** (non-breaking in this repo)
   - Removed `BaseEntityService.FindOrNotFoundAsync` (§2.7, V12, E4), `BaseApiController.GetIpAddress` and `HasPermissionAsync` (§2.6), and the flags `EnableDatabaseSeeding` and `EnableSeedDefaultAdmin` (§2.13, §5)
   - Reason: no service here uses them. The Auth service uses the last four, from its own copy of this library in the `auth-service` repo
+
+- **v4 -- Plain code instead of patterns (2026-12-31)** (non-breaking in this repo)
+  - §2.11 says how the queue of a generic consumer is named. Reason: EventLog now reads its seven queues with one generic consumer
 
 ---
 

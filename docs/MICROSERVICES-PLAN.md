@@ -378,12 +378,12 @@ Extension method: `AddWarehouseHttpClient<TClient, TImpl>(baseAddress)` in `Ware
 
 | Feature | Description | Status |
 |---|---|---|
-| **MassTransit consumers** | 5 consumers: AuthAuditLogged, CustomerEventOccurred, InventoryEventOccurred, PurchaseEventOccurred, FulfillmentEventOccurred | Done |
-| **Event mapping strategies** | Strategy pattern per domain for mapping domain events → OperationsEvent records | Done |
+| **MassTransit consumers** | One generic consumer, `OperationsEventConsumer<TEvent>`, registered for all 7 event contracts | Done |
+| **Event mapping** | A `switch` on the event type, in the consumer and in `EventQueryService` | Done |
 | **Query endpoint** | `GET /api/v1/events` with filtering, pagination, and search | Done |
 | **Immutable storage** | All events stored as immutable records in `eventlog.OperationsEvents` | Done |
 
-**Key design patterns:** Strategy (per-domain event mapping), Consumer pattern (MassTransit)
+**Key design patterns:** Consumer pattern (MassTransit)
 
 ---
 

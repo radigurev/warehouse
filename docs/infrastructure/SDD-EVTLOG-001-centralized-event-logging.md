@@ -1,7 +1,7 @@
 # SDD-EVTLOG-001 — Centralized Event Logging Service
 
 > Status: Implemented
-> Last updated: 2026-04-09
+> Last updated: 2026-12-31
 > Owner: TBD
 > Category: Infrastructure
 
@@ -200,7 +200,7 @@ Each source service MUST publish a domain-specific event message when recording 
   - `MoNumber` (string?) — denormalized MO number
   - `WorkCenterName` (string?) — denormalized work-center name
   - `CorrelationId` (string?) — correlation ID from the HTTP request
-- Consumed by `ProductionEventOccurredEventConsumer`, persisted to `eventlog.ProductionEvents` (TPT derived).
+- Consumed by `OperationsEventConsumer<ProductionEventOccurredEvent>`, persisted to `eventlog.ProductionEvents` (TPT derived).
 
 #### 2.2.7 QualityEventOccurredEvent
 
@@ -215,23 +215,24 @@ Each source service MUST publish a domain-specific event message when recording 
   - `InspectionOrderNumber` (string?) — denormalized inspection order number
   - `QualityTestCode` (string?) — denormalized quality test code
   - `CorrelationId` (string?) — correlation ID from the HTTP request
-- Consumed by `QualityEventOccurredEventConsumer`, persisted to `eventlog.QualityEvents` (TPT derived).
+- Consumed by `OperationsEventConsumer<QualityEventOccurredEvent>`, persisted to `eventlog.QualityEvents` (TPT derived).
 
 ### 2.3 MassTransit Consumers
 
-The EventLog service MUST register MassTransit consumers for each domain event contract.
+One generic consumer, `OperationsEventConsumer<TEvent>`, MUST handle every domain event contract.
 
 #### 2.3.1 Consumer Behavior (all consumers)
 
 - Each consumer MUST create the appropriate derived entity type, populate all fields from the event message, set `ReceivedAtUtc` to the current UTC time, and save to the database.
+- An Auth event without a user MUST be saved with `UserId` 0, and one without a resource with `EntityType` `Unknown`. Its `EntityId` is always 0.
 - Consumers MUST be idempotent — if a duplicate message is received (same Domain + EventType + EntityType + EntityId + OccurredAtUtc), the consumer MUST skip insertion without throwing an error.
 - Consumers MUST NOT throw exceptions for persistence failures — they MUST log the error via NLog and allow the message to be acknowledged. Failed events SHOULD be logged at `Error` level with the full event payload for manual recovery.
 - Consumers MUST NOT call back to source services to enrich data. All denormalized fields (SupplierName, CustomerName, etc.) MUST be provided in the event message by the publishing service.
 
 #### 2.3.2 Consumer Registration
 
-- The service MUST register all consumers via `services.AddMassTransit(x => { x.AddConsumer<T>(); })` in the DI composition root.
-- Each consumer MUST have its own RabbitMQ queue (auto-named by MassTransit convention: `event-log-{event-type}`).
+- The service MUST register `OperationsEventConsumer<TEvent>` once for each domain event contract in the DI composition root.
+- Each contract MUST have its own RabbitMQ queue, named after the contract (for example `AuthAuditLoggedEvent`). One class with several `IConsumer<>` interfaces MUST NOT be used: it would read one new queue and leave the existing ones without a reader.
 - The service MUST use `AddWarehouseMessageBus(configuration)` from `Warehouse.Infrastructure` for MassTransit configuration.
 
 ### 2.4 Source Service Changes
@@ -560,28 +561,22 @@ modelBuilder.Entity<CustomerEvent>().ToTable("CustomerEvents", "eventlog");
   - Immutability enforcement at ORM and API levels
   - ISA-95 Operations Event Model alignment
 
+- **v2 — One generic consumer (2026-12-31)** (non-breaking)
+  - `OperationsEventConsumer<TEvent>` replaces the seven consumer classes; queues, tables and JSON stay the same
+  - §2.3.2 now names the real queues
+
 ---
 
 ## 9. Test Plan
 
 ### Unit Tests — MassTransit Consumers
 
-- `AuthAuditLoggedEventConsumer_ValidEvent_PersistsAuthEvent` [Unit]
-- `AuthAuditLoggedEventConsumer_SetsReceivedAtUtc` [Unit]
-- `AuthAuditLoggedEventConsumer_SetsDomainToAuth` [Unit]
-- `AuthAuditLoggedEventConsumer_NullUserId_PersistsWithNullUserId` [Unit]
-- `AuthAuditLoggedEventConsumer_DuplicateEvent_SkipsSilently` [Unit]
-- `AuthAuditLoggedEventConsumer_PersistenceFailure_LogsErrorAndAcknowledges` [Unit]
-- `PurchaseEventOccurredEventConsumer_ValidEvent_PersistsPurchaseEvent` [Unit]
-- `PurchaseEventOccurredEventConsumer_IncludesSupplierNameAndDocumentNumber` [Unit]
-- `PurchaseEventOccurredEventConsumer_DuplicateEvent_SkipsSilently` [Unit]
-- `FulfillmentEventOccurredEventConsumer_ValidEvent_PersistsFulfillmentEvent` [Unit]
-- `FulfillmentEventOccurredEventConsumer_IncludesCustomerNameAndDocumentNumber` [Unit]
-- `FulfillmentEventOccurredEventConsumer_DuplicateEvent_SkipsSilently` [Unit]
-- `InventoryEventOccurredEventConsumer_ValidEvent_PersistsInventoryEvent` [Unit]
-- `InventoryEventOccurredEventConsumer_IncludesWarehouseNameAndProductInfo` [Unit]
-- `CustomerEventOccurredEventConsumer_ValidEvent_PersistsCustomerEvent` [Unit]
-- `CustomerEventOccurredEventConsumer_IncludesCustomerNameAndCode` [Unit]
+- `Consume_ValidEvent_PersistsAuthEvent` [Unit]
+- `Consume_SetsReceivedAtUtc` [Unit]
+- `Consume_SetsDomainToAuth` [Unit]
+- `Consume_DuplicateEvent_SkipsSilently` [Unit]
+- `Consume_EventOfEachDomain_IsReadBackWithItsFields` [Unit]
+- `Consume_SaveFails_LogsPayloadAndDoesNotThrow` [Unit]
 
 ### Unit Tests — Idempotency
 
@@ -688,11 +683,7 @@ modelBuilder.Entity<CustomerEvent>().ToTable("CustomerEvents", "eventlog");
 - `src/Infrastructure/EventLog/Warehouse.EventLog.API/Controllers/EventsController.cs` (new — read-only query endpoints)
 - `src/Infrastructure/EventLog/Warehouse.EventLog.API/Services/EventQueryService.cs` (new — search, get, correlation)
 - `src/Infrastructure/EventLog/Warehouse.EventLog.API/Services/Interfaces/IEventQueryService.cs` (new — service interface)
-- `src/Infrastructure/EventLog/Warehouse.EventLog.API/Consumers/AuthAuditLoggedEventConsumer.cs` (new)
-- `src/Infrastructure/EventLog/Warehouse.EventLog.API/Consumers/PurchaseEventOccurredEventConsumer.cs` (new)
-- `src/Infrastructure/EventLog/Warehouse.EventLog.API/Consumers/FulfillmentEventOccurredEventConsumer.cs` (new)
-- `src/Infrastructure/EventLog/Warehouse.EventLog.API/Consumers/InventoryEventOccurredEventConsumer.cs` (new)
-- `src/Infrastructure/EventLog/Warehouse.EventLog.API/Consumers/CustomerEventOccurredEventConsumer.cs` (new)
+- `src/Infrastructure/EventLog/Warehouse.EventLog.API/Consumers/OperationsEventConsumer.cs` (one generic consumer for every event contract)
 - `src/Infrastructure/EventLog/Warehouse.EventLog.API/Warehouse.EventLog.API.csproj` (new)
 - `src/Infrastructure/EventLog/Warehouse.EventLog.API.Tests/` (new — NUnit test project)
 - `src/Databases/Warehouse.EventLog.DBModel/EventLogDbContext.cs` (new — EF Core TPT configuration)

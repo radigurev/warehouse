@@ -6,12 +6,12 @@ using NLog.Web;
 using Warehouse.EventLog.API.Consumers;
 using Warehouse.EventLog.API.Services;
 using Warehouse.EventLog.API.Services.Interfaces;
-using Warehouse.EventLog.API.Strategies;
 using Warehouse.EventLog.DBModel;
 using Warehouse.Auth.AspNetCore;
 using Warehouse.Correlation;
 using Warehouse.Infrastructure.Extensions;
 using Warehouse.Mapping.Profiles.EventLog;
+using Warehouse.ServiceModel.Events;
 
 NLog.Logger logger = LogManager.Setup().LoadConfigurationFromAppSettings().GetCurrentClassLogger();
 
@@ -59,13 +59,13 @@ static void ConfigureServices(WebApplicationBuilder builder)
     services.AddWarehouseRedisCache(configuration);
     services.AddWarehouseMessageBus(configuration, bus =>
     {
-        bus.AddConsumer<AuthAuditLoggedEventConsumer>();
-        bus.AddConsumer<PurchaseEventOccurredEventConsumer>();
-        bus.AddConsumer<FulfillmentEventOccurredEventConsumer>();
-        bus.AddConsumer<InventoryEventOccurredEventConsumer>();
-        bus.AddConsumer<CustomerEventOccurredEventConsumer>();
-        bus.AddConsumer<ProductionEventOccurredEventConsumer>();
-        bus.AddConsumer<QualityEventOccurredEventConsumer>();
+        bus.AddConsumer<OperationsEventConsumer<AuthAuditLoggedEvent>>();
+        bus.AddConsumer<OperationsEventConsumer<PurchaseEventOccurredEvent>>();
+        bus.AddConsumer<OperationsEventConsumer<FulfillmentEventOccurredEvent>>();
+        bus.AddConsumer<OperationsEventConsumer<InventoryEventOccurredEvent>>();
+        bus.AddConsumer<OperationsEventConsumer<CustomerEventOccurredEvent>>();
+        bus.AddConsumer<OperationsEventConsumer<ProductionEventOccurredEvent>>();
+        bus.AddConsumer<OperationsEventConsumer<QualityEventOccurredEvent>>();
     });
     services.AddWarehouseTracing(configuration, "warehouse-eventlog-api");
     ConfigureApplicationServices(services);
@@ -97,12 +97,4 @@ static void ConfigureAutoMapper(IServiceCollection services)
 static void ConfigureApplicationServices(IServiceCollection services)
 {
     services.AddScoped<IEventQueryService, EventQueryService>();
-
-    services.AddSingleton<IEventMappingStrategy, AuthEventMappingStrategy>();
-    services.AddSingleton<IEventMappingStrategy, CustomerEventMappingStrategy>();
-    services.AddSingleton<IEventMappingStrategy, InventoryEventMappingStrategy>();
-    services.AddSingleton<IEventMappingStrategy, PurchaseEventMappingStrategy>();
-    services.AddSingleton<IEventMappingStrategy, FulfillmentEventMappingStrategy>();
-    services.AddSingleton<IEventMappingStrategy, ProductionEventMappingStrategy>();
-    services.AddSingleton<IEventMappingStrategy, QualityEventMappingStrategy>();
 }

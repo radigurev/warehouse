@@ -302,11 +302,7 @@ The service itself lives in the `auth-service` repo and is mapped in `docs/cross
 | `src/Infrastructure/EventLog/Warehouse.EventLog.API/Program.cs` | Entry point | DI root, MassTransit consumer registration, health checks |
 | `src/Infrastructure/EventLog/Warehouse.EventLog.API/Controllers/EventsController.cs` | Controller | Read-only event query endpoints |
 | `src/Infrastructure/EventLog/Warehouse.EventLog.API/Services/EventQueryService.cs` | Service | Search, get by ID, correlation timeline |
-| `src/Infrastructure/EventLog/Warehouse.EventLog.API/Consumers/AuthAuditLoggedEventConsumer.cs` | Consumer | MassTransit consumer for auth audit events |
-| `src/Infrastructure/EventLog/Warehouse.EventLog.API/Consumers/PurchaseEventOccurredEventConsumer.cs` | Consumer | MassTransit consumer for purchase events |
-| `src/Infrastructure/EventLog/Warehouse.EventLog.API/Consumers/FulfillmentEventOccurredEventConsumer.cs` | Consumer | MassTransit consumer for fulfillment events |
-| `src/Infrastructure/EventLog/Warehouse.EventLog.API/Consumers/InventoryEventOccurredEventConsumer.cs` | Consumer | MassTransit consumer for inventory events |
-| `src/Infrastructure/EventLog/Warehouse.EventLog.API/Consumers/CustomerEventOccurredEventConsumer.cs` | Consumer | MassTransit consumer for customer events |
+| `src/Infrastructure/EventLog/Warehouse.EventLog.API/Consumers/OperationsEventConsumer.cs` | Consumer | One generic MassTransit consumer for every domain event |
 | `src/Databases/Warehouse.EventLog.DBModel/EventLogDbContext.cs` | DbContext | EF Core TPT configuration |
 | `src/Databases/Warehouse.EventLog.DBModel/Models/OperationsEvent.cs` | Entity | Base TPT entity |
 | `src/Databases/Warehouse.EventLog.DBModel/Models/AuthEvent.cs` | Entity | Auth derived entity |
@@ -787,8 +783,7 @@ Paths under `Warehouse.Auth.API` and `Warehouse.Auth.DBModel` are in the `auth-s
 | `src/Warehouse.ServiceModel/Events/QualityEventOccurredEvent.cs` | Event contract (NEW) | Consumed by EventLog for centralized audit |
 | `src/Databases/Warehouse.EventLog.DBModel/Models/QualityEvent.cs` | Entity (NEW) | TPT derived event entity for Quality domain |
 | `src/Databases/Warehouse.EventLog.DBModel/Migrations/*_AddQualityEventTable.cs` | Migration (NEW) | Adds `eventlog.QualityEvents` table |
-| `src/Infrastructure/EventLog/Warehouse.EventLog.API/Consumers/QualityEventOccurredEventConsumer.cs` | Consumer (NEW) | Persists incoming Quality events |
-| `src/Infrastructure/EventLog/Warehouse.EventLog.API/Strategies/QualityEventMappingStrategy.cs` | Strategy (NEW) | Maps Quality TPT entity to DTO |
+| `src/Infrastructure/EventLog/Warehouse.EventLog.API/Consumers/OperationsEventConsumer.cs` | Consumer | Persists incoming Quality events |
 | `src/Warehouse.Mapping/Profiles/Quality/QualityMappingProfile.cs` | Mapping profile (NEW) | Entity ↔ DTO mapping |
 | `src/Databases/Warehouse.Inventory.DBModel/Models/Product.cs` | Entity (MODIFIED) | New `RequiresInspection` bool column (default false) |
 | `src/Databases/Warehouse.Inventory.DBModel/Migrations/*_AddRequiresInspectionToProduct.cs` | Migration (NEW) | Adds `RequiresInspection` column |

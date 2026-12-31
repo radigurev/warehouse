@@ -2,7 +2,6 @@ using AutoMapper;
 using Microsoft.EntityFrameworkCore;
 using Warehouse.Common.Models;
 using Warehouse.EventLog.API.Services.Interfaces;
-using Warehouse.EventLog.API.Strategies;
 using Warehouse.EventLog.DBModel;
 using Warehouse.EventLog.DBModel.Models;
 using Warehouse.ServiceModel.DTOs.EventLog;
@@ -13,25 +12,21 @@ namespace Warehouse.EventLog.API.Services;
 
 /// <summary>
 /// Implements read-only query operations for centralized operations events.
-/// Uses event mapping strategies for domain-specific DTO resolution.
 /// </summary>
 public sealed class EventQueryService : IEventQueryService
 {
     private readonly EventLogDbContext _context;
     private readonly IMapper _mapper;
-    private readonly IReadOnlyList<IEventMappingStrategy> _mappingStrategies;
 
     /// <summary>
     /// Initializes a new instance with the specified dependencies.
     /// </summary>
     public EventQueryService(
         EventLogDbContext context,
-        IMapper mapper,
-        IEnumerable<IEventMappingStrategy> mappingStrategies)
+        IMapper mapper)
     {
         _context = context;
         _mapper = mapper;
-        _mappingStrategies = mappingStrategies.ToList();
     }
 
     /// <inheritdoc />
@@ -235,27 +230,22 @@ public sealed class EventQueryService : IEventQueryService
     }
 
     /// <summary>
-    /// Maps a single entity to the appropriate domain-specific DTO using registered strategies.
-    /// Falls back to base OperationsEventDto if no strategy matches.
+    /// Maps a single entity to its domain-specific DTO, or to the base DTO when the type is unknown.
     /// </summary>
     private OperationsEventDto MapSingleToDto(OperationsEvent entity, bool includePayload)
     {
-        OperationsEventDto dto = _mapper.Map<OperationsEventDto>(entity);
-
-        foreach (IEventMappingStrategy strategy in _mappingStrategies)
+        OperationsEventDto dto = entity switch
         {
-            if (strategy.CanMap(entity))
-            {
-                dto = strategy.Map(entity, _mapper);
-                break;
-            }
-        }
+            AuthEvent => _mapper.Map<AuthEventDto>(entity),
+            CustomerEvent => _mapper.Map<CustomerEventDto>(entity),
+            FulfillmentEvent => _mapper.Map<FulfillmentEventDto>(entity),
+            InventoryEvent => _mapper.Map<InventoryEventDto>(entity),
+            ProductionEvent => _mapper.Map<ProductionEventDto>(entity),
+            PurchaseEvent => _mapper.Map<PurchaseEventDto>(entity),
+            QualityEvent => _mapper.Map<QualityEventDto>(entity),
+            _ => _mapper.Map<OperationsEventDto>(entity)
+        };
 
-        if (!includePayload)
-        {
-            dto = dto with { Payload = null };
-        }
-
-        return dto;
+        return includePayload ? dto : dto with { Payload = null };
     }
 }
