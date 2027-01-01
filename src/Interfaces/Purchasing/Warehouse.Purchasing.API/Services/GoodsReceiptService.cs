@@ -168,15 +168,26 @@ public sealed class GoodsReceiptService : BaseEntityService<PurchasingDbContext>
                 .FirstOrDefaultAsync(p => p.Id == receipt.PurchaseOrderId, cancellationToken).ConfigureAwait(false);
 
         Dictionary<int, int> poLineProductMap = po?.Lines.ToDictionary(l => l.Id, l => l.ProductId) ?? [];
+        List<int> productIds = poLineProductMap.Values.Distinct().ToList();
+        Dictionary<int, ProductLookup> products = await Context.ProductLookups
+            .Where(p => productIds.Contains(p.Id))
+            .ToDictionaryAsync(p => p.Id, cancellationToken).ConfigureAwait(false);
 
         List<GoodsReceiptCompletedLine> acceptedLines = receipt.Lines
             .Where(l => l.InspectionStatus == nameof(InspectionStatus.Accepted))
-            .Select(l => new GoodsReceiptCompletedLine
+            .Select(l =>
             {
-                GoodsReceiptLineId = l.Id,
-                ProductId = l.PurchaseOrderLine?.ProductId ?? poLineProductMap.GetValueOrDefault(l.PurchaseOrderLineId),
-                Quantity = l.ReceivedQuantity, BatchNumber = l.BatchNumber,
-                ManufacturingDate = l.ManufacturingDate, ExpiryDate = l.ExpiryDate
+                int productId = l.PurchaseOrderLine?.ProductId ?? poLineProductMap.GetValueOrDefault(l.PurchaseOrderLineId);
+                ProductLookup? product = products.GetValueOrDefault(productId);
+                return new GoodsReceiptCompletedLine
+                {
+                    GoodsReceiptLineId = l.Id,
+                    ProductId = productId,
+                    Quantity = l.ReceivedQuantity, BatchNumber = l.BatchNumber,
+                    ManufacturingDate = l.ManufacturingDate, ExpiryDate = l.ExpiryDate,
+                    UnitPrice = l.PurchaseOrderLine?.UnitPrice,
+                    ProductCode = product?.Code, ProductName = product?.Name
+                };
             }).ToList();
 
         if (acceptedLines.Count == 0) return;
@@ -185,6 +196,7 @@ public sealed class GoodsReceiptService : BaseEntityService<PurchasingDbContext>
         {
             GoodsReceiptId = receipt.Id, GoodsReceiptNumber = receipt.ReceiptNumber,
             PurchaseOrderId = receipt.PurchaseOrderId, PurchaseOrderNumber = po?.OrderNumber ?? string.Empty,
+            SupplierId = po?.SupplierId,
             WarehouseId = receipt.WarehouseId, LocationId = receipt.LocationId,
             ReceivedByUserId = userId, ReceivedAtUtc = receipt.ReceivedAtUtc, Lines = acceptedLines
         }, _correlationIdAccessor, cancellationToken).ConfigureAwait(false);

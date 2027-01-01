@@ -1,7 +1,7 @@
 # SDD-PURCH-001 — Procurement Operations
 
 > Status: Implemented
-> Last updated: 2026-12-27
+> Last updated: 2026-12-31
 > Owner: TBD
 > Category: Core
 
@@ -255,7 +255,7 @@ The PO status machine defines the following valid transitions:
 #### 2.5.3 Goods Receipt Completion
 
 - When a goods receipt is completed (all lines entered and confirmed), the system MUST publish a `GoodsReceiptCompletedEvent` via MassTransit.
-- The event MUST contain: receipt ID, receipt number, PO ID, PO number, warehouse ID, location ID, and for each accepted line: product ID, quantity, batch number, manufacturing date, expiry date.
+- The event MUST contain: receipt ID, receipt number, PO ID, PO number, supplier ID, warehouse ID, location ID, and for each accepted line: product ID, product code, product name, quantity, unit price of the PO line, batch number, manufacturing date, expiry date.
 - The Inventory service (consumer) MUST create a `StockMovement` with reason code `Receipt`, reference type `PurchaseOrder`, and reference ID set to the PO ID.
 - The Inventory service (consumer) MUST create or update a `Batch` record linking the material lot to the receipt event when a batch number is provided on the receipt line.
 - After successful receipt completion, the system MUST update the PO status according to the status machine rules (to `PartiallyReceived` or `Received`).
@@ -284,6 +284,7 @@ The PO status machine defines the following valid transitions:
 - Only lines with `Pending` inspection status can be inspected. Re-inspecting an already-inspected line MUST return a 409 Conflict error with code `LINE_ALREADY_INSPECTED`.
 - When a line is `Rejected`, the received quantity MUST NOT count toward the PO line's received total. The system MUST recalculate PO status accordingly.
 - When a line is `Quarantined`, the received quantity MUST be tracked separately (quarantined quantity) and MUST NOT count toward available stock. Quarantined stock SHOULD be flagged for the Quality service when available.
+- When a line is accepted after its goods receipt was completed, the system MUST publish a `GoodsReceiptLineAcceptedEvent`. While the receipt is open it MUST NOT: the completion sends the line.
 
 **Edge cases:**
 - Inspecting a line on a goods receipt that belongs to a cancelled PO MUST return a 409 Conflict error.
@@ -292,7 +293,7 @@ The PO status machine defines the following valid transitions:
 #### 2.6.2 Quarantine Resolution
 
 - The system MUST support resolving a quarantined line to either `Accepted` or `Rejected`.
-- Accepting a quarantined line MUST publish a `GoodsReceiptLineAcceptedEvent` to create the corresponding stock movement.
+- Accepting a quarantined line MUST publish a `GoodsReceiptLineAcceptedEvent` to create the corresponding stock movement, whether or not the receipt is completed. `ReceiptCompleted` in the event says which.
 - Rejecting a quarantined line MUST create a supplier return record if the goods are to be returned.
 
 ### 2.7 Supplier Returns
@@ -308,7 +309,7 @@ The PO status machine defines the following valid transitions:
 #### 2.7.2 Confirm Supplier Return
 
 - When a supplier return is confirmed, the system MUST publish a `SupplierReturnCompletedEvent` via MassTransit.
-- The event MUST contain: return ID, return number, supplier ID, and for each line: product ID, warehouse ID, location ID, quantity, batch ID (if applicable).
+- The event MUST contain: return ID, return number, supplier ID, and for each line: product ID, product code, product name, warehouse ID, location ID, quantity, batch ID (if applicable), and the unit price of the PO line when the line references a goods receipt line.
 - The Inventory service (consumer) MUST create a `StockMovement` with reason code `SupplierReturn`, reference type `PurchaseOrder`, the return number as reference number, no reference ID, and negative quantity (outbound). Goods receipts recognise their own movements by `PurchaseOrder` and the reference ID (`SDD-INV-005` §2.1.1), so an ID here could make a receipt look booked. `SDD-INV-002` §2.6 says which stock rows it uses.
 - The system MUST prevent confirming a return if any line would result in insufficient stock. This MUST return a 409 Conflict error with code `INSUFFICIENT_STOCK`.
 - The system MUST record `ConfirmedAtUtc` and `ConfirmedByUserId` when confirmed.
@@ -343,6 +344,8 @@ The PO status machine defines the following valid transitions:
 
 These are the first inter-service events in the system. Event contracts are defined in `Warehouse.ServiceModel/Events/`.
 
+Fields marked with `?` may be missing, and a reader MUST work without them. Product code and name are empty when the product cannot be looked up.
+
 #### 2.9.1 GoodsReceiptCompletedEvent
 
 - The system MUST publish this event when a goods receipt is completed with at least one accepted line.
@@ -351,6 +354,7 @@ These are the first inter-service events in the system. Event contracts are defi
   - `GoodsReceiptNumber` (string)
   - `PurchaseOrderId` (int)
   - `PurchaseOrderNumber` (string)
+  - `SupplierId` (int?)
   - `WarehouseId` (int)
   - `LocationId` (int?)
   - `ReceivedByUserId` (int)
@@ -362,6 +366,9 @@ These are the first inter-service events in the system. Event contracts are defi
     - `BatchNumber` (string?)
     - `ManufacturingDate` (DateOnly?)
     - `ExpiryDate` (DateOnly?)
+    - `UnitPrice` (decimal?)
+    - `ProductCode` (string?)
+    - `ProductName` (string?)
 - Event naming follows the convention `{Domain}.{Entity}.{PastTenseVerb}`: `Purchasing.GoodsReceipt.Completed`.
 
 #### 2.9.2 SupplierReturnCompletedEvent
@@ -380,11 +387,14 @@ These are the first inter-service events in the system. Event contracts are defi
     - `LocationId` (int?)
     - `Quantity` (decimal)
     - `BatchId` (int?)
+    - `UnitPrice` (decimal?)
+    - `ProductCode` (string?)
+    - `ProductName` (string?)
 - Event naming: `Purchasing.SupplierReturn.Completed`.
 
 #### 2.9.3 GoodsReceiptLineAcceptedEvent
 
-- The system MUST publish this event when a quarantined goods receipt line is resolved to `Accepted`.
+- The system MUST publish this event when a single goods receipt line is accepted: when a quarantined line is resolved to `Accepted`, and when a line is accepted at inspection after its receipt was completed.
 - The event contract MUST include:
   - `GoodsReceiptId` (int)
   - `GoodsReceiptLineId` (int)
@@ -395,6 +405,13 @@ These are the first inter-service events in the system. Event contracts are defi
   - `BatchNumber` (string?)
   - `ManufacturingDate` (DateOnly?)
   - `ExpiryDate` (DateOnly?)
+  - `PurchaseOrderNumber` (string)
+  - `GoodsReceiptNumber` (string)
+  - `SupplierId` (int?)
+  - `UnitPrice` (decimal?)
+  - `ProductCode` (string?)
+  - `ProductName` (string?)
+  - `ReceiptCompleted` (bool)
   - `AcceptedByUserId` (int)
   - `AcceptedAtUtc` (DateTime)
 - Event naming: `Purchasing.GoodsReceiptLine.Accepted`.
@@ -891,6 +908,10 @@ All error responses MUST use ProblemDetails (RFC 7807) format:
 - **v1.1 -- Supplier returns reach stock (2026-12-27)** (non-breaking)
   - §2.7.2: Inventory now consumes `SupplierReturnCompletedEvent` (`SDD-INV-002` §2.6). Before, nothing listened to it.
 
+- **v1.2 -- Events carry what Finance needs, and every accepted line is sent (2026-12-31)** (non-breaking)
+  - §2.5.3, §2.7.2, §2.9: supplier, unit price, product code and name. All added fields are optional.
+  - §2.6.1, §2.9.3: a line accepted at inspection after its receipt was completed is now sent. Before, it reached neither stock nor Finance.
+
 ---
 
 ## 8. Test Plan
@@ -999,6 +1020,7 @@ All error responses MUST use ProblemDetails (RFC 7807) format:
 - `ResolveQuarantineAsync_AcceptedResolution_PublishesEvent` [Unit]
 - `ResolveQuarantineAsync_RejectedResolution_DoesNotPublishEvent` [Unit]
 - `ResolveQuarantineAsync_NonQuarantinedLine_ReturnsConflictError` [Unit]
+- `InspectAsync_AcceptedLine_PublishesOnlyAfterCompletion` [Unit]
 
 ### Unit Tests -- SupplierReturnServiceTests
 

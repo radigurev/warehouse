@@ -34,4 +34,19 @@ public sealed record CustomerReturnReceivedLine
     /// Gets the optional batch ID.
     /// </summary>
     public int? BatchId { get; init; }
+
+    /// <summary>
+    /// Gets the unit price of the sales order line, or null when the product is not on the order.
+    /// </summary>
+    public decimal? UnitPrice { get; init; }
+
+    /// <summary>
+    /// Gets the product code, or null when the product cannot be looked up.
+    /// </summary>
+    public string? ProductCode { get; init; }
+
+    /// <summary>
+    /// Gets the product name, or null when the product cannot be looked up.
+    /// </summary>
+    public string? ProductName { get; init; }
 }

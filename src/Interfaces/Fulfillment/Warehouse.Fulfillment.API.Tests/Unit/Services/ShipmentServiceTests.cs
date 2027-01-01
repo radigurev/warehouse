@@ -162,6 +162,9 @@ public sealed class ShipmentServiceTests : FulfillmentTestBase
     {
         // Arrange
         SalesOrder so = await SeedPackedSalesOrderAsync();
+        _mockLookupResolver
+            .Setup(r => r.ResolveProductsAsync(It.IsAny<IReadOnlyCollection<int>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<int, (string Code, string Name)> { [100] = ("PROD-100", "Bearing") });
         CreateShipmentRequest request = new() { SalesOrderId = so.Id };
 
         // Act
@@ -169,7 +172,14 @@ public sealed class ShipmentServiceTests : FulfillmentTestBase
 
         // Assert
         _mockPublishEndpoint.Verify(
-            x => x.Publish(It.IsAny<ShipmentDispatchedEvent>(), CancellationToken.None),
+            x => x.Publish(
+                It.Is<ShipmentDispatchedEvent>(e =>
+                    e.CustomerId == so.CustomerId
+                    && e.CurrencyCode == so.CurrencyCode
+                    && e.Lines.Single().UnitPrice == 25m
+                    && e.Lines.Single().ProductCode == "PROD-100"
+                    && e.Lines.Single().ProductName == "Bearing"),
+                CancellationToken.None),
             Times.Once);
     }
 

@@ -273,11 +273,28 @@ public sealed class CustomerReturnService : BaseEntityService<FulfillmentDbConte
 
     private async Task PublishCustomerReturnReceivedEventAsync(CustomerReturn cr, int userId, CancellationToken cancellationToken)
     {
+        IReadOnlyCollection<int> productIds = cr.Lines.Select(l => l.ProductId).Distinct().ToArray();
+        IReadOnlyDictionary<int, (string Code, string Name)> products =
+            await _lookupResolver.ResolveProductsAsync(productIds, cancellationToken).ConfigureAwait(false);
+        Dictionary<int, decimal?> unitPrices = await Context.SalesOrderLines
+            .Where(l => l.SalesOrderId == cr.SalesOrderId)
+            .ToDictionaryAsync(l => l.ProductId, l => (decimal?)l.UnitPrice, cancellationToken).ConfigureAwait(false);
+        int? shipmentId = await Context.Shipments
+            .Where(s => s.SalesOrderId == cr.SalesOrderId)
+            .Select(s => (int?)s.Id)
+            .FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+
         await _publishEndpoint.PublishWithCorrelationAsync(new CustomerReturnReceivedEvent
         {
             CustomerReturnId = cr.Id, CustomerReturnNumber = cr.ReturnNumber, CustomerId = cr.CustomerId,
-            SalesOrderId = cr.SalesOrderId, ReceivedByUserId = userId, ReceivedAtUtc = cr.ReceivedAtUtc!.Value,
-            Lines = cr.Lines.Select(l => new CustomerReturnReceivedLine { CustomerReturnLineId = l.Id, ProductId = l.ProductId, WarehouseId = l.WarehouseId, LocationId = l.LocationId, Quantity = l.Quantity, BatchId = l.BatchId }).ToList()
+            SalesOrderId = cr.SalesOrderId, CurrencyCode = cr.SalesOrder?.CurrencyCode, ShipmentId = shipmentId,
+            ReceivedByUserId = userId, ReceivedAtUtc = cr.ReceivedAtUtc!.Value,
+            Lines = cr.Lines.Select(l => new CustomerReturnReceivedLine
+            {
+                CustomerReturnLineId = l.Id, ProductId = l.ProductId, WarehouseId = l.WarehouseId, LocationId = l.LocationId, Quantity = l.Quantity, BatchId = l.BatchId,
+                UnitPrice = unitPrices.GetValueOrDefault(l.ProductId),
+                ProductCode = products.GetValueOrDefault(l.ProductId).Code, ProductName = products.GetValueOrDefault(l.ProductId).Name
+            }).ToList()
         }, _correlationIdAccessor, cancellationToken).ConfigureAwait(false);
     }
 

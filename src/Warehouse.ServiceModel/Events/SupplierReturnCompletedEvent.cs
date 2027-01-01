@@ -76,4 +76,19 @@ public sealed record SupplierReturnCompletedLine
     /// Gets the optional batch ID.
     /// </summary>
     public int? BatchId { get; init; }
+
+    /// <summary>
+    /// Gets the unit price of the purchase order line, or null when the line references no goods receipt line.
+    /// </summary>
+    public decimal? UnitPrice { get; init; }
+
+    /// <summary>
+    /// Gets the product code, or null when the product cannot be looked up.
+    /// </summary>
+    public string? ProductCode { get; init; }
+
+    /// <summary>
+    /// Gets the product name, or null when the product cannot be looked up.
+    /// </summary>
+    public string? ProductName { get; init; }
 }

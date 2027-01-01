@@ -253,12 +253,23 @@ public sealed class ShipmentService : BaseEntityService<FulfillmentDbContext>, I
 
     private async Task PublishShipmentDispatchedEventAsync(Shipment shipment, SalesOrder so, int userId, CancellationToken cancellationToken)
     {
+        IReadOnlyCollection<int> productIds = shipment.Lines.Select(l => l.ProductId).Distinct().ToArray();
+        IReadOnlyDictionary<int, (string Code, string Name)> products =
+            await _lookupResolver.ResolveProductsAsync(productIds, cancellationToken).ConfigureAwait(false);
+        Dictionary<int, decimal> unitPrices = so.Lines.ToDictionary(l => l.Id, l => l.UnitPrice);
+
         await _publishEndpoint.PublishWithCorrelationAsync(new ShipmentDispatchedEvent
         {
             ShipmentId = shipment.Id, ShipmentNumber = shipment.ShipmentNumber,
             SalesOrderId = so.Id, SalesOrderNumber = so.OrderNumber,
-            WarehouseId = so.WarehouseId, DispatchedByUserId = userId, DispatchedAtUtc = shipment.DispatchedAtUtc,
-            Lines = shipment.Lines.Select(l => new ShipmentDispatchedLine { ShipmentLineId = l.Id, ProductId = l.ProductId, Quantity = l.Quantity, LocationId = l.LocationId, BatchId = l.BatchId }).ToList()
+            WarehouseId = so.WarehouseId, CustomerId = so.CustomerId, CurrencyCode = so.CurrencyCode,
+            DispatchedByUserId = userId, DispatchedAtUtc = shipment.DispatchedAtUtc,
+            Lines = shipment.Lines.Select(l => new ShipmentDispatchedLine
+            {
+                ShipmentLineId = l.Id, ProductId = l.ProductId, Quantity = l.Quantity, LocationId = l.LocationId, BatchId = l.BatchId,
+                UnitPrice = unitPrices[l.SalesOrderLineId],
+                ProductCode = products.GetValueOrDefault(l.ProductId).Code, ProductName = products.GetValueOrDefault(l.ProductId).Name
+            }).ToList()
         }, _correlationIdAccessor, cancellationToken).ConfigureAwait(false);
     }
 

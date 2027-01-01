@@ -501,10 +501,10 @@ Finance consumes Warehouse via the existing MassTransit event mesh and the Gatew
 
 | Warehouse outbound (Finance consumes) | Used for |
 |---|---|
-| `GoodsReceiptCompletedEvent` (Purchasing) | Generate purchase invoice from received goods |
-| `ShipmentCompletedEvent` / `SalesOrderShippedEvent` (Fulfillment) | Generate sales invoice / customs documents |
-| `CustomerReturnCompletedEvent` (Fulfillment) | Generate credit notes |
-| `SupplierReturnShippedEvent` (Purchasing) | Generate debit notes / supplier credit notes |
+| `GoodsReceiptCompletedEvent`, `GoodsReceiptLineAcceptedEvent` (Purchasing) | Generate purchase invoice from received goods |
+| `ShipmentDispatchedEvent` (Fulfillment) | Generate sales invoice / customs documents |
+| `CustomerReturnReceivedEvent` (Fulfillment) | Generate credit notes |
+| `SupplierReturnCompletedEvent` (Purchasing) | Generate debit notes / supplier credit notes |
 | `ProductionOrderCompletedEvent` (Production) | COGS calculation feed |
 | `StockMovementRecordedEvent` (Inventory) | Inventory valuation snapshots |
 | `GET /api/v1/customers/{id}` | Resolve billing address, payment terms |

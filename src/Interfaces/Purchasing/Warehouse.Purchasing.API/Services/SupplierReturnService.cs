@@ -123,17 +123,7 @@ public sealed class SupplierReturnService : BaseEntityService<PurchasingDbContex
         sr.Status = nameof(SupplierReturnStatus.Confirmed); sr.ConfirmedAtUtc = DateTime.UtcNow; sr.ConfirmedByUserId = userId;
         await SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 
-        await _publishEndpoint.PublishWithCorrelationAsync(new SupplierReturnCompletedEvent
-        {
-            SupplierReturnId = sr.Id, SupplierReturnNumber = sr.ReturnNumber, SupplierId = sr.SupplierId,
-            ConfirmedByUserId = userId, ConfirmedAtUtc = sr.ConfirmedAtUtc!.Value,
-            Lines = sr.Lines.Select(l => new SupplierReturnCompletedLine
-            {
-                SupplierReturnLineId = l.Id, ProductId = l.ProductId, WarehouseId = l.WarehouseId,
-                LocationId = l.LocationId, Quantity = l.Quantity, BatchId = l.BatchId
-            }).ToList()
-        }, _correlationIdAccessor, cancellationToken).ConfigureAwait(false);
-
+        await PublishSupplierReturnCompletedEventAsync(sr, userId, cancellationToken).ConfigureAwait(false);
         await _eventService.RecordEventAsync("SupplierReturnConfirmed", "SupplierReturn", id, userId, null, cancellationToken).ConfigureAwait(false);
 
         SupplierReturnDetailDto dto = Mapper.Map<SupplierReturnDetailDto>(sr);
@@ -201,6 +191,33 @@ public sealed class SupplierReturnService : BaseEntityService<PurchasingDbContex
         }
 
         return Result<SupplierReturnDetailDto>.Success(null!);
+    }
+
+    private async Task PublishSupplierReturnCompletedEventAsync(SupplierReturn sr, int userId, CancellationToken cancellationToken)
+    {
+        List<int> receiptLineIds = sr.Lines.Where(l => l.GoodsReceiptLineId.HasValue).Select(l => l.GoodsReceiptLineId!.Value).Distinct().ToList();
+        Dictionary<int, decimal?> unitPrices = await Context.GoodsReceiptLines
+            .Where(l => receiptLineIds.Contains(l.Id))
+            .Select(l => new { l.Id, l.PurchaseOrderLine.UnitPrice })
+            .ToDictionaryAsync(l => l.Id, l => (decimal?)l.UnitPrice, cancellationToken).ConfigureAwait(false);
+
+        List<int> productIds = sr.Lines.Select(l => l.ProductId).Distinct().ToList();
+        Dictionary<int, ProductLookup> products = await Context.ProductLookups
+            .Where(p => productIds.Contains(p.Id))
+            .ToDictionaryAsync(p => p.Id, cancellationToken).ConfigureAwait(false);
+
+        await _publishEndpoint.PublishWithCorrelationAsync(new SupplierReturnCompletedEvent
+        {
+            SupplierReturnId = sr.Id, SupplierReturnNumber = sr.ReturnNumber, SupplierId = sr.SupplierId,
+            ConfirmedByUserId = userId, ConfirmedAtUtc = sr.ConfirmedAtUtc!.Value,
+            Lines = sr.Lines.Select(l => new SupplierReturnCompletedLine
+            {
+                SupplierReturnLineId = l.Id, ProductId = l.ProductId, WarehouseId = l.WarehouseId,
+                LocationId = l.LocationId, Quantity = l.Quantity, BatchId = l.BatchId,
+                UnitPrice = l.GoodsReceiptLineId.HasValue ? unitPrices.GetValueOrDefault(l.GoodsReceiptLineId.Value) : null,
+                ProductCode = products.GetValueOrDefault(l.ProductId)?.Code, ProductName = products.GetValueOrDefault(l.ProductId)?.Name
+            }).ToList()
+        }, _correlationIdAccessor, cancellationToken).ConfigureAwait(false);
     }
 
     private async Task<SupplierReturn?> GetReturnWithDetailsAsync(int id, CancellationToken cancellationToken)

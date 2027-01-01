@@ -1,7 +1,7 @@
 # SDD-FULF-001 -- Fulfillment Operations
 
 > Status: Implemented
-> Last updated: 2026-12-29
+> Last updated: 2026-12-31
 > Owner: TBD
 > Category: Core
 
@@ -247,7 +247,7 @@ The SO status machine defines the following valid transitions:
 #### 2.4.2 Dispatch Event
 
 - When a shipment is created, the system MUST publish a `ShipmentDispatchedEvent` via MassTransit.
-- The event MUST contain: shipment ID, shipment number, SO ID, SO number, warehouse ID, dispatched by user ID, dispatched timestamp, and for each line: product ID, quantity, location ID, batch ID (if applicable).
+- The event MUST contain: shipment ID, shipment number, SO ID, SO number, customer ID, currency, warehouse ID, dispatched by user ID, dispatched timestamp, and for each line: product ID, product code, product name, quantity, unit price of the SO line, location ID, batch ID (if applicable).
 - The Inventory service (consumer) MUST create a `StockMovement` with reason code `Shipment`, reference type `SalesOrder`, and reference ID set to the SO ID.
 - The Inventory service (consumer) MUST release everything the SO still has reserved and decrease `QuantityOnHand` by the shipped quantities. `SDD-INV-002` §2.6 says which stock rows it uses.
 - The system MUST automatically transition the SO to `Shipped` status upon successful dispatch.
@@ -364,7 +364,7 @@ The SO status machine defines the following valid transitions:
 
 - When a confirmed customer return is physically received, the system MUST support transitioning it to `Received`.
 - On receiving, the system MUST publish a `CustomerReturnReceivedEvent` via MassTransit.
-- The event MUST contain: return ID, return number, customer ID, SO ID (if applicable), received by user ID, received timestamp, and for each line: product ID, warehouse ID, location ID, quantity, batch ID (if applicable).
+- The event MUST contain: return ID, return number, customer ID, SO ID (if applicable), received by user ID, received timestamp, and for each line: product ID, product code, product name, warehouse ID, location ID, quantity, batch ID (if applicable). When the return references an SO, the event MUST also contain the SO's currency, the ID of its shipment, and for each returned product that is on the SO the unit price of that SO line. Otherwise these fields are empty.
 - The Inventory service (consumer) MUST create a `StockMovement` with reason code `CustomerReturn`, reference type `SalesOrder`, and reference ID set to the original SO ID (or null if no SO reference).
 - The Inventory service (consumer) MUST increase `QuantityOnHand` for the returned products at the specified warehouse/location.
 - If the product requires batch tracking and the line has no batch, the goods go into a new batch (`SDD-INV-002` §2.6).
@@ -416,6 +416,8 @@ The SO status machine defines the following valid transitions:
 
 Event contracts are defined in `Warehouse.ServiceModel/Events/`.
 
+Fields marked with `?` may be missing, and a reader MUST work without them. Product code and name are empty when the product cannot be looked up.
+
 #### 2.9.1 ShipmentDispatchedEvent
 
 - The system MUST publish this event when a shipment is dispatched.
@@ -425,6 +427,8 @@ Event contracts are defined in `Warehouse.ServiceModel/Events/`.
   - `SalesOrderId` (int)
   - `SalesOrderNumber` (string)
   - `WarehouseId` (int)
+  - `CustomerId` (int?)
+  - `CurrencyCode` (string?)
   - `DispatchedByUserId` (int)
   - `DispatchedAtUtc` (DateTime)
   - `Lines` (collection of):
@@ -433,6 +437,9 @@ Event contracts are defined in `Warehouse.ServiceModel/Events/`.
     - `Quantity` (decimal)
     - `LocationId` (int?)
     - `BatchId` (int?)
+    - `UnitPrice` (decimal?)
+    - `ProductCode` (string?)
+    - `ProductName` (string?)
 - Event naming follows the convention `{Domain}.{Entity}.{PastTenseVerb}`: `Fulfillment.Shipment.Dispatched`.
 
 #### 2.9.2 CustomerReturnReceivedEvent
@@ -443,6 +450,8 @@ Event contracts are defined in `Warehouse.ServiceModel/Events/`.
   - `CustomerReturnNumber` (string)
   - `CustomerId` (int)
   - `SalesOrderId` (int?)
+  - `CurrencyCode` (string?)
+  - `ShipmentId` (int?)
   - `ReceivedByUserId` (int)
   - `ReceivedAtUtc` (DateTime)
   - `Lines` (collection of):
@@ -452,6 +461,9 @@ Event contracts are defined in `Warehouse.ServiceModel/Events/`.
     - `LocationId` (int?)
     - `Quantity` (decimal)
     - `BatchId` (int?)
+    - `UnitPrice` (decimal?)
+    - `ProductCode` (string?)
+    - `ProductName` (string?)
 - Event naming: `Fulfillment.CustomerReturn.Received`.
 
 #### 2.9.3 StockReservationRequestedEvent
@@ -1128,6 +1140,9 @@ All error responses MUST use ProblemDetails (RFC 7807) format:
 - **v1.5 -- The next pick list asks for what a short pick left missing (2026-12-29)** (non-breaking)
   - §2.2.1: a picked line counts as allocated with its picked quantity. Before, its requested quantity counted, so the SO got `SO_FULLY_ALLOCATED` and could be neither packed in full nor shipped.
 
+- **v1.6 -- Events carry what Finance needs (2026-12-31)** (non-breaking)
+  - §2.4.2, §2.7.3, §2.9.1, §2.9.2: customer, currency, unit price, product code and name, and on a return the shipment. Finance creates its draft invoices from them (`SDD-INT-WH-001` in the Finance repo). All added fields are optional.
+
 ---
 
 ## 8. Test Plan
@@ -1267,6 +1282,7 @@ All error responses MUST use ProblemDetails (RFC 7807) format:
 - `ConfirmAsync_DraftReturn_TransitionsToConfirmed` [Unit]
 - `ConfirmAsync_AlreadyConfirmed_ReturnsConflictError` [Unit]
 - `ReceiveAsync_ConfirmedReturn_PublishesCustomerReturnReceivedEvent` [Unit]
+- `ReceiveAsync_ReturnWithOrder_PublishesPriceCurrencyAndShipment` [Unit]
 - `ReceiveAsync_NonConfirmedReturn_ReturnsConflictError` [Unit]
 - `ReceiveAsync_AlreadyReceived_ReturnsConflictError` [Unit]
 - `CloseAsync_ReceivedReturn_TransitionsToClosed` [Unit]

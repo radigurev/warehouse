@@ -1,7 +1,7 @@
 # SDD-INV-005 --- Batch Creation on Goods Receipt
 
 > Status: Implemented
-> Last updated: 2026-12-27
+> Last updated: 2026-12-31
 > Owner: TBD
 > Category: Core
 
@@ -9,7 +9,7 @@
 
 ## 1. Context & Scope
 
-This spec defines the automated batch creation and stock intake flow triggered when the Purchasing service completes a goods receipt. The Inventory service consumes the `GoodsReceiptCompletedEvent` via MassTransit and, for each accepted line, creates or reuses batches, records immutable stock movements, and upserts stock levels. The same logic applies when a quarantined goods receipt line is later accepted (`GoodsReceiptLineAcceptedEvent`).
+This spec defines the automated batch creation and stock intake flow triggered when the Purchasing service completes a goods receipt. The Inventory service consumes the `GoodsReceiptCompletedEvent` via MassTransit and, for each accepted line, creates or reuses batches, records immutable stock movements, and upserts stock levels. The same logic applies when a single goods receipt line is accepted later (`GoodsReceiptLineAcceptedEvent`).
 
 **ISA-95 Conformance:** Conforms to ISA-95 Part 2, Section 7 --- Material Model (Material Lot creation from receipt) and ISA-95 Part 3 --- Inventory Operations Activity Model (Material Receipt, Material Movement). Maintains the ISA-95 material traceability chain: Material Definition -> Material Lot -> Material Sublot (compliance rule 5). All stock movements are immutable event records per ISA-95 Operations Event Model (compliance rule 10).
 
@@ -229,6 +229,7 @@ Since the consumer operates as an asynchronous event handler (no HTTP boundary),
 | v2 | 2026-04-10 | Implemented | Implemented consumers, ReceiptStockIntakeService, and ReceiptLineContext. Added `PurchaseOrderNumber` and `GoodsReceiptNumber` to `GoodsReceiptLineAcceptedEvent` for movement traceability. Updated ReceivingInspectionService publisher. |
 | v3 | 2026-04-14 | Breaking | ISA-95 compliance fix: every receipt now creates a Material Lot regardless of `RequiresBatchTracking` flag. Removed Section 2.2.3 (null batch path). `RequiresBatchTracking` now controls UI-mandatory input only, not server-side batch creation. |
 | v4 | 2026-12-27 | Non-breaking | Supplier return stock movements are covered by `SDD-INV-002` §2.6. |
+| v5 | 2026-12-31 | Non-breaking | `GoodsReceiptLineAcceptedEvent` also arrives for a line accepted at inspection after its receipt was completed (`SDD-PURCH-001` §2.6.1). No change in this service. |
 
 ---
 

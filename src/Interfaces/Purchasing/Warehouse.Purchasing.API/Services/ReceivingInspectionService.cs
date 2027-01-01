@@ -41,6 +41,8 @@ public sealed class ReceivingInspectionService : BaseEntityService<PurchasingDbC
     {
         GoodsReceiptLine? line = await Context.GoodsReceiptLines
             .Include(l => l.GoodsReceipt)
+                .ThenInclude(gr => gr.PurchaseOrder)
+            .Include(l => l.PurchaseOrderLine)
             .FirstOrDefaultAsync(l => l.Id == lineId && l.GoodsReceiptId == receiptId, cancellationToken).ConfigureAwait(false);
         if (line is null) return Result<GoodsReceiptLineDto>.Failure("RECEIPT_LINE_NOT_FOUND", "Goods receipt line not found.", 404);
 
@@ -56,6 +58,10 @@ public sealed class ReceivingInspectionService : BaseEntityService<PurchasingDbC
             await RecalculatePOAfterRejectionAsync(line.PurchaseOrderLineId, cancellationToken).ConfigureAwait(false);
 
         await SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+
+        if (line.InspectionStatus == nameof(InspectionStatus.Accepted) && line.GoodsReceipt.Status == nameof(GoodsReceiptStatus.Completed))
+            await PublishLineAcceptedAsync(line, userId, cancellationToken).ConfigureAwait(false);
+
         await _eventService.RecordEventAsync("InspectionCompleted", "GoodsReceiptLine", lineId, userId, null, cancellationToken).ConfigureAwait(false);
 
         return MapToResult<GoodsReceiptLine, GoodsReceiptLineDto>(line);
@@ -82,21 +88,34 @@ public sealed class ReceivingInspectionService : BaseEntityService<PurchasingDbC
         await SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 
         if (request.Resolution == nameof(InspectionStatus.Accepted))
-        {
-            await _publishEndpoint.PublishWithCorrelationAsync(new GoodsReceiptLineAcceptedEvent
-            {
-                GoodsReceiptId = receiptId, GoodsReceiptLineId = lineId,
-                ProductId = line.PurchaseOrderLine?.ProductId ?? 0,
-                WarehouseId = line.GoodsReceipt.WarehouseId, LocationId = line.GoodsReceipt.LocationId,
-                Quantity = line.ReceivedQuantity, BatchNumber = line.BatchNumber,
-                ManufacturingDate = line.ManufacturingDate, ExpiryDate = line.ExpiryDate,
-                PurchaseOrderNumber = line.GoodsReceipt.PurchaseOrder.OrderNumber,
-                GoodsReceiptNumber = line.GoodsReceipt.ReceiptNumber,
-                AcceptedByUserId = userId, AcceptedAtUtc = DateTime.UtcNow
-            }, _correlationIdAccessor, cancellationToken).ConfigureAwait(false);
-        }
+            await PublishLineAcceptedAsync(line, userId, cancellationToken).ConfigureAwait(false);
 
         return MapToResult<GoodsReceiptLine, GoodsReceiptLineDto>(line);
+    }
+
+    /// <summary>
+    /// Publishes the accepted line with its supplier, price and product, and whether its receipt was already completed.
+    /// </summary>
+    private async Task PublishLineAcceptedAsync(GoodsReceiptLine line, int userId, CancellationToken cancellationToken)
+    {
+        int productId = line.PurchaseOrderLine?.ProductId ?? 0;
+        ProductLookup? product = await Context.ProductLookups
+            .FirstOrDefaultAsync(p => p.Id == productId, cancellationToken).ConfigureAwait(false);
+
+        await _publishEndpoint.PublishWithCorrelationAsync(new GoodsReceiptLineAcceptedEvent
+        {
+            GoodsReceiptId = line.GoodsReceiptId, GoodsReceiptLineId = line.Id,
+            ProductId = productId,
+            WarehouseId = line.GoodsReceipt.WarehouseId, LocationId = line.GoodsReceipt.LocationId,
+            Quantity = line.ReceivedQuantity, BatchNumber = line.BatchNumber,
+            ManufacturingDate = line.ManufacturingDate, ExpiryDate = line.ExpiryDate,
+            PurchaseOrderNumber = line.GoodsReceipt.PurchaseOrder.OrderNumber,
+            GoodsReceiptNumber = line.GoodsReceipt.ReceiptNumber,
+            SupplierId = line.GoodsReceipt.PurchaseOrder.SupplierId, UnitPrice = line.PurchaseOrderLine?.UnitPrice,
+            ProductCode = product?.Code, ProductName = product?.Name,
+            ReceiptCompleted = line.GoodsReceipt.Status == nameof(GoodsReceiptStatus.Completed),
+            AcceptedByUserId = userId, AcceptedAtUtc = DateTime.UtcNow
+        }, _correlationIdAccessor, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>

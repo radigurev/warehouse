@@ -272,7 +272,37 @@ public sealed class CustomerReturnServiceTests : FulfillmentTestBase
 
         // Assert
         _mockPublishEndpoint.Verify(
-            x => x.Publish(It.IsAny<CustomerReturnReceivedEvent>(), CancellationToken.None),
+            x => x.Publish(
+                It.Is<CustomerReturnReceivedEvent>(e =>
+                    e.CurrencyCode == null
+                    && e.ShipmentId == null
+                    && e.Lines.Single().UnitPrice == null),
+                CancellationToken.None),
+            Times.Once);
+    }
+
+    [Test]
+    public async Task ReceiveAsync_ReturnWithOrder_PublishesPriceCurrencyAndShipment()
+    {
+        // Arrange
+        SalesOrder so = await SeedSalesOrderAsync(status: nameof(SalesOrderStatus.Shipped), productId: 100, unitPrice: 25m);
+        Shipment shipment = await SeedShipmentAsync(so.Id);
+        CustomerReturn cr = await SeedCustomerReturnAsync(status: nameof(CustomerReturnStatus.Confirmed), salesOrderId: so.Id, productId: 100);
+        cr.Lines.Add(new CustomerReturnLine { ProductId = 200, WarehouseId = 1, Quantity = 1m });
+        await Context.SaveChangesAsync(CancellationToken.None);
+
+        // Act
+        await _sut.ReceiveAsync(cr.Id, 1, CancellationToken.None);
+
+        // Assert
+        _mockPublishEndpoint.Verify(
+            x => x.Publish(
+                It.Is<CustomerReturnReceivedEvent>(e =>
+                    e.CurrencyCode == so.CurrencyCode
+                    && e.ShipmentId == shipment.Id
+                    && e.Lines.Single(l => l.ProductId == 100).UnitPrice == 25m
+                    && e.Lines.Single(l => l.ProductId == 200).UnitPrice == null),
+                CancellationToken.None),
             Times.Once);
     }
 

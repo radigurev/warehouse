@@ -129,7 +129,13 @@ public sealed class SupplierReturnServiceTests : PurchasingTestBase
     {
         // Arrange
         Supplier supplier = await SeedSupplierAsync(code: "SR-CONF-SUPP").ConfigureAwait(false);
+        PurchaseOrder po = await SeedPurchaseOrderAsync(supplier.Id, status: nameof(PurchaseOrderStatus.Received)).ConfigureAwait(false);
+        GoodsReceipt receipt = await SeedGoodsReceiptAsync(po.Id, po.Lines.First().Id).ConfigureAwait(false);
+        int receiptLineId = receipt.Lines.First().Id;
         SupplierReturn sr = await SeedSupplierReturnAsync(supplier.Id).ConfigureAwait(false);
+        sr.Lines.Add(new SupplierReturnLine { ProductId = 100, WarehouseId = 1, Quantity = 2m, GoodsReceiptLineId = receiptLineId });
+        Context.ProductLookups.Add(new ProductLookup { Id = 100, Code = "PROD-100", Name = "Bearing" });
+        await Context.SaveChangesAsync(CancellationToken.None).ConfigureAwait(false);
 
         // Act
         Result<SupplierReturnDetailDto> result = await _sut.ConfirmAsync(sr.Id, 1, CancellationToken.None).ConfigureAwait(false);
@@ -139,7 +145,12 @@ public sealed class SupplierReturnServiceTests : PurchasingTestBase
         result.Value!.Status.Should().Be(nameof(SupplierReturnStatus.Confirmed));
         result.Value.ConfirmedAtUtc.Should().NotBeNull();
         _mockPublishEndpoint.Verify(
-            x => x.Publish(It.IsAny<SupplierReturnCompletedEvent>(), It.IsAny<CancellationToken>()),
+            x => x.Publish(
+                It.Is<SupplierReturnCompletedEvent>(e =>
+                    e.Lines.Single(l => l.Quantity == 5m).UnitPrice == null
+                    && e.Lines.Single(l => l.Quantity == 2m).UnitPrice == 10m
+                    && e.Lines.All(l => l.ProductCode == "PROD-100" && l.ProductName == "Bearing")),
+                It.IsAny<CancellationToken>()),
             Times.Once);
     }
 

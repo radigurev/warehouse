@@ -27,6 +27,16 @@ public sealed record CustomerReturnReceivedEvent : ICorrelatedEvent
     public int? SalesOrderId { get; init; }
 
     /// <summary>
+    /// Gets the currency of the sales order, or null when the return references none.
+    /// </summary>
+    public string? CurrencyCode { get; init; }
+
+    /// <summary>
+    /// Gets the ID of the sales order's shipment, or null when there is none.
+    /// </summary>
+    public int? ShipmentId { get; init; }
+
+    /// <summary>
     /// Gets the user who received the return.
     /// </summary>
     public required int ReceivedByUserId { get; init; }

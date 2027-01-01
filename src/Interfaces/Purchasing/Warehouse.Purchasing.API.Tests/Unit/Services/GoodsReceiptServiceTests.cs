@@ -234,6 +234,8 @@ public sealed class GoodsReceiptServiceTests : PurchasingTestBase
         PurchaseOrder po = await SeedPurchaseOrderAsync(supplier.Id, status: nameof(PurchaseOrderStatus.Confirmed)).ConfigureAwait(false);
         PurchaseOrderLine poLine = po.Lines.First();
         GoodsReceipt receipt = await SeedGoodsReceiptAsync(po.Id, poLine.Id, receivedQuantity: 10m, inspectionStatus: nameof(InspectionStatus.Accepted)).ConfigureAwait(false);
+        Context.ProductLookups.Add(new ProductLookup { Id = 100, Code = "PROD-100", Name = "Bearing" });
+        await Context.SaveChangesAsync(CancellationToken.None).ConfigureAwait(false);
 
         // Act
         Result<GoodsReceiptDetailDto> result = await _sut.CompleteAsync(receipt.Id, 1, CancellationToken.None).ConfigureAwait(false);
@@ -242,7 +244,13 @@ public sealed class GoodsReceiptServiceTests : PurchasingTestBase
         result.IsSuccess.Should().BeTrue();
         result.Value!.Status.Should().Be(nameof(GoodsReceiptStatus.Completed));
         _mockPublishEndpoint.Verify(
-            x => x.Publish(It.IsAny<GoodsReceiptCompletedEvent>(), It.IsAny<CancellationToken>()),
+            x => x.Publish(
+                It.Is<GoodsReceiptCompletedEvent>(e =>
+                    e.SupplierId == supplier.Id
+                    && e.Lines.Single().UnitPrice == 10m
+                    && e.Lines.Single().ProductCode == "PROD-100"
+                    && e.Lines.Single().ProductName == "Bearing"),
+                It.IsAny<CancellationToken>()),
             Times.Once);
     }
 

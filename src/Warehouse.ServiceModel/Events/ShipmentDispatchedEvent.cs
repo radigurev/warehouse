@@ -32,6 +32,16 @@ public sealed record ShipmentDispatchedEvent : ICorrelatedEvent
     public required int WarehouseId { get; init; }
 
     /// <summary>
+    /// Gets the customer ID, or null when it is not known.
+    /// </summary>
+    public int? CustomerId { get; init; }
+
+    /// <summary>
+    /// Gets the currency of the sales order, or null when it is not known.
+    /// </summary>
+    public string? CurrencyCode { get; init; }
+
+    /// <summary>
     /// Gets the user who dispatched the shipment.
     /// </summary>
     public required int DispatchedByUserId { get; init; }

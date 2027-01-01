@@ -27,6 +27,11 @@ public sealed record GoodsReceiptCompletedEvent : ICorrelatedEvent
     public required string PurchaseOrderNumber { get; init; }
 
     /// <summary>
+    /// Gets the supplier ID, or null when it is not known.
+    /// </summary>
+    public int? SupplierId { get; init; }
+
+    /// <summary>
     /// Gets the warehouse ID where goods were received.
     /// </summary>
     public required int WarehouseId { get; init; }
@@ -91,4 +96,19 @@ public sealed record GoodsReceiptCompletedLine
     /// Gets the expiry date.
     /// </summary>
     public DateOnly? ExpiryDate { get; init; }
+
+    /// <summary>
+    /// Gets the unit price of the purchase order line, or null when it is not known.
+    /// </summary>
+    public decimal? UnitPrice { get; init; }
+
+    /// <summary>
+    /// Gets the product code, or null when the product cannot be looked up.
+    /// </summary>
+    public string? ProductCode { get; init; }
+
+    /// <summary>
+    /// Gets the product name, or null when the product cannot be looked up.
+    /// </summary>
+    public string? ProductName { get; init; }
 }

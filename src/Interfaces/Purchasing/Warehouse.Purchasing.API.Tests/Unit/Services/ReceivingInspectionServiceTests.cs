@@ -114,14 +114,38 @@ public sealed class ReceivingInspectionServiceTests : PurchasingTestBase
         result.StatusCode.Should().Be(409);
     }
 
-    [Test]
-    public async Task ResolveQuarantineAsync_AcceptedResolution_PublishesEvent()
+    [TestCase(nameof(GoodsReceiptStatus.Completed), 1)]
+    [TestCase(nameof(GoodsReceiptStatus.Open), 0)]
+    public async Task InspectAsync_AcceptedLine_PublishesOnlyAfterCompletion(string receiptStatus, int expectedEvents)
+    {
+        // Arrange
+        Supplier supplier = await SeedSupplierAsync(code: "RI-LATE-SUPP").ConfigureAwait(false);
+        PurchaseOrder po = await SeedPurchaseOrderAsync(supplier.Id, status: nameof(PurchaseOrderStatus.Confirmed)).ConfigureAwait(false);
+        GoodsReceipt receipt = await SeedGoodsReceiptAsync(po.Id, po.Lines.First().Id, status: receiptStatus).ConfigureAwait(false);
+        GoodsReceiptLine grLine = receipt.Lines.First();
+        InspectLineRequest request = new() { InspectionStatus = nameof(InspectionStatus.Accepted) };
+
+        // Act
+        await _sut.InspectAsync(receipt.Id, grLine.Id, request, 1, CancellationToken.None).ConfigureAwait(false);
+
+        // Assert
+        _mockPublishEndpoint.Verify(
+            x => x.Publish(
+                It.Is<GoodsReceiptLineAcceptedEvent>(e => e.GoodsReceiptLineId == grLine.Id && e.ReceiptCompleted),
+                It.IsAny<CancellationToken>()),
+            Times.Exactly(expectedEvents));
+        _mockPublishEndpoint.VerifyNoOtherCalls();
+    }
+
+    [TestCase(nameof(GoodsReceiptStatus.Open), false)]
+    [TestCase(nameof(GoodsReceiptStatus.Completed), true)]
+    public async Task ResolveQuarantineAsync_AcceptedResolution_PublishesEvent(string receiptStatus, bool receiptCompleted)
     {
         // Arrange
         Supplier supplier = await SeedSupplierAsync(code: "RI-RQACC-SUPP").ConfigureAwait(false);
         PurchaseOrder po = await SeedPurchaseOrderAsync(supplier.Id, status: nameof(PurchaseOrderStatus.Confirmed)).ConfigureAwait(false);
         PurchaseOrderLine poLine = po.Lines.First();
-        GoodsReceipt receipt = await SeedGoodsReceiptAsync(po.Id, poLine.Id, inspectionStatus: nameof(InspectionStatus.Quarantined)).ConfigureAwait(false);
+        GoodsReceipt receipt = await SeedGoodsReceiptAsync(po.Id, poLine.Id, status: receiptStatus, inspectionStatus: nameof(InspectionStatus.Quarantined)).ConfigureAwait(false);
         GoodsReceiptLine grLine = receipt.Lines.First();
         ResolveQuarantineRequest request = new() { Resolution = nameof(InspectionStatus.Accepted), Note = "Passed second review" };
 
@@ -132,7 +156,12 @@ public sealed class ReceivingInspectionServiceTests : PurchasingTestBase
         result.IsSuccess.Should().BeTrue();
         result.Value!.InspectionStatus.Should().Be(nameof(InspectionStatus.Accepted));
         _mockPublishEndpoint.Verify(
-            x => x.Publish(It.IsAny<GoodsReceiptLineAcceptedEvent>(), It.IsAny<CancellationToken>()),
+            x => x.Publish(
+                It.Is<GoodsReceiptLineAcceptedEvent>(e =>
+                    e.ReceiptCompleted == receiptCompleted
+                    && e.SupplierId == supplier.Id
+                    && e.UnitPrice == 10m),
+                It.IsAny<CancellationToken>()),
             Times.Once);
     }
 
